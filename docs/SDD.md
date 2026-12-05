@@ -49,6 +49,8 @@
 | A5 | 多意图优先级（refund vs order） | `在树` | `IntentRefund` 已 allowAI。**实测重合极低**：60 条样本中同时命中 refund+order 为 0；此前线上 47 条决策仅 1 条多命中（「请问自提最低多少」→ bargain,shipping，已正常接管）。**差** `ai_scope.go:276` 的 `decide` 仍是纯 OR，但无证据表明造成损失 → 优先级下调 | 同上 §12 |
 | A6 | AI 启用态与凭据启动自检 | `已发布` | 提交 `76542eed` 已随 2026-11-01 镜像发布(`build_time 2026-11-01T15:37:20Z`)；`ai_master_enabled=true`、两账号 `ai_enabled=1`，`ai_decision_log` 录得 `taken` → 自检链路**已生效**。G1(商品归属)依赖具体消息，不在自检范围 | 同上 §12 |
 | A7 | 线上边界配置对齐代码基线（补询价意图、收敛 spec/usage） | `未开始` | 线上 `ai_scope_config` **缺 `inquiry`**（`多少钱\|什么价格\|怎么卖`），而代码基线 `allowAI=true`；同时 `spec`/`usage` 线上为 `ai=true`，与代码基线（false，无事实源）**相反**；这与 11-07「编造 34 集」失败属同一风险面（无事实源却允许接管）。实证：33 条 no-intent 中「那一共多少钱」「星空物语多钱？」均判 chitchat。**12-06 只读复核**：线上 `ai_scope_config` 10 个意图中仍无 `inquiry`，`spec`/`usage` 仍 `ai:true`（与代码基线相反），配置未变。**差**：仅改配置，零代码 | 升级计划 §12 · `docs/customer-service-roi-optimization-20261018.md` |
+| A8 | WS 静默断链检测（读帧空闲超时） | `已发布` | 提交 `0e9a5fd6`（合并 `87743e9c`）：`readPump` 单帧读取由连接级 Context 改为 90 秒空闲上限，到期由底层库关闭连接并走既有重连分支；回归测试 `TestReceiveLoop_SilentConnectionTimesOut`。已随镜像 `v1.0.46-local-20261206-989-g2bccd77a`（`build_time 2026-12-05T17:08:13Z`）部署，`/health` ok、启动无 ERROR。**注**：12-01 事故取证显示该账号断流期间无心跳/重连日志，属凭证失效后主循环退出，**本项不修复该事故**；该风险另记为 A9 | 本文件 §5 · 2026-12-06 记录 |
+| A9 | 会话失效后的自动恢复与离线告警 | `未开始` | 账号 213683525 自 12-01 18:24 起静默 4 天 5 小时，期间无重连尝试、无告警投递（线上 `notification_channels` 0 行，日志反复「通知事件未找到已启用渠道」）。**差**：① 会话失效后需有可观测的自动恢复路径；② 必须先配通知渠道，否则任何告警都发不出去 | 本文件 §5 · 2026-12-06 记录 |
 
 **评测里 9/9 失败是冻结指标，不是当前缺陷**：dry-run 重放样本历史回复（`evalharness` 的 `DryRun` 分支），样本停在 10-11，那 9 条回复本身就是回避话术 → 无论代码怎么改都不会通过。要让这 9 条反映现状，必须先做 B4（重新导出样本）。A2/A4 仍是「事实进得去、回避出不来」的正解，但证据只能来自真实跑分，不能来自 dry-run。
 
@@ -83,7 +85,7 @@
 > 线上核验（2026-11-07 只读）：`ai_master_enabled=true`；两账号 `ai_reply_settings.ai_enabled=1`；`ai_decision_log` 录得 `taken`=4(接管,迄 11-07)、`no-intent`=14、`item-sync-requested/failed`=6；`ai_generation_log` 4 行，`grounding_source=card-channel` 占 3(75%)。→ **AI 默认开启已生效**。
 > 线上核验（2026-11-08 00:10 只读，重启后）：`ai_master_enabled=true`、`ai_api_key` 在位（长度 91，不回传明文）、两账号 `ai_enabled` 仍为 1；`ai_generation_log` 仍 4 行（`llm`=3、`policy-min-price`=1），最新 11-04 → 新镜像尚无 AI 流量，守卫的线上信号待观察。
 > `ai_reply_review_mode` 线上无行(从未启用,删除零影响),写入现返回 400。
-> 部署记录（2026-11-28 只读核对）：当前运行镜像 `v1.0.45-local-20261121`（镜像创建 11-21 02:16 +0800，`/health` version 返回该值、build_time 为 `unknown`），health `ok`。该镜像早于 T 组(04:32 起)与 N 组(19:20 起)提交。
+> 部署记录（2026-12-06 01:08 +0800）：镜像 `v1.0.46-local-20261206-989-g2bccd77a`（`build_time 2026-12-05T17:08:13Z`）部署成功，`/health` ok，schema 迁移至 **70**，启动日志无 ERROR。此前两次尝试分别因 00069 迁移布尔类型错误、数据迁移布尔比较错误崩溃，已回滚并修复（详见 §5 同日补记）。
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
@@ -121,23 +123,23 @@
 |---|---|---|---|
 | F1 | AI 设置 + Agent 中心重拆为系统设置 / 客服 Agent / 运营 Agent，并补运营 QQ 会话与客服接管历史 | `已发布` | 合并提交 `b17ca6e2`(11-20 00:34)；11-28 只读核对当前运行镜像 `ydisks-xianyu-helper:local`（`ac9735cd`，`v1.0.45-local-20261121`，构建 11-21 02:16）晚于该提交，`/health` 返回 `ok`，`/api/v1/agent/ops/conversations` 与 `/api/v1/agent/support/conversations` 均 200。构建晚于提交即维持 `已发布` | `docs/architecture/agent-console-split-plan.md` |
 
-### 1.8 T 组：租户级集成资产（代码在树，运行镜像未部署 → 在树）
+### 1.8 T 组：租户级集成资产（12-06 已部署）
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
-| T1 | 通知渠道归属本地用户，删除 `message_notifications`，账号级只保留静音 | `在树` | 实现与迁移提交 `106da63b`(11-21 04:32)、合并 `0ff3e566`(16:25)，均晚于运行镜像构建(11-21 02:16)。线上只读：`message_notifications` 表仍在。此前标 `已发布` 仅据本地门禁与功能栈 e2e。**差**：重建并部署镜像，确认表被删除 |
-| T2 | 用户级 QQ 与 SMTP 集成配置，迁移全局与渠道级凭据 | `在树` | 提交 `106da63b`(00069 迁移)；线上无 `notifications_disabled` 等新列证据。**差**：镜像部署 + 00069 迁移落库 |
-| T3 | AI 模型与密钥按用户，保留实例级 AI 总闸 | `在树` | 提交 `106da63b`；线上 `system_settings` 仍为全局 `smtp_*`/`qqbot_*` 键，用户级配置未见。**差**：镜像部署 + 核对用户级键 |
-| T4 | 运营 Agent QQ 网关、白名单与会话按用户隔离 | `在树` | 提交 `106da63b`；功能栈 e2e 通过≠生产运行镜像。**差**：镜像部署 + 线上隔离核验 |
+| T1 | 通知渠道归属本地用户，删除 `message_notifications`，账号级只保留静音 | `已发布` | 提交 `106da63b`、合并 `0ff3e566`。12-06 部署后只读确认：`message_notifications` **已删除**、`notification_channels.user_id` 列存在、`cookies.notifications_disabled` 列存在 |
+| T2 | 用户级 QQ 与 SMTP 集成配置，迁移全局与渠道级凭据 | `已发布` | 提交 `106da63b`（00069 迁移）。**首次部署时 00069 在 PostgreSQL 上因布尔类型错误崩溃重启**（详见 §5 同日补记），由 `446b63ea` / `dad8b818` 修复并在真实 PG 验证后，12-06 部署成功，schema 版本 **70** |
+| T3 | AI 模型与密钥按用户，保留实例级 AI 总闸 | `已发布` | 提交 `106da63b`；12-06 部署后 `system_settings` 中全局 `ai_model` 键已消失（改由用户级配置接管），`ai_master_enabled=true` 保留 |
+| T4 | 运营 Agent QQ 网关、白名单与会话按用户隔离 | `已发布` | 提交 `106da63b`；12-06 部署后 `ops_conversations.user_id` 列存在，QQ 网关启动并收到 READY，启动日志无 ERROR。未做多用户并发隔离实测 |
 
-### 1.9 N 组：系统通知隔离与站内通知中心（代码在树，运行镜像未部署 → 在树）
+### 1.9 N 组：系统通知隔离与站内通知中心（12-06 已部署）
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
-| N1 | 通知事件增加 tenant/system 作用域，系统事件改走管理员系统告警渠道 | `在树` | 实现提交 `c565bcbe`(11-21 19:20)，合并 `403db339`(19:22)，晚于运行镜像构建(02:16)。线上 `/api/v1/admin/notifications/system-events` 返回 404。**差**：镜像部署 + 路由生效 |
-| N2 | 新增 `notification_events` 站内事件表与租户/系统读写接口 | `在树` | 00070 迁移提交 `fdfdf46a`/`7cf8410a`；线上只读 `to_regclass('public.notification_events')` 为空、表不存在，`/api/v1/notifications/events` 返回 404。**差**：镜像部署 + 00070 迁移落库 |
-| N3 | 新增租户通知中心与管理员系统告警页 | `在树` | 前端 `75efe903`、e2e `16f2d537`；功能栈 e2e 通过≠生产运行镜像。**差**：镜像部署 + 线上页面核验 |
-| N4 | 系统告警渠道与租户渠道完全隔离 | `在树` | 提交 `7cf8410a`，合并 `403db339`；线上渠道 scope 隔离未部署。**差**：镜像部署 + 隔离核验 |
+| N1 | 通知事件增加 tenant/system 作用域，系统事件改走管理员系统告警渠道 | `已发布` | 提交 `c565bcbe`、合并 `403db339`。12-06 部署后 `/api/v1/admin/notifications/system-events` 由 404 变为 401（已注册，需鉴权） |
+| N2 | 新增 `notification_events` 站内事件表与租户/系统读写接口 | `已发布` | 00070 迁移提交 `fdfdf46a`/`7cf8410a`。12-06 部署后只读确认 `notification_events` 表**已创建** |
+| N3 | 新增租户通知中心与管理员系统告警页 | `已发布` | 前端 `75efe903`、e2e `16f2d537`；已随后端同镜像部署。未逐个页面手工点检 |
+| N4 | 系统告警渠道与租户渠道完全隔离 | `已发布` | 提交 `7cf8410a`、合并 `403db339`；已随镜像部署。**注意**：线上 `notification_channels` 0 行，隔离逻辑无法用真实数据验证 |
 
 ## 2. 索引：方案与设计文档
 
@@ -321,3 +323,23 @@
 1. 准确性：A7（零代码、配置方向反了，最高 ROI）> B3（无定时调度，已从「数据陈旧」降级）> A2/A4（已生效/已发布，不再论证）。
 2. 通用性：B4（样本冻结，是其余评测结论的前置）> B1（漂移已发生）> B2（阈值需按实测重定）；T/N 八项 `在树` 属部署滞后，排在 B 组之后统一排期。
 3. 热点 C1–C3、性能 D1–D2 顺序不变；A5 无损失证据维持降级。
+
+#### 2026-12-06 补：A8 WS 静默断链（新增 P0）
+
+**发现（已按 UTC 校准）**：账号 213683525 的 WS 帧自 **12-01 18:24（北京）**停止，直到 **12-05 23:43** 才因 MTOP 检测到 `FAIL_SYS_SESSION_EXPIRED` 触发即时续期后恢复，**静默 4 天 5 小时**；12-02~12-04 该账号无任何日志（无重连尝试），说明主循环已退出而非单次读阻塞。期间买家 12-05 22:26 问「在吗」只得到闲鱼官方自动回复、22:27「拍了没发」无响应，卖家 23:41 人工补回；23:44 一次性补入 11-30 起的积压消息。出站正常（12-06 00:17 催评发送 `code:200`），即「能发不能收」。
+
+**根因（已修）**：`internal/xianyu/ws/client.go` 的 `readPump` 直接用连接级 `readCtx` 调 `ws.Read`，无读超时、无 ping/pong；TCP 半开时 `Read` 永久阻塞，`readDone` 不关闭，上层既收不到消息也不重连。`lastMsgReceived` 只写不读（`account_transport.go:122`），看门狗未接线。
+
+**修复**：提交 `0e9a5fd6`（合并 `87743e9c`），单帧读取加 90 秒空闲上限（平台心跳 15 秒、服务端逐次回帧，可容忍 6 个丢失周期），到期由 `coder/websocket` 关闭连接并走既有重连分支；新增 `TestReceiveLoop_SilentConnectionTimesOut`。本机门禁 `go vet` / `commentlint` / `go test ./internal/xianyu/... ./internal/engine/` 全通过。
+
+**如实说明（未闭环，且本项并非该事故的根因）**：断流期间该账号**无任何心跳或重连日志**，12-02~12-04 完全静默——这不是读阻塞，而是凭证失效后账号主循环已退出、且无告警（`通知事件未找到已启用渠道` 反复出现）。A8 修的是一类**尚未被观测到**的静默阻塞风险，**不能宣称修复了 12-01 事故**；真正的缺口是「会话失效后自动恢复 + 告警」，应单列后续项。
+
+**首次部署 T 组即崩溃（同日发现并修复）**：重建镜像后 `app-1` 进入重启循环，错误为 `00069_tenant_integration_assets.sql` 执行失败：`column "enabled" is of type integer but expression is of type boolean`。根因是 T 组迁移把 `notification_channels.enabled`、`users.is_admin` 当作布尔列与 `FALSE`/`TRUE` 比较，而两者自 `00001_init.sql` 起就是 `INTEGER`；`cookies.notifications_disabled` 在 PG 侧也被建成 `BOOLEAN`，与 Go 侧 `boolToInt` 写入、`COALESCE(...,0)` 读取冲突。SQLite 宽容地把 `FALSE` 当 0，所以本机测试全绿、直到真实 PG 才暴露——**这正是「在树≠可发布」的实证：代码合入 4 周，第一次部署就无法启动**。
+
+**修复**：提交 `446b63ea`（合并 `0a80e281`）统一为整数布尔：迁移改 `0`/`1` 比较并把 `notifications_disabled` 定为 `INTEGER`，删除 `notifications.go` 两处方言分支。在 compose 网络内用一次性容器对真实 PostgreSQL 跑 `TestMultiDB_*` 全通过（`TestMultiDB_CookieCredentialScope`、`TestMultiDB_Notifications` 修复前均失败）。**发布中止记录**：首次构建镜像 `v1.0.46-local-20261206-985-g87743e9c` 部署失败，已回滚 `rollback-20261206-0050`（`v1.0.45-local-20261121`）恢复服务，再修后重建。
+
+**二次崩溃与最终发布**：迁移 69/70 落库后，启动期数据迁移仍在 PG 上失败：`operator does not exist: integer = boolean`（`SQLSTATE 42883`）。同源问题——`is_admin`/`is_active` 实为 `INTEGER`，代码却按方言改用 `TRUE` 比较。提交 `dad8b818`（合并 `2bccd77a`）删除 `integration_scope_migration.go` 与 `qqbot_adapter.go` 两处方言分支，统一整数比较。最终镜像 `v1.0.46-local-20261206-989-g2bccd77a`（`build_time 2026-12-05T17:08:13Z`）部署成功：`/health` ok，schema 70，启动无 ERROR，两账号 WS 握手 + token 正常、心跳每 15 秒回 `code:200`、入站帧恢复。
+
+**T/N 组状态转 `已发布`（12-06）**：部署后只读确认 `message_notifications` 已删除、`notification_events` 已创建、`notification_channels.user_id`、`cookies.notifications_disabled`、`ops_conversations.user_id` 三列存在；三个新路由全部由 404 变为 401（需鉴权）。**注意**：线上 `notification_channels` 为 0 行，N4 的渠道隔离逻辑无真实数据可验。
+
+**纠正一处取证错误（时区）**：`ws_messages.created_at` 存的是 **UTC**，此前按北京时间解读导致「断流 7 小时」的错误表述。按 UTC+8 重算：账号 213683525 的 WS 帧自 **12-01 18:24** 停止、**12-05 23:43** 恢复，静默 **4 天 5 小时**；12-02~12-04 该账号零日志、零重连尝试。这说明该事故不是读阻塞，而是会话失效后主循环退出 + 无告警（`notification_channels` 0 行导致告警无处投递）。**A8 不修复该事故**，对应风险登记为 A9。
