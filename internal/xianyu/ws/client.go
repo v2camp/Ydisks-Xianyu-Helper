@@ -30,6 +30,10 @@ const (
 	regResponseTimeout = 30 * time.Second
 )
 
+// readIdleTimeout 是单次读帧的最长等待时间。平台心跳每 15 秒一次且服务端逐次回帧，
+// 超过该上限说明连接已静默失效（TCP 半开、会话过期），必须关闭以触发重连。
+var readIdleTimeout = 90 * time.Second
+
 // heartbeatResponseTimeout 用于本次流程后续判断的heartbeat响应Timeout
 var (
 	heartbeatResponseTimeout = 30 * time.Second
@@ -555,8 +559,11 @@ func (c *Conn) logResponse(path, mid string, code int, duration time.Duration) {
 func (c *Conn) readPump() {
 	defer close(c.readDone)
 	for {
+		// readCtx 给单帧读取加上限；到期时底层库关闭连接，使静默失效能被上层重连感知。
+		readCtx, readCancel := context.WithTimeout(c.readCtx, readIdleTimeout)
 		// messageType、data、err 用于本次流程后续判断的消息Type、data、err
-		messageType, data, err := c.ws.Read(c.readCtx)
+		messageType, data, err := c.ws.Read(readCtx)
+		readCancel()
 		if err != nil {
 			c.readErrMu.Lock()
 			c.readErr = err
