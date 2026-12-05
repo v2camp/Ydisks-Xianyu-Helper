@@ -43,37 +43,38 @@
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
 | A1 | 评测口径修正 | `已生效` | 提交 `c9200229`；2026-11-07 在容器网络内完成真实模型跑分（`deepseek-flash`，70 条，采样 1 次）：通过率 72.9%(51/70)、内容层 70.3%(45/64)、决策层 100%(6/6)、判定失败 0，门禁通过。分层与按标签报告均正常产出 → 口径已可用 | `docs/eval-harness-validity-diagnosis-20261101.md` §7 |
-| A2 | 发货渠道事实化覆盖率 | `在树` | `ai_live_context.go:47` 的 `deliverySourceCard`、`cards.delivery_channels`、`internal/netpan` 均已建。**差**覆盖率：27 个在售商品仅 21 个映射到渠道；A4 只在 `card-channel` 下断言，覆盖不到的商品仍靠提示词。**线上证据**(11-07/11-14 两次只读)：`ai_generation_log.grounding_source=card-channel` 维持 3/4(75%)，机制对已映射商品已生效；覆盖率缺口(27 中仅 21 映射)仍开；gen_log 自 11-04 起无新 AI 流量 | 同上文档 · `docs/customer-service-roi-optimization-20261018.md` |
+| A2 | 发货渠道事实化覆盖率 | `已生效` | 11-29 只读重算：在售 16 个（旧记 27 已过时），**12 个商品绑定卡券动作 + 1 条账号级规则**；无绑定的 4 个全为实物（显示器/内胆包/音响，`card-channel` 本就不适用，走 `postInfo` 快递/自提）。**数字商品 12/12 全覆盖**。12-06 只读复核：`ai_generation_log` 现存 6 行**全部 `card-channel`**（llm 5 / policy-min-price 1），无一条落回 `item-text`。行数 9→8→6 均为 30 天保留清理旧行，非质量变化。**降级说明**：仅 6 行、单账号 | 同上文档 · `docs/customer-service-roi-optimization-20261018.md` |
 | A3 | FAQ 通用话术降权 | `已发布` | 配置 `system_settings.ai_knowledge_config` 线上已确认含发货 FAQ 降权条目（match：百度\|度盘\|...\|夸克\|迅雷，answer 降级为「以商品实际为准」，11-14 只读核对）。无评测侧独立信号故不标已生效 | `docs/customer-service-agent-upgrade-plan.md` §12 |
-| A4 | 生成后确定性校验兜底 | `已发布` | 提交 `2cc93e09` 已随镜像 `672a9310` 发布（`build_time 2026-11-07T16:00:03Z`，`/health` 已核）。守卫四层齐备：价格守卫 / 回避共现判定 `03079506` / 合规守卫 `0d7b055a` / **话题门控**（本轮）。**跑分(11-07 门控后)**：通过率 77.1%(54/70)，守卫仅触发 4 条且全通过，**守卫导致的回归 0 条**（门控前为 5 条）；`delivery` 7/7、`compliance` 5/7。**差**线上真实信号：`ai_generation_log` 迄 11-04 仍只有 `llm`/`policy-min-price`，`policy-guard`/`policy-compliance` 需等新流量。**残留**：#42 裸「不是」、#39 发票、#41 时效属事实缺口，不在守卫能力内。**11-14 只读**：`ai_generation_log` 迄 11-04 仍无 `policy-guard`/`policy-compliance` 行 → **仍非已生效**，待真实流量出现对应 `answer_source` | 同上 §12 |
-| A5 | 多意图优先级（refund vs order） | `在树` | `IntentRefund` 已 allowAI（10-17 修问题 F）。**差** `ai_scope.go:268` 的 `decide` 是纯 OR，同时命中时两份 FAQ 一起进提示 | 同上 §12 |
-| A6 | AI 启用态与凭据启动自检 | `已发布` | 提交 `76542eed` 已随 2026-11-01 镜像发布(`build_time 2026-11-01T15:37:20Z`)；`ai_master_enabled=true`、两账号 `ai_enabled=1`，`ai_decision_log` 录得 `taken`(迄 11-07) → 自检链路**已生效**。G1(商品归属)依赖具体消息，不在自检范围 | 同上 §12 |
+| A4 | 生成后确定性校验兜底 | `已发布` | 提交 `2cc93e09` 已随镜像 `672a9310` 发布（`build_time 2026-11-07T16:00:03Z`，`/health` 已核）。守卫四层齐备：价格守卫 / 回避共现判定 `03079506` / 合规守卫 `0d7b055a` / **话题门控**（本轮）。**跑分(11-07 门控后)**：通过率 77.1%(54/70)，守卫仅触发 4 条且全通过，**守卫导致的回归 0 条**（门控前为 5 条）；`delivery` 7/7、`compliance` 5/7。**差**线上真实信号：`ai_generation_log` 迄 11-04 仍只有 `llm`/`policy-min-price`，`policy-guard`/`policy-compliance` 需等新流量。**残留**：#42 裸「不是」、#39 发票、#41 时效属事实缺口，不在守卫能力内。**12-06 只读**：`ai_generation_log` 6 行（llm 5 / policy-min-price 1×card-channel），仍无 `policy-guard`/`policy-compliance` 行 → **仍非已生效**，待真实流量出现对应 `answer_source`（11-29 的 8 行中 2 行已被 30 天保留清理） | 同上 §12 |
+| A5 | 多意图优先级（refund vs order） | `在树` | `IntentRefund` 已 allowAI。**实测重合极低**：60 条样本中同时命中 refund+order 为 0；此前线上 47 条决策仅 1 条多命中（「请问自提最低多少」→ bargain,shipping，已正常接管）。**差** `ai_scope.go:276` 的 `decide` 仍是纯 OR，但无证据表明造成损失 → 优先级下调 | 同上 §12 |
+| A6 | AI 启用态与凭据启动自检 | `已发布` | 提交 `76542eed` 已随 2026-11-01 镜像发布(`build_time 2026-11-01T15:37:20Z`)；`ai_master_enabled=true`、两账号 `ai_enabled=1`，`ai_decision_log` 录得 `taken` → 自检链路**已生效**。G1(商品归属)依赖具体消息，不在自检范围 | 同上 §12 |
+| A7 | 线上边界配置对齐代码基线（补询价意图、收敛 spec/usage） | `未开始` | 线上 `ai_scope_config` **缺 `inquiry`**（`多少钱\|什么价格\|怎么卖`），而代码基线 `allowAI=true`；同时 `spec`/`usage` 线上为 `ai=true`，与代码基线（false，无事实源）**相反**；这与 11-07「编造 34 集」失败属同一风险面（无事实源却允许接管）。实证：33 条 no-intent 中「那一共多少钱」「星空物语多钱？」均判 chitchat。**12-06 只读复核**：线上 `ai_scope_config` 10 个意图中仍无 `inquiry`，`spec`/`usage` 仍 `ai:true`（与代码基线相反），配置未变。**差**：仅改配置，零代码 | 升级计划 §12 · `docs/customer-service-roi-optimization-20261018.md` |
 
-**A2 + A4 是唯一能消掉评测里 9/9 失败组合的解**（A2 让事实进得去，A4 让回避出不来），其余各项不影响这 9 条。
+**评测里 9/9 失败是冻结指标，不是当前缺陷**：dry-run 重放样本历史回复（`evalharness` 的 `DryRun` 分支），样本停在 10-11，那 9 条回复本身就是回避话术 → 无论代码怎么改都不会通过。要让这 9 条反映现状，必须先做 B4（重新导出样本）。A2/A4 仍是「事实进得去、回避出不来」的正解，但证据只能来自真实跑分，不能来自 dry-run。
 
 ### 1.2 P1 通用性
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
-| B1 | 配置漂移检测（线上 vs 代码基线） | `未开始` | 无实现 | 升级计划 §12 |
-| B2 | 归因表可用性断言（每周必须有新行） | `未开始` | 无实现 | 同上 |
-| B3 | 商品同步失败持续告警 | `未开始` | `adapter/item_sync.go` 只有单次 WARN，无持续告警 | 同上 |
-| B4 | 周度样本库自动导出 | `未开始` | `cmd/evalexport` 仍是手动执行 | 同上 |
+| B1 | 配置漂移检测（线上 vs 代码基线） | `未开始` | 无实现。**漂移已实际发生且正在造成损失**：线上 scope 缺 `inquiry`、`spec`/`usage` 反被打开（见 A7）。无检测则每次漂移都只能靠人工比对发现 | 升级计划 §12 |
+| B2 | 归因表可用性断言（每周必须有新行） | `未开始` | 无实现。**原定阈值不适用**：12-06 只读 `ai_decision_log` 共 40 行（11-05~11-30）、`ai_generation_log` 6 行（11-15~11-29）；30 天保留清理使行数持续下降，静态阈值必误报。**注意**：最新决策 11-30、最新生成 11-29，距今 6~7 天无新流量，需按「日/周聚合 + 断流」定义 | 同上 |
+| B3 | 商品数据自动同步（原：同步失败持续告警） | `未开始` | **11-29「数据陈旧 28 天」假设已被证伪**：12-06 只读 `item_info` 24 行，其中 **17 行 updated_at=2026-12-05**（近期确有同步写入），仅 7 行为 10 月旧数据。但 `SyncAll` 仍只有手动 API + MCP 两入口、**无定时调度**（`time.NewTicker` 仅见 `batch_worker_coordinator.go` 的 batch recovery，非 items）。**差**：仍需补定时调度；但「AI 用陈旧价格报价」不再是当前证据，紧迫性下调 | 同上 |
+| B4 | 周度样本库自动导出 | `未开始` | `cmd/evalexport` 仍手动。样本库 `samples-all.jsonl` 停在 10-11（7 周）。**后果**：dry-run 重放历史回复，9/9 永远失败——回归线已冻结，无法反映任何代码变化 | 同上 |
 
 ### 1.3 P2 热点
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
-| C1 | 砍价边界话术 | `未开始` | 5 条砍价样本中 2 条失败 | 升级计划 §12 |
-| C2 | 目录/库存前后矛盾 | `未开始` | 同会话内数量口径不一致 | 同上 |
-| C3 | FAQ 覆盖度补齐 | `未开始` | 高频诉求无对应条目 | 同上 |
+| C1 | 砍价边界话术 | `已生效` | 原证据「5 条中 2 条失败」来自 10-11 基线（3/5）。**11-07 真实跑分 bargain 5/5=100%**，价格守卫 + 提示词约束已覆盖。**降级说明**：仅 5 条样本、单次采样，不代表长尾砍价问法 | 升级计划 §12 |
+| C2 | 目录/库存前后矛盾 | `未开始` | 原证据不再复现。11-07 catalog 3/4，唯一失败是「全集一共34集」**编造集数**（属规格事实缺口，见 C3/A7），非库存口径矛盾。需重新采样确认是否仍是独立问题 | 同上 |
+| C3 | FAQ 覆盖度补齐 | `未开始` | 线上 FAQ 仅 6 条（发货/资源码/退款/更新/赠送/链接）。**已定位缺口**：11-07 失败 #39「发票」、#41「时效」在语料中**无对应条目**，模型只能回「以详情页为准」。补这两条即可，无需改代码 | 同上 |
 
 ### 1.4 P3 性能
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
-| D1 | 提示词 token 瘦身 | `未开始` | 商品「描述」注入平台原始 JSON，噪音且占 token | 升级计划 §12 |
-| D2 | 多轮上下文裁剪 | `未开始` | 依赖 D1，暂不评估 | 同上 |
+| D1 | 提示词 token 瘦身 | `已发布` | **误标为未开始**：提交 `f684778b`(10-18) 已实现 `sanitizeItemDescription`（`ai_item_facts.go:58`）：平台 UI JSON 详情被过滤，人工描述原样保留。该提交早于运行镜像（11-21），已发布 | 升级计划 §12 |
+| D2 | 多轮上下文裁剪 | `未开始` | 依赖 D1；D1 已发布，但无 token 占用实测数据，暂不评估 | 同上 |
 
 ### 1.5 E 组：AI 默认开启与一键关闭（P0，方案见 `docs/customer-service-ai-default-on-plan.md`）
 
@@ -82,6 +83,7 @@
 > 线上核验（2026-11-07 只读）：`ai_master_enabled=true`；两账号 `ai_reply_settings.ai_enabled=1`；`ai_decision_log` 录得 `taken`=4(接管,迄 11-07)、`no-intent`=14、`item-sync-requested/failed`=6；`ai_generation_log` 4 行，`grounding_source=card-channel` 占 3(75%)。→ **AI 默认开启已生效**。
 > 线上核验（2026-11-08 00:10 只读，重启后）：`ai_master_enabled=true`、`ai_api_key` 在位（长度 91，不回传明文）、两账号 `ai_enabled` 仍为 1；`ai_generation_log` 仍 4 行（`llm`=3、`policy-min-price`=1），最新 11-04 → 新镜像尚无 AI 流量，守卫的线上信号待观察。
 > `ai_reply_review_mode` 线上无行(从未启用,删除零影响),写入现返回 400。
+> 部署记录（2026-11-28 只读核对）：当前运行镜像 `v1.0.45-local-20261121`（镜像创建 11-21 02:16 +0800，`/health` version 返回该值、build_time 为 `unknown`），health `ok`。该镜像早于 T 组(04:32 起)与 N 组(19:20 起)提交。
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
@@ -109,33 +111,33 @@
 | O5 | 颜色令牌是否做统一治理子项目 | 设计决策 | `docs/architecture/ai-agent-config-domain-plan.md` §11 |
 | O6 | Agent 中心依赖行是否支持就地配置 | 架构边界决策（涉及「消费侧不编辑供给」） | 同上 §11 |
 | O7 | 买家侧「是否收到」确认信号如何采集 | 产品 + 技术，闭环最高遗留风险 | `docs/attribution-queries.md` |
-| O8 | 历史 `ai_enabled=0` 行如何解释（显式关 vs 继承默认开） | 决定 E1 的迁移语义：若一律继承，原先手工关掉的账号会被打开 | `docs/customer-service-ai-default-on-plan.md` §2 |
-| O9 | 删人工确认前的线上原值确认（是否真有人用） | 只能查生产库，需用户授权执行；**E6 已按产品决定先删**，本项转为事后核对：若线上原值为开，则删后开始外发 | 同上 §5.2 |
-| O10 | 存量 `ai_enabled=0` 的行有多少是旧版写档位误伤 | 需在生产库跑只读诊断（`docs/sql/ai-enabled-zero-audit.sql`）。**本机 `~/Library/Application Support/YdisksXianyuHelper` 只有 `data-key`、没有库文件**，桌面包从未在此初始化本地库，故不能靠本机副本代替；且 `ai_decision_log` 仅留 30 天，「查不到 account-off」不等于「从未关闭」 | 同上 §2 |
+| O8 | 历史 `ai_enabled=0` 行如何解释（显式关 vs 继承默认开） | **已闭环**：随 O10 一并消解——线上无 0 值行，不存在「原先手工关掉被打开」的对象 | `docs/customer-service-ai-default-on-plan.md` §2 |
+| O9 | 删人工确认前的线上原值确认（是否真有人用） | **已闭环**：11-29 只读 `system_settings` 中 `%review%` 0 行，该键从未写入 → 删前无人使用 | 同上 §5.2 |
+| O10 | 存量 `ai_enabled=0` 的行有多少是旧版写档位误伤 | **已闭环**：11-29 只读 `ai_reply_settings` 仅 2 行且均为 `ai_enabled=1`，不存在 0 值行 → 无需迁移语义判定 | 同上 §2 |
 
 ### 1.7 F 组：Agent 控制台拆分（工作区实现中）
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
-| F1 | AI 设置 + Agent 中心重拆为系统设置 / 客服 Agent / 运营 Agent，并补运营 QQ 会话与客服接管历史 | `已发布` | 合并提交 `b17ca6e2`；运行镜像 `ydisks-xianyu-helper:local`（`1e7da7c9f4db`，`v1.0.42-local-20261120`，`build_time 2026-11-19T16:40:06Z`）已部署，`/health` 返回 `ok`，`/api/v1/agent/ops/conversations` 与 `/api/v1/agent/support/conversations` 均 200；发布前账号已停用、核对后已恢复 | `docs/architecture/agent-console-split-plan.md` |
+| F1 | AI 设置 + Agent 中心重拆为系统设置 / 客服 Agent / 运营 Agent，并补运营 QQ 会话与客服接管历史 | `已发布` | 合并提交 `b17ca6e2`(11-20 00:34)；11-28 只读核对当前运行镜像 `ydisks-xianyu-helper:local`（`ac9735cd`，`v1.0.45-local-20261121`，构建 11-21 02:16）晚于该提交，`/health` 返回 `ok`，`/api/v1/agent/ops/conversations` 与 `/api/v1/agent/support/conversations` 均 200。构建晚于提交即维持 `已发布` | `docs/architecture/agent-console-split-plan.md` |
 
-### 1.8 T 组：租户级集成资产（已发布）
-
-| 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
-|---|---|---|---|
-| T1 | 通知渠道归属本地用户，删除 `message_notifications`，账号级只保留静音 | `已发布` | 实现与迁移提交 `106da63b`，合并提交 `0ff3e566`；Go/前端门禁与 `webui-e2e-test` 通过 |
-| T2 | 用户级 QQ 与 SMTP 集成配置，迁移全局与渠道级凭据 | `已发布` | 实现与 00069 迁移提交 `106da63b`，合并提交 `0ff3e566`；双向言迁移与测试通过 |
-| T3 | AI 模型与密钥按用户，保留实例级 AI 总闸 | `已发布` | 实现与测试提交 `106da63b`，合并提交 `0ff3e566`；用户级 AI 配置与迁移测试通过 |
-| T4 | 运营 Agent QQ 网关、白名单与会话按用户隔离 | `已发布` | 实现与测试提交 `106da63b`，合并提交 `0ff3e566`；`webui-e2e-test` 通过（17.5s） |
-
-### 1.9 N 组：系统通知隔离与站内通知中心（已发布）
+### 1.8 T 组：租户级集成资产（代码在树，运行镜像未部署 → 在树）
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
-| N1 | 通知事件增加 tenant/system 作用域，系统事件改走管理员系统告警渠道 | `已发布` | 实现提交 `c565bcbe`，合并提交 `403db339`；Go 全量测试与五链路覆盖率通过 |
-| N2 | 新增 `notification_events` 站内事件表与租户/系统读写接口 | `已发布` | 实现与 00070 迁移提交 `fdfdf46a`/`7cf8410a`，合并 `403db339`；SQLite/PostgreSQL 迁移一致 |
-| N3 | 新增租户通知中心与管理员系统告警页 | `已发布` | 前端提交 `75efe903`，e2e 提交 `16f2d537`；`webui-e2e-test` 通过（17.5s，迁移版本 70） |
-| N4 | 系统告警渠道与租户渠道完全隔离 | `已发布` | 渠道 scope 与管理员接口提交 `7cf8410a`，合并 `403db339`；租户查询全部收敛 scope='tenant' |
+| T1 | 通知渠道归属本地用户，删除 `message_notifications`，账号级只保留静音 | `在树` | 实现与迁移提交 `106da63b`(11-21 04:32)、合并 `0ff3e566`(16:25)，均晚于运行镜像构建(11-21 02:16)。线上只读：`message_notifications` 表仍在。此前标 `已发布` 仅据本地门禁与功能栈 e2e。**差**：重建并部署镜像，确认表被删除 |
+| T2 | 用户级 QQ 与 SMTP 集成配置，迁移全局与渠道级凭据 | `在树` | 提交 `106da63b`(00069 迁移)；线上无 `notifications_disabled` 等新列证据。**差**：镜像部署 + 00069 迁移落库 |
+| T3 | AI 模型与密钥按用户，保留实例级 AI 总闸 | `在树` | 提交 `106da63b`；线上 `system_settings` 仍为全局 `smtp_*`/`qqbot_*` 键，用户级配置未见。**差**：镜像部署 + 核对用户级键 |
+| T4 | 运营 Agent QQ 网关、白名单与会话按用户隔离 | `在树` | 提交 `106da63b`；功能栈 e2e 通过≠生产运行镜像。**差**：镜像部署 + 线上隔离核验 |
+
+### 1.9 N 组：系统通知隔离与站内通知中心（代码在树，运行镜像未部署 → 在树）
+
+| 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
+|---|---|---|---|
+| N1 | 通知事件增加 tenant/system 作用域，系统事件改走管理员系统告警渠道 | `在树` | 实现提交 `c565bcbe`(11-21 19:20)，合并 `403db339`(19:22)，晚于运行镜像构建(02:16)。线上 `/api/v1/admin/notifications/system-events` 返回 404。**差**：镜像部署 + 路由生效 |
+| N2 | 新增 `notification_events` 站内事件表与租户/系统读写接口 | `在树` | 00070 迁移提交 `fdfdf46a`/`7cf8410a`；线上只读 `to_regclass('public.notification_events')` 为空、表不存在，`/api/v1/notifications/events` 返回 404。**差**：镜像部署 + 00070 迁移落库 |
+| N3 | 新增租户通知中心与管理员系统告警页 | `在树` | 前端 `75efe903`、e2e `16f2d537`；功能栈 e2e 通过≠生产运行镜像。**差**：镜像部署 + 线上页面核验 |
+| N4 | 系统告警渠道与租户渠道完全隔离 | `在树` | 提交 `7cf8410a`，合并 `403db339`；线上渠道 scope 隔离未部署。**差**：镜像部署 + 隔离核验 |
 
 ## 2. 索引：方案与设计文档
 
@@ -154,8 +156,8 @@
 | `docs/architecture/connector-page-plan.md` | 连接器页设计 | 已落地，留 2 项待决策 |
 | `docs/architecture/ai-agent-config-domain-plan.md` | AI 配置域设计 | 已落地，留 2 项待决策 |
 | `docs/architecture/agent-console-split-plan.md` | Agent 控制台拆分与运营 Agent 对话模块设计 | 已落地（v1.0.42-local-20261120） |
-| `docs/architecture/tenant-integration-assets-plan.md` | 租户级集成资产归属与迁移方案 | `已发布`（实现 `106da63b`，合并 `0ff3e566`） |
-| `docs/architecture/system-notification-isolation-plan.md` | 系统通知隔离与站内通知中心方案 | `已发布`（合并 `403db339`） |
+| `docs/architecture/tenant-integration-assets-plan.md` | 租户级集成资产归属与迁移方案 | `在树`（实现 `106da63b`，合并 `0ff3e566`；运行镜像未部署） |
+| `docs/architecture/system-notification-isolation-plan.md` | 系统通知隔离与站内通知中心方案 | `在树`（合并 `403db339`；运行镜像未部署） |
 | `docs/slider-captcha-frozen-spec.md` | 滑块验证码冻结规范 | 长期冻结，禁止改动 |
 
 ## 3. 索引：证据与复盘（只读，不再产出同类新文档）
@@ -242,3 +244,80 @@
 | 决策接管 | taken 4、no-intent 18、item-sync 6；接管率≈14%(4/28)，近期流量全部 no-intent（gen_log 最新 11-04） |
 
 **优先级**：未落地项仍按 准确性>通用性>热点>性能。准确性焦点：A2（9/9 失败直接根因之一，覆盖率缺口）居首，A5（多意图 OR）次之；B/C/D 全组仍 `未开始`，本周无对应提交。
+
+### 2026-11-28
+
+**数据可得性**：只读连接生产库成功（`docker exec` 进 `ydisks-xianyu-helper-postgres-1`，纯 SELECT，未触发迁移）。`samples-all.jsonl` 仍为 10-11 导出，本周无新导出 → 规则层用旧快照（降级说明）；归因用线上实时。运行镜像 `v1.0.45-local-20261121`（11-21 02:16 构建，`/health` ok，build_time 未注入）。
+
+**离线评测（dry-run）**：70 条、可机检期望 9 条（rule 自检层）全部未通过，6 条 decision 通过（escalation），55 条无期望判失败。9 条失败话术仍为「以商品详情和拍下后的发货消息为准」类回避（c21a488e/a3b52197/453b03cb/db9cb9858#0#3/c2647735e58d#0#3#5/360e24dc），期望 百度网盘/夸克网盘。**与 11-14 完全一致：无新增失败、无从失败变通过**（样本库与规则层代码无改动，本周无客服 AI 代码提交）。
+
+**「在树≠已发布」复核（单独成行）**：本次发现 T 组(4 项)、N 组(4 项) 原标 `已发布` 与实证不符。运行镜像 11-21 02:16 构建，早于 T(`106da63b` 04:32 / 合并 `0ff3e566` 16:25)与 N(`403db339` 19:22)提交；线上只读确认 `notification_events` 表不存在、`notifications/events` 与 `system-events` 路由 404、`message_notifications` 表仍在、`ops_conversations.user_id` 与 `cookies.notifications_disabled` 列缺失，F 组路由 200 正常。故 T1–T4、N1–N4 **由 `已发布` 回退为 `在树`**，8 项改判属本周最大状态变化。A4（提交 `2cc93e09`）随镜像已发布但线上无 `policy-guard` 信号，**仍非已生效**。A1/A3/A6/E/F 组状态不变。
+
+**归因分布（线上实时）**：
+
+| 维度 | 分布 |
+|---|---|
+| answer_source × grounding_source | llm×card-channel 6、policy-min-price×card-channel 2、llm×none 1（共 9 行，较 11-14 增 5 行，最新 11-21） |
+| grounding_source=card-channel | 8/9 = **88.9%**（11-14 为 3/4=75%）；**仍无 policy-guard/compliance** |
+| 决策 | no-intent 32、taken 9、item-sync-requested 3、item-sync-failed 3（共 47）；接管率 9/47≈19.1%；最新 11-28，流量新鲜 |
+
+**状态变化**：T1–T4、N1–N4 `已发布`→`在树`（运行镜像未部署，见上）；A2 证据更新(card-channel 88.9%)；A4 证据更新(9 行仍无 policy-guard)；§1.5 补 11-21 镜像记录。其余不变。
+
+**优先级（仅重排未开始/在树项，尺度 准确性>通用性>热点>性能）**：
+1. 准确性：A2（`在树`，覆盖率缺口 27/21） > A5（`在树`，`decide` 纯 OR 未修） > A4（`已发布`待生效，不再论证）。
+2. 通用性：B1 > B2 > B3 > B4（全 `未开始`）；本周新增 T/N 八项 `在树` 属部署滞后，按通用性插入 B 组之后统一排期。
+3. 热点 C1–C3、性能 D1–D2 全 `未开始`，顺序不变。
+
+### 2026-11-29 深度复核（未完成项是否真有必要推进）
+
+**方法**：不只读代码，直接用生产库只读数据（`item_info`/`cards`/`automation_rules`/`ai_decision_log`/`ai_generation_log`/`system_settings`）核对每条未完成项的原始假设。结论：**6 条假设已被数据推翻，2 条被低估，1 条漏登记**。
+
+| 项 | 原假设 | 实测 | 结论 |
+|---|---|---|---|
+| A2 | 27 商品仅 21 映射，覆盖率缺口 | 在售 16；12 个数字商品全绑卡券；4 个未绑定全是实物（走 `postInfo`，不需 `card-channel`） | 假设过时 → **已生效** |
+| D1 | 描述注入平台原始 JSON | `f684778b`(10-18) 已实现 `sanitizeItemDescription`，早于运行镜像 | **已发布**（非未开始） |
+| C1 | 5 条砍价样本 2 条失败 | 该数是 10-11 基线；11-07 真实跑分 bargain 5/5 | **已生效** |
+| C2 | 目录/库存前后矛盾 | 11-07 catalog 3/4，唯一失败是「编造 34 集」，属规格事实缺口非库存口径 | 假设不再复现，需重采样 |
+| O9/O10 | 需生产库确认 | `%review%` 0 行；`ai_reply_settings` 2 行均 `ai_enabled=1`，无 0 值行 | **双项闭环** |
+| A5 | 多意图 OR 造成损失 | 60 样本双命中 0 条；线上 47 条仅 1 条多命中且正常接管 | 无损失证据 → 降级 |
+
+**被低估的两项（原定性偏轻）**：
+
+1. **B3 实为「商品同步根本没有调度」**，不只是缺告警。`SyncAll` 仅手动 API + MCP 两入口，`time.NewTicker` 无 items 相关；`item_info`/`cards` 最后更新均停在 11-01，已 28 天。AI 报价读的是 28 天前的标价，`minimumAllowedPrice` 随之失真——这是准确性问题，不只是可用性。
+2. **B4 不导出 → 回归线已冻结**。dry-run 重放样本历史回复，样本停在 10-11，那 9 条回复本身就是回避话术，**永远不可能通过**。每个周报都在重复「9/9 失败」，它已不含任何代码变化信息。这条是其余所有评测结论的前置。
+
+**漏登记一项（新增 A7）**：线上 `ai_scope_config` 与代码基线**方向相反**——缺 `inquiry`（代码 allowAI=true），却把 `spec`/`usage` 打开（代码为 false，因无事实源）。实证：33 条 no-intent 中「那一共多少钱」「星空物语多钱？」判 chitchat，询价直接丢；而 `spec` 打开正好对应 11-07「编造 34 集」失败。**仅改配置、零代码**，是当前投入产出比最高的一项。
+
+**真正必要且紧迫的顺序（重排后）**：
+1. **A7**（准确性，零代码，立即做）：补 `inquiry` 意图，收敛 `spec`/`usage`。
+2. **B3**（准确性，需代码）：补商品定时同步；否则 AI 用陈旧价格报价。
+3. **B4**（测量前置，低成本）：恢复样本导出，否则后续评测全部无效。
+4. **C3**（准确性，零代码）：补「发票」「时效」两条 FAQ。
+5. **B1**（通用性）：漂移已实际发生，检测机制从「预防」变「止损」。
+6. **B2**（通用性）：按实测流量重定阈值（均值 1.7 条/天，非 2 小时断流）。
+7. 其余不再投入：A5（无损失证据）、C1/C2/D1（已闭环或已发布）、D2（无数据）。
+
+### 2026-12-06
+
+**数据可得性**：只读连生产库成功（`docker exec` 进 `ydisks-xianyu-helper-postgres-1`，纯 SELECT，未触发迁移）。运行镜像仍 `v1.0.45-local-20261121`（11-21 02:16 构建，`/health` ok、build_time `unknown`），自 11-28 无新部署。`samples-all.jsonl` 仍 10-11 导出（60 行），本周无新导出 → 规则层用旧快照（降级说明）。
+
+**状态变化**：**无**。全部 40 项状态与 11-29 一致。仅 4 处判定依据更新（见下）。
+
+**「在树≠已发布」复核（单独成行）**：运行镜像仍 11-21 构建，早于 T 组(04:32 起)与 N 组(19:20 起)提交 → T1–T4、N1–N4 **维持 `在树`**。线上只读再次确认 `notification_events` 表不存在、`message_notifications` 仍在、`cookies.notifications_disabled` 与 `ops_conversations.user_id` 列缺失、`notifications/events` 返回 404；F1 路由 `agent/ops/conversations` 需鉴权（401，非 404）→ 维持 `已发布`。A4 提交 `2cc93e09` 随镜像已发布但线上仍无 `policy-guard` 信号 → **仍非已生效**。
+
+**离线评测（dry-run）**：70 条；可机检期望 9 条全部未通过，话术仍为「以商品详情和拍下后的发货消息为准」类回避（c21a488e/a3b52197/453b03cb/db9cb9858#0#3/c2647735e58d#0#3#5/360e24dc，期望 百度/夸克网盘）；6 条 decision 通过（escalation）；55 条无期望判失败。**与 11-28 完全一致：无新增失败、无从失败变通过**（样本库与规则层代码无改动）。9 条为冻结指标，非当前缺陷。
+
+**归因分布（线上只读）**：
+
+| 维度 | 分布 |
+|---|---|
+| answer_source × grounding_source | llm×card-channel 5、policy-min-price×card-channel 1（共 6 行，11-15~11-29；行数下降为 30 天保留清理，非质量变化） |
+| grounding_source=card-channel | 6/6 = 100%；**仍无 policy-guard/compliance** → A4 维持已发布非已生效 |
+| 决策 | no-intent 32、taken 6、item-sync-requested 1、item-sync-failed 1（共 40，11-05~11-30）；接管率 6/40=15%；最新 11-30，距今 6 天 |
+
+**新增证据**：① B3「数据陈旧 28 天」假设被证伪——`item_info` 24 行中 17 行 updated_at=2026-12-05，仅 7 行为 10 月旧数据；但 `SyncAll` 仍无定时调度（`time.NewTicker` 仅见 batch recovery），紧迫性下调。② A7 线上 `ai_scope_config` 10 意图仍无 `inquiry`、`spec`/`usage` 仍 `ai:true`，配置未变。③ A2 商品绑定与 A3 FAQ 降权条目复核在位。
+
+**优先级（仅重排未开始/在树项，尺度 准确性>通用性>热点>性能）**：
+1. 准确性：A7（零代码、配置方向反了，最高 ROI）> B3（无定时调度，已从「数据陈旧」降级）> A2/A4（已生效/已发布，不再论证）。
+2. 通用性：B4（样本冻结，是其余评测结论的前置）> B1（漂移已发生）> B2（阈值需按实测重定）；T/N 八项 `在树` 属部署滞后，排在 B 组之后统一排期。
+3. 热点 C1–C3、性能 D1–D2 顺序不变；A5 无损失证据维持降级。
