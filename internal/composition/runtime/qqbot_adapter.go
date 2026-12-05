@@ -604,11 +604,8 @@ func (s qqUserConfigSource) ListManagedUsers(ctx context.Context) ([]qqbot.Manag
 	if s.store == nil || s.store.DB == nil || s.store.UserSettings == nil {
 		return nil, fmt.Errorf("QQ 用户配置源未初始化")
 	}
-	// activeExpr 按方言归一用户启用状态。
+	// activeExpr 是用户启用状态判定；两种方言的该列均为整数布尔值。
 	activeExpr := "COALESCE(is_active,1) <> 0"
-	if s.store.Dialect == db.DialectPostgres {
-		activeExpr = "COALESCE(is_active,TRUE) = TRUE"
-	}
 	// rows 是全部启用用户 ID。
 	rows, err := s.store.DB.QueryContext(ctx, `SELECT id FROM users WHERE `+activeExpr+` ORDER BY id`)
 	if err != nil {

@@ -153,11 +153,8 @@ func (s *Store) MigrateIntegrationSettingsV1(ctx context.Context) (IntegrationMi
 
 // integrationMigrationAdminID 返回接收旧全局配置的管理员用户 ID。
 func (s *Store) integrationMigrationAdminID(ctx context.Context) (int64, error) {
-	// adminExpr、activeExpr 按方言归一布尔列比较，避免 PostgreSQL 的 boolean/integer 不匹配。
+	// adminExpr、activeExpr 是管理员与启用状态判定；两种方言的该列均为整数布尔值。
 	adminExpr, activeExpr := "is_admin = 1", "COALESCE(is_active,1) = 1"
-	if s.Dialect == DialectPostgres {
-		adminExpr, activeExpr = "is_admin = TRUE", "COALESCE(is_active,TRUE) = TRUE"
-	}
 	// adminUserID 是接收旧全局配置的管理员用户主键。
 	var adminUserID int64
 	// err 表示查询管理员用户失败。
