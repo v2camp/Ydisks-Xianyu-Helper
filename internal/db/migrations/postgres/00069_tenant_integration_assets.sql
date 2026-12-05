@@ -1,10 +1,10 @@
 -- +goose Up
 -- 通知渠道归属本地用户：删除按闲鱼账号的绑定表，改为账号所有者全部启用渠道生效。
 -- 从未被任何账号绑定的渠道视为“从未投递”，迁移时直接停用，避免改为用户级后突然群发。
-ALTER TABLE cookies ADD COLUMN IF NOT EXISTS notifications_disabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE cookies ADD COLUMN IF NOT EXISTS notifications_disabled INTEGER NOT NULL DEFAULT 0;
 
 UPDATE notification_channels
-   SET enabled = FALSE
+   SET enabled = 0
  WHERE id NOT IN (SELECT DISTINCT channel_id FROM message_notifications);
 
 DROP TABLE IF EXISTS message_notifications;
@@ -12,7 +12,7 @@ DROP TABLE IF EXISTS message_notifications;
 -- 运营 Agent 会话按本地用户隔离；旧会话只可能来自管理员，统一归给当前管理员。
 ALTER TABLE ops_conversations ADD COLUMN IF NOT EXISTS user_id BIGINT NOT NULL DEFAULT 0;
 UPDATE ops_conversations
-   SET user_id = COALESCE((SELECT id FROM users WHERE is_admin = TRUE ORDER BY id LIMIT 1), 0);
+   SET user_id = COALESCE((SELECT id FROM users WHERE is_admin = 1 ORDER BY id LIMIT 1), 0);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_conversations_user_target
     ON ops_conversations(user_id, channel, target_openid);
 CREATE INDEX IF NOT EXISTS idx_ops_conversations_user_recent
