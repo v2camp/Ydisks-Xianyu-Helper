@@ -171,11 +171,8 @@ func (n *Notifications) countUncertainOutbox(ctx context.Context, ownerUserID *i
 // AccountChannels 取某账号应接收的全部通知渠道：先解析账号所有者与静音标记，
 // 静音账号返回空；否则返回该用户全部启用的渠道。渠道归属校验由 user_id 条件保证。
 func (n *Notifications) AccountChannels(ctx context.Context, cookieID string) ([]NotificationChannel, error) {
-	// disabledExpr 把方言不同的布尔列归一为“已静音”表达式。
+	// disabledExpr 是“账号已静音”判定；两种方言的该列均为整数布尔值。
 	disabledExpr := "COALESCE(notifications_disabled,0) <> 0"
-	if n.Dialect == DialectPostgres {
-		disabledExpr = "COALESCE(notifications_disabled,FALSE) = TRUE"
-	}
 	// userID 是账号所属本地用户；muted 表示账号是否静音。
 	var userID int64
 	// muted 表示账号是否已静音。
@@ -374,11 +371,8 @@ func (n *Notifications) RetryOutbox(ctx context.Context, id int64, workerToken, 
 // 业务静默这类进程级事件没有归属账号，调用方（静默看门狗）从中选择投递宿主账号，
 // 保证进程级告警仍能进入该用户的既有渠道链路。
 func (n *Notifications) AccountIDsWithEnabledChannels(ctx context.Context) ([]string, error) {
-	// activeExpr 把方言不同的布尔列归一为“未静音”表达式。
+	// activeExpr 是“账号未静音”判定；两种方言的该列均为整数布尔值。
 	activeExpr := "COALESCE(c.notifications_disabled,0) = 0"
-	if n.Dialect == DialectPostgres {
-		activeExpr = "COALESCE(c.notifications_disabled,FALSE) = FALSE"
-	}
 	// rows 是所有者有启用渠道且账号未静音的账号 ID。
 	rows, err := n.DB.QueryContext(ctx, `
 		SELECT DISTINCT c.id
