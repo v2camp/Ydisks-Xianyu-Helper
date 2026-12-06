@@ -284,7 +284,7 @@ func (s *OpsThreadStore) AppendActionAudit(ctx context.Context, audit OpsActionA
 		(user_id,thread_id,pending_action_id,tool_name,arguments_json,risk,decision,result,error_kind,created_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?)`,
 		audit.UserID, audit.ThreadID, audit.PendingActionID, audit.ToolName, audit.ArgumentsJSON,
-		audit.Risk, audit.Decision, audit.Result, audit.ErrorKind, audit.CreatedAt)
+		audit.Risk, audit.Decision, audit.Result, audit.ErrorKind, at)
 	return err
 }
 

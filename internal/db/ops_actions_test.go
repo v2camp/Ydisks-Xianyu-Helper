@@ -42,13 +42,23 @@ func TestOpsPendingActionLifecycle(t *testing.T) {
 	if finishErr := s.OpsThreads.FinishPendingAction(ctx, action.ID, "succeeded", "已完成", 4000); finishErr != nil {
 		t.Fatalf("完成动作失败: %v", finishErr)
 	}
-	// auditErr 是审计写入错误。
+	// auditErr 是审计写入错误；CreatedAt 留空，验证调用方时间被用于落库。
 	if auditErr := s.OpsThreads.AppendActionAudit(ctx, OpsActionAudit{
 		UserID: 7, ThreadID: thread.ID, PendingActionID: action.ID, ToolName: "item_update",
 		ArgumentsJSON: `{"account_id":"acc"}`, Risk: "write", Decision: "confirmed",
-		Result: "succeeded", CreatedAt: 4000,
+		Result: "succeeded",
 	}, 4000); auditErr != nil {
 		t.Fatalf("写入审计失败: %v", auditErr)
+	}
+	// auditAt 是审计行的创建时间。
+	var auditAt int64
+	// scanErr 是审计时间查询错误。
+	scanErr := s.DB.QueryRowContext(ctx, `SELECT created_at FROM ops_action_audit WHERE pending_action_id=?`, action.ID).Scan(&auditAt)
+	if scanErr != nil {
+		t.Fatalf("读取审计时间失败: %v", scanErr)
+	}
+	if auditAt != 4000 {
+		t.Fatalf("审计时间应使用调用方时间 4000，实际=%d", auditAt)
 	}
 }
 
