@@ -205,6 +205,8 @@ type Dependencies struct {
 	OpsChatSender opschatapp.Sender
 	// OpsThreads 是运营后台线程仓储；nil 表示该部署不提供后台对话。
 	OpsThreads *db.OpsThreadStore
+	// OpsAgentRunner 是运营后台只读 Agent 回合执行端口；nil 表示不执行 Agent 回合。
+	OpsAgentRunner opschatapp.TurnRunner
 }
 
 // settingsRuntimeTransport 将账号运行时控制投影给设置用例，并确保启用或 Cookie 重启永远使用进程生命周期 Context。
@@ -281,6 +283,19 @@ func (services *Services) LifecycleComponents() []lifecycleapp.NamedComponent {
 			Component: lifecycleapp.FuncComponent{
 				StartFunc: coordinator.Start,
 				CloseFunc: coordinator.Close,
+			},
+		})
+	}
+	if services.opsThreads != nil {
+		// service 保存运营线程回合服务；Close 会取消并等待全部在途回合。
+		service := services.opsThreads
+		components = append(components, lifecycleapp.NamedComponent{
+			Name: "ops-agent-turns",
+			Component: lifecycleapp.FuncComponent{
+				CloseFunc: func(context.Context) error {
+					service.Close()
+					return nil
+				},
 			},
 		})
 	}
@@ -629,6 +644,9 @@ func buildOpsThreadService(dependencies Dependencies, publisher opschatapp.Threa
 	repository := newOpsThreadRepository(dependencies.OpsThreads)
 	if repository == nil {
 		return nil
+	}
+	if dependencies.OpsAgentRunner != nil && dependencies.LifecycleContext != nil {
+		return opschatapp.NewThreadServiceWithTurns(repository, publisher, dependencies.OpsAgentRunner, dependencies.LifecycleContext())
 	}
 	return opschatapp.NewThreadService(repository, publisher)
 }

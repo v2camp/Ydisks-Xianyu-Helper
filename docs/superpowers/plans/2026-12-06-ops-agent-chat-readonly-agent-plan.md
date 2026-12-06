@@ -678,6 +678,12 @@ var opsReadToolNames = []string{
 type opsAgentRunner struct {
 	// store 提供用户 AI 配置读取。
 	store *db.Store
+	// ports 延迟读取已完成装配的 transport ports，避免与服务构造循环依赖。
+	ports func() composition.TransportPorts
+	// lifecycle 延迟读取进程生命周期 Context。
+	lifecycle func() context.Context
+	// toolsOnce 保证工具源只构造一次。
+	toolsOnce sync.Once
 	// tools 是筛选后的只读工具源。
 	tools agent.ToolSource
 	// logger 是脱敏日志器。
@@ -690,19 +696,36 @@ type opsAgentRunner struct {
 var _ opschatapp.TurnRunner = (*opsAgentRunner)(nil)
 
 // newOpsAgentRunner 构造只读 Runner；依赖缺失时返回 nil。
-func newOpsAgentRunner(store *db.Store, registry *toolkit.Registry, logger *slog.Logger) *opsAgentRunner {
-	if store == nil || registry == nil {
+func newOpsAgentRunner(store *db.Store, ports func() composition.TransportPorts, lifecycle func() context.Context, logger *slog.Logger) *opsAgentRunner {
+	if store == nil || ports == nil || lifecycle == nil {
 		return nil
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &opsAgentRunner{store: store, tools: newOpsToolSource(registry, opsReadToolNames), logger: logger, model: agent.NewDefaultModelClient()}
+	return &opsAgentRunner{store: store, ports: ports, lifecycle: lifecycle, logger: logger, model: agent.NewDefaultModelClient()}
+}
+
+// toolSource 延迟构造只读工具源；首次回合时应用服务已完成装配。
+func (r *opsAgentRunner) toolSource() agent.ToolSource {
+	r.toolsOnce.Do(func() {
+		registry := newOpsToolRegistry(r.ports(), r.lifecycle())
+		if registry == nil {
+			return
+		}
+		r.tools = newOpsToolSource(registry, opsReadToolNames)
+	})
+	return r.tools
 }
 
 // Run 执行一次只读 Agent 回合。
 func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (string, error) {
-	if r == nil || r.tools == nil {
+	if r == nil {
+		return "", errors.New("运营 Agent 未装配")
+	}
+	// tools 是延迟构造的只读工具源。
+	tools := r.toolSource()
+	if tools == nil {
 		return "", errors.New("运营 Agent 工具未装配")
 	}
 	cfg, err := r.modelConfig(ctx, input.UserID)
@@ -710,7 +733,7 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 		return "", err
 	}
 	// loop 是本次回合的工具循环。
-	loop := agent.NewLoop(r.model, r.tools, agent.Budget{TotalTimeout: 60 * time.Second, MaxRounds: 4, MaxCallsPerRound: 4, ToolTimeout: 10 * time.Second}, r.logger)
+	loop := agent.NewLoop(r.model, tools, agent.Budget{TotalTimeout: 60 * time.Second, MaxRounds: 4, MaxCallsPerRound: 4, ToolTimeout: 10 * time.Second}, r.logger)
 	// history 是线程历史投影。
 	history := make([]engine.ConversationTurn, 0, len(input.History))
 	for _, message := range input.History {
@@ -858,8 +881,12 @@ func newOpsToolRegistry(ports composition.TransportPorts, lifecycle context.Cont
 在 `runtime.go` 构造 `composition.Dependencies` 时加入（使用协调器已启动的进程生命周期 Context，禁止裸 Background）：
 
 ```go
-		OpsAgentRunner: newOpsAgentRunner(infrastructure.Store, newOpsToolRegistry(ports, lifecycleCoordinator.Context()), infrastructure.Logger),
+		OpsAgentRunner: newOpsAgentRunner(infrastructure.Store,
+			func() composition.TransportPorts { return services.TransportPorts() },
+			lifecycleCoordinator.Context, infrastructure.Logger),
 ```
+
+`services` 已在 runtime.go 前部声明为 `var services *composition.Services`，闭包在首次回合时才读取它，避免与服务构造循环依赖。
 
 `composition.Dependencies` 增加：
 
@@ -881,6 +908,24 @@ func buildOpsThreadService(dependencies Dependencies, publisher opschatapp.Threa
 	}
 	return opschatapp.NewThreadService(repository, publisher)
 }
+```
+
+在 `Services.LifecycleComponents()` 末尾登记回合关停组件，保证进程关闭时取消并等待在途回合：
+
+```go
+	if services.opsThreads != nil {
+		// service 保存运营线程回合服务；Close 会取消并等待全部在途回合。
+		service := services.opsThreads
+		components = append(components, lifecycleapp.NamedComponent{
+			Name: "ops-agent-turns",
+			Component: lifecycleapp.FuncComponent{
+				CloseFunc: func(context.Context) error {
+					service.Close()
+					return nil
+				},
+			},
+		})
+	}
 ```
 
 - [ ] **Step 4: 运行测试确认通过**

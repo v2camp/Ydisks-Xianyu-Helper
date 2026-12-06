@@ -195,6 +195,11 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 		UpdateRunningCookie: updateRunningCookie, SessionRecovery: sessionRecovery, LifecycleContext: lifecycleCoordinator.Context,
 		OpsChat: infrastructure.Store.OpsChat, OpsChatSender: buildOpsChatSender(infrastructure.Store, lifecycleCoordinator.Context),
 		OpsThreads: infrastructure.Store.OpsThreads,
+		// opsAgentRunner 延迟读取 services，避免应用服务晚于账号运行时构造的顺序环。
+		OpsAgentRunner: newOpsAgentRunner(infrastructure.Store, func() composition.TransportPorts {
+			// services 在首次回合时已完成装配，闭包只返回当时的只读快照。
+			return services.TransportPorts()
+		}, lifecycleCoordinator.Context, infrastructure.Logger),
 	})
 	if buildErr != nil {
 		return Runtime{}, fmt.Errorf("构造应用服务集合失败: %w", buildErr)
