@@ -123,9 +123,9 @@ func (s *ThreadService) Close() {
 }
 
 // runTurn 在独立协程内执行回合、写入回复并发布终态。
+// 调用方必须在启动协程前完成 wg.Add(1)，本函数只负责 Done。
 func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	if s.turns != nil {
-		s.turns.wg.Add(1)
 		defer s.turns.wg.Done()
 	}
 	// status 是本回合终态，默认 completed；失败路径改为 failed。

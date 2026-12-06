@@ -237,6 +237,8 @@ func (s *ThreadService) SendAdminMessage(ctx context.Context, userID int64, cont
 		if s.publisher != nil {
 			s.publisher.Publish(userID, ThreadEvent{Type: "ops.agent_status", ThreadID: thread.ID, Status: "running"})
 		}
+		// 启动前先登记等待计数，避免 Close 与协程启动竞态漏等。
+		s.turns.wg.Add(1)
 		go s.runTurn(turnCtx, thread.ID, userID)
 	}
 	return message, updated, nil

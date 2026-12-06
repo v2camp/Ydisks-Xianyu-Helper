@@ -59,12 +59,12 @@ func TestThreadServiceTurnSingleFlight(t *testing.T) {
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		// message 是待检查发言方与正文的线程消息。
-		for _, message := range repository.messages {
+		for _, message := range repository.snapshotMessages() {
 			if message.Actor == "agent" && message.Content == "完成" {
 				return
 			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("未写入 Agent 回复: %+v", repository.messages)
+	t.Fatalf("未写入 Agent 回复: %+v", repository.snapshotMessages())
 }

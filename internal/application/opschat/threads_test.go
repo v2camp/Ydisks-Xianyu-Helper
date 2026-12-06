@@ -3,15 +3,25 @@ package opschat
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
 
-// fakeThreadRepository 是线程用例测试使用的内存仓储。
+// fakeThreadRepository 是线程用例测试使用的内存仓储；回合协程会并发写入，因此用锁保护。
 type fakeThreadRepository struct {
+	// mu 保护 threads、messages 与 nextID。
+	mu       sync.Mutex
 	threads  []Thread
 	messages []ThreadMessage
 	nextID   int64
+}
+
+// snapshotMessages 返回消息切片的并发安全副本。
+func (r *fakeThreadRepository) snapshotMessages() []ThreadMessage {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]ThreadMessage(nil), r.messages...)
 }
 
 // fakeThreadPublisher 记录线程实时事件。
@@ -27,6 +37,8 @@ func (p *fakeThreadPublisher) Publish(_ int64, event ThreadEvent) {
 
 // GetOrCreateThread 按日期复用或新建线程。
 func (r *fakeThreadRepository) GetOrCreateThread(_ context.Context, userID int64, date string, at int64) (Thread, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	// thread 是同用户同日期已存在的线程。
 	for _, thread := range r.threads {
 		if thread.UserID == userID && thread.ThreadDate == date {
@@ -42,6 +54,8 @@ func (r *fakeThreadRepository) GetOrCreateThread(_ context.Context, userID int64
 
 // AppendMessage 追加消息并推进线程摘要。
 func (r *fakeThreadRepository) AppendMessage(_ context.Context, userID int64, message ThreadMessage, at int64) (ThreadMessage, Thread, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.nextID++
 	message.ID = r.nextID
 	message.CreatedAt = at
@@ -59,6 +73,8 @@ func (r *fakeThreadRepository) AppendMessage(_ context.Context, userID int64, me
 
 // ListThreads 返回用户线程。
 func (r *fakeThreadRepository) ListThreads(_ context.Context, userID int64, _ int) ([]Thread, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	// result 是过滤后的用户线程列表。
 	result := make([]Thread, 0)
 	// thread 是待判断归属的线程。
@@ -72,6 +88,8 @@ func (r *fakeThreadRepository) ListThreads(_ context.Context, userID int64, _ in
 
 // GetThread 按用户与主键读取线程。
 func (r *fakeThreadRepository) GetThread(_ context.Context, userID, threadID int64) (Thread, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	// thread 是待匹配用户与主键的线程。
 	for _, thread := range r.threads {
 		if thread.UserID == userID && thread.ID == threadID {
@@ -83,10 +101,12 @@ func (r *fakeThreadRepository) GetThread(_ context.Context, userID, threadID int
 
 // ListMessages 返回线程消息页。
 func (r *fakeThreadRepository) ListMessages(_ context.Context, userID, threadID, _ int64, _ int) (ThreadMessagePage, error) {
-	// 先校验线程归属，跨用户读取按不存在处理。
+	// 先校验线程归属，跨用户读取按不存在处理；GetThread 自行加锁。
 	if _, err := r.GetThread(context.Background(), userID, threadID); err != nil {
 		return ThreadMessagePage{}, err
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	// result 是归属于目标线程的消息列表。
 	result := make([]ThreadMessage, 0)
 	// message 是待判断线程归属的消息。
