@@ -258,6 +258,8 @@ func newTestServerFromComposition(authentication *auth.Service, manager *account
 		LifecycleContext:            lifecycleCoordinator.Context,
 		// OpsChat 提供运营会话仓储；测试不注入发送端口，用 409 分支验证渠道未配置。
 		OpsChat: store.OpsChat,
+		// OpsThreads 提供运营后台线程仓储；测试据此验证管理员线程接口。
+		OpsThreads: store.OpsThreads,
 	})
 	if applicationsErr != nil {
 		return nil, applicationsErr
@@ -379,6 +381,7 @@ func testServerDependencies(authentication *auth.Service, databaseHealth Databas
 		Settings: ports.Settings, Admin: ports.Admin,
 		MCPAdmin: ports.MCPAdmin, AgentSupport: testAgentSupportAdapter{service: ports.AgentSupport},
 		AgentConversation: ports.Chat, OpsAgent: ports.OpsChat,
+		OpsThreads: ports.OpsThreads, OpsThreadEvents: ports.OpsThreadEvents,
 	})}
 }
 
