@@ -29,6 +29,21 @@ describe('MessageBubble', /* 用例组验证三种消息方向、元信息与 ba
     expect(screen.getByText('你好').className).toContain('bg-white');
   });
 
+  test('tone=ai 使用 AI 语义色且保持右对齐', /* 验证 AI 回复与人工回复的配色区分。 */ () => {
+    render(
+      <MessageBubble role="outgoing" tone="ai" testId="ai-bubble">
+        亲，这款已经是活动价啦
+      </MessageBubble>,
+    );
+    // bubble 是 AI 回复气泡的最外层容器。
+    const bubble = screen.getByTestId('ai-bubble');
+    expect(bubble.className).toContain('justify-end');
+    // body 是气泡正文，用于断言语义色替换。
+    const body = screen.getByText('亲，这款已经是活动价啦');
+    expect(body.className).toContain('bg-accent-100');
+    expect(body.className).not.toContain('bg-brand-500');
+  });
+
   test('outgoing 右对齐并使用品牌色气泡', /* 验证本人消息靠右且气泡配色区分方向。 */ () => {
     render(
       <MessageBubble

@@ -1,5 +1,5 @@
 import {
-AlertCircle,Check,CheckCheck,ImagePlus,Loader2,MessageCircleMore,PackageSearch,PanelRightClose,PanelRightOpen,
+AlertCircle,Bot,Check,CheckCheck,ImagePlus,Loader2,MessageCircleMore,PackageSearch,PanelRightClose,PanelRightOpen,
 RefreshCw,Search,Send,Smile,UserRound,Wifi,WifiOff,X,
 } from 'lucide-react';
 import React from 'react';
@@ -14,7 +14,8 @@ import { DeleteConversationDialog } from '../components/DeleteConversationDialog
 import { ItemMessageCard } from '../components/ItemMessageCard';
 import { useChat } from '../hooks';
 import type { ChatSession } from '../models';
-import { unreadBadgeClassName,unreadBadgeLabel } from '../state';
+import { isAIMessage,shouldShowAIBadge,unreadBadgeClassName,unreadBadgeLabel } from '../state';
+import { CHIP_TONE_STYLES } from '../../../../shared/ui/tokens';
 import { ChatShell } from '../../../../shared/chat/ChatShell';
 import { MessageBubble } from '../../../../shared/chat/MessageBubble';
 
@@ -162,9 +163,13 @@ const Chat: React.FC = () => {
                     {olderLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{olderLoading ? '正在加载' : '加载更早消息'}
                   </button>
                 </div>}
-                {messages.map(/* 当前回调处理集合中的单个元素。 */ message => {
+                {messages.map(/* 当前回调处理集合中的单个元素。 */ (message, index) => {
                 // outgoing 是否为发送方消息。
                 const outgoing = message.direction === 'outgoing';
+                // isAI 表示该条出站消息由 AI 自动回复产生。
+                const isAI = isAIMessage(message);
+                // showAIBadge 只在连续 AI 回合的首条渲染徽标，避免长对话重复标记。
+                const showAIBadge = shouldShowAIBadge(messages, index);
                 // system 系统。
                 const system = message.message_type === 'system';
                 if (system) {
@@ -178,8 +183,8 @@ const Chat: React.FC = () => {
                 const author = outgoing ? (activeAccount?.nickname || activeAccount?.remark || '我') : (selectedSession.peer_name || message.sender_name || selectedSession.peer_user_id);
                 // avatar 是消息方向的头像节点。
                 const avatar = outgoing
-                  ? <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-brand-100 ring-2 ring-white">
-                    {activeAccount?.avatar_url ? <img src={activeAccount.avatar_url} alt="我" className="h-full w-full object-cover" /> : <UserRound className="m-2 h-5 w-5 text-brand-600" />}
+                  ? <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full ring-2 ring-white ${isAI ? 'bg-accent-100' : 'bg-brand-100'}`}>
+                    {isAI ? <Bot className="m-2 h-5 w-5 text-accent-700" /> : activeAccount?.avatar_url ? <img src={activeAccount.avatar_url} alt="我" className="h-full w-full object-cover" /> : <UserRound className="m-2 h-5 w-5 text-brand-600" />}
                   </div>
                   : <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-slate-200 ring-2 ring-white">
                     {selectedSession.peer_avatar_url ? <img src={selectedSession.peer_avatar_url} alt={selectedSession.peer_name || '用户'} className="h-full w-full object-cover" /> : <UserRound className="m-2 h-5 w-5 text-slate-500" />}
@@ -189,7 +194,7 @@ const Chat: React.FC = () => {
                 // bareMessage 表示媒体与商品消息自带视觉样式，不再套文本气泡背景。
                 const bareMessage = message.message_type === 'item' || message.message_type === 'image' || message.message_type === 'video' || message.message_type === 'audio';
                 return (
-                  <MessageBubble key={message.message_key} role={outgoing ? 'outgoing' : 'incoming'} author={author} avatar={avatar} timestamp={messageTime(message.sent_at)} status={status} bare={bareMessage} testId={`chat-message-${message.message_key}`}>
+                  <MessageBubble key={message.message_key} role={outgoing ? 'outgoing' : 'incoming'} author={author} authorBadge={showAIBadge ? <span className={`px-1.5 py-0.5 text-[9px] font-bold ${CHIP_TONE_STYLES.ai}`}>AI</span> : undefined} avatar={avatar} timestamp={messageTime(message.sent_at)} status={status} bare={bareMessage} tone={isAI ? 'ai' : 'default'} testId={`chat-message-${message.message_key}`}>
                     {message.message_type === 'item' ? (
                       <ItemMessageCard content={message.content} outgoing={outgoing} />
                     ) : message.message_type === 'image' ? (

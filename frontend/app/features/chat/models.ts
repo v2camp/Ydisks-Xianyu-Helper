@@ -125,6 +125,8 @@ export interface ChatMessage {
 	content: string;
 	/** 语音消息的秒级时长；非语音或平台未提供时省略。 */
 	media_duration?: number;
+	/** 消息来源；旧响应缺失时按未标注处理。 */
+	source?: 'manual' | 'ai' | 'keyword' | 'plugin' | 'api' | 'default' | 'unknown';
 	/** 消息发送状态。 */
 	status: 'received' | 'sending' | 'sent' | 'failed' | 'uncertain';
 	/** 平台已读状态；旧消息可能没有该字段。 */

@@ -115,3 +115,19 @@ export const messageTime = (value: number): string => {
   const date = new Date(value < 10_000_000_000 ? value * 1000 : value);
   return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 };
+
+/** ChatMessageProvenance 是判断 AI 标记所需的最小消息字段，避免依赖完整消息模型。 */
+export interface ChatMessageProvenance {
+  /** direction 是消息方向，只有出站消息可能由 AI 产生。 */
+  direction: string;
+  /** source 是消息来源，缺失表示旧响应未标注。 */
+  source?: string;
+}
+
+/** isAIMessage 判断一条消息是否由 AI 自动回复产生；旧响应缺失 source 时视为未标注。 */
+export const isAIMessage = (message: ChatMessageProvenance): boolean =>
+  message.direction === 'outgoing' && message.source === 'ai';
+
+/** shouldShowAIBadge 只在连续 AI 回合的首条渲染徽标，避免长对话重复标记。 */
+export const shouldShowAIBadge = (messages: ChatMessageProvenance[], index: number): boolean =>
+  isAIMessage(messages[index]) && messages[index - 1]?.source !== 'ai';
