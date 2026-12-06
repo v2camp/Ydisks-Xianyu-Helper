@@ -1,6 +1,6 @@
 import { expect,test } from 'vitest';
 import type { ChatMessage,ChatSession } from './api';
-import { collectChatReadReceipts,filterChatSessions,formatClock,isChatAbortError,isCurrentChatRequest,markOutgoingMessagesReadByIncoming,mergeLiveMessage,mergeOlderMessages,messageTime,unreadBadgeClassName,unreadBadgeLabel } from './state';
+import { collectChatReadReceipts,filterChatSessions,formatClock,isAIMessage,isChatAbortError,isCurrentChatRequest,markOutgoingMessagesReadByIncoming,mergeLiveMessage,mergeOlderMessages,messageTime,shouldShowAIBadge,unreadBadgeClassName,unreadBadgeLabel } from './state';
 
 // sessionFixture 是覆盖搜索、未读筛选和联系人隔离的最小会话数据。
 const sessionFixture: ChatSession[] = [
@@ -90,4 +90,20 @@ test('Chat 未读徽标为单数字保留正圆尺寸，多数字才横向扩展
     expect(unreadBadgeClassName(1)).not.toContain('min-w-5');
     expect(unreadBadgeClassName(10)).toContain('min-w-5');
     expect(unreadBadgeClassName(99)).toContain('min-w-5');
+  });
+
+test('AI 徽标只在连续 AI 回合首条渲染',
+  // 回合级收敛测试覆盖相邻 AI 消息、人工插入与入站消息。
+  () => {
+    // messages 是覆盖相邻 AI、人工插入与未标注来源的消息序列。
+    const messages = [
+      { direction: 'incoming', source: undefined },
+      { direction: 'outgoing', source: 'ai' },
+      { direction: 'outgoing', source: 'ai' },
+      { direction: 'outgoing', source: 'manual' },
+      { direction: 'outgoing', source: 'ai' },
+      { direction: 'outgoing', source: undefined },
+    ];
+    expect(messages.map(/* 逐个下标计算是否渲染徽标。 */ (_, index) => shouldShowAIBadge(messages, index))).toEqual([false, true, false, false, true, false]);
+    expect(isAIMessage({ direction: 'incoming', source: 'ai' })).toBe(false);
   });

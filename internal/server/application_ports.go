@@ -247,6 +247,8 @@ type ChatPort interface {
 	DeleteQuickReply(context.Context, int64, string, int64) error
 	GetBuyerNote(context.Context, int64, string, string) (chatapp.BuyerNote, error)
 	SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error)
+	// ListAIDiagnosis 读取指定会话的 AI 诊断结论，只读且按用户归属过滤。
+	ListAIDiagnosis(context.Context, int64, string, string, int) (chatapp.AIDiagnosis, error)
 }
 
 // AnalyticsPort 定义仪表盘和订单分析能力。

@@ -94,6 +94,8 @@ func (c *outgoingMessageCoordinator) sendText(ctx context.Context, chatID, toUse
 		// err 是旁路持久化或广播失败原因，仅记录脱敏告警。
 		if err := observer.HandleOutgoingChatMessage(ctx, OutgoingChatMessage{
 			AccountID: a.CookieID, ChatID: chatID, BuyerID: toUserID, Text: text, MessageKey: key, ObservedAt: time.Now().UTC().UnixMilli(),
+			// Source 只在回复链路声明时非空，旁路据此区分 AI、关键词与人工发送。
+			Source: ReplySourceFromContext(ctx),
 		}); err != nil {
 			a.logger.Warn("保存出站聊天旁路失败", "account", a.CookieID, "chat_id", chatID, "err", err)
 		}

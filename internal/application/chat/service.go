@@ -54,6 +54,8 @@ type Message struct {
 	Content string
 	// MediaDuration 是语音消息的秒级时长；非语音或平台未提供时为零。
 	MediaDuration int64
+	// Source 是消息来源：manual/ai/keyword/plugin/api/default/unknown。
+	Source string
 	// Status 是消息投递状态。
 	Status string
 	// ReadStatus 是平台确认的读取状态；值为 2 表示对方已读，其他值表示尚未确认。
@@ -224,6 +226,10 @@ type Repository interface {
 	ListSessionPage(ctx context.Context, userID int64, accountID string, cursor *SessionCursor, limit int) (SessionPage, error)
 	// ListTakeoverSessions 按用户归属读取被 AI 回复过的会话，附带接管轮次近似值。
 	ListTakeoverSessions(ctx context.Context, userID int64, cursor *SessionCursor, limit int) (TakeoverSessionPage, error)
+	// ListAIDecisions 按用户归属读取指定会话最近的 AI 接管决策记录。
+	ListAIDecisions(ctx context.Context, userID int64, accountID, chatID string, limit int) ([]DiagnosisRecord, error)
+	// ListAIGenerations 按用户归属读取指定会话最近的 AI 生成记录。
+	ListAIGenerations(ctx context.Context, userID int64, accountID, chatID string, limit int) ([]DiagnosisRecord, error)
 }
 
 // SessionRepository 定义会话列表之外的清理、身份写入和账号归属能力。

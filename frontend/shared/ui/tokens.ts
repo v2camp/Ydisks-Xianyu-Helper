@@ -54,6 +54,10 @@ export const CHIP_TONE_STYLES: Record<ChipTone, string> = {
   exempt: 'bg-gray-100 text-gray-500',
 };
 
+// AI_MESSAGE_BUBBLE_STYLE 是 AI 回复气泡的浅底样式：与 CHIP_TONE_STYLES.ai 同族，
+// 保证「AI 生成」在全站使用同一个语义色，不新增色板。
+export const AI_MESSAGE_BUBBLE_STYLE = 'bg-accent-100 text-accent-900 border border-accent-200';
+
 // StatusTone 是行内状态的语义色：ready 可执行、info 仅提示、warning 需留意、danger 需处置、neutral 中性无结论。
 export type StatusTone = 'ready' | 'info' | 'warning' | 'danger' | 'neutral';
 

@@ -238,6 +238,17 @@ func (r *fakeRepository) ListSessionPage(_ context.Context, _ int64, _ string, _
 }
 
 // ListTakeoverSessions 把测试会话包装为接管会话分页，满足仓储端口契约。
+// ListAIDecisions 返回空决策记录。
+func (r *fakeRepository) ListAIDecisions(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
+	return nil, nil
+}
+
+// ListAIGenerations 返回空生成记录。
+func (r *fakeRepository) ListAIGenerations(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
+	return nil, nil
+}
+
+// ListTakeoverSessions 把测试会话转换为接管会话分页。
 func (r *fakeRepository) ListTakeoverSessions(_ context.Context, _ int64, _ *SessionCursor, _ int) (TakeoverSessionPage, error) {
 	// sessions 保存转换为接管会话的测试会话列表。
 	sessions := make([]TakeoverSession, 0, len(r.sessions))
@@ -383,6 +394,16 @@ func (historyOnlyRepository) ListSessionPage(context.Context, int64, string, *Se
 // ListTakeoverSessions 返回空接管会话页，满足完整仓储端口契约。
 func (historyOnlyRepository) ListTakeoverSessions(context.Context, int64, *SessionCursor, int) (TakeoverSessionPage, error) {
 	return TakeoverSessionPage{}, nil
+}
+
+// ListAIDecisions 返回空决策记录。
+func (historyOnlyRepository) ListAIDecisions(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
+	return nil, nil
+}
+
+// ListAIGenerations 返回空生成记录。
+func (historyOnlyRepository) ListAIGenerations(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
+	return nil, nil
 }
 
 // Resolve 返回预设的非敏感身份结果。

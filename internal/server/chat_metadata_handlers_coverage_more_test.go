@@ -53,6 +53,11 @@ func (port *chatMetadataHandlerCoveragePort) GetBuyerNote(context.Context, int64
 	return port.buyerNote, port.getNoteErr
 }
 
+// ListAIDiagnosis 返回空的诊断结论，测试只关心接口完整性。
+func (port *chatMetadataHandlerCoveragePort) ListAIDiagnosis(context.Context, int64, string, string, int) (chatapp.AIDiagnosis, error) {
+	return chatapp.AIDiagnosis{}, nil
+}
+
 // SaveBuyerNote 返回测试配置的买家备注或错误。
 func (port *chatMetadataHandlerCoveragePort) SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error) {
 	return port.buyerNote, port.saveNoteErr

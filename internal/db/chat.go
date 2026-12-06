@@ -75,11 +75,13 @@ type ChatMessage struct {
 	MessageType string `json:"message_type"`
 	Content     string `json:"content"`
 	// MediaDuration 是平台语音消息提供的秒级时长，非语音或缺失时为零。
-	MediaDuration int64  `json:"media_duration"`
-	Status        string `json:"status"`
-	ReadStatus    int    `json:"read_status"`
-	ReadAt        int64  `json:"read_at,omitempty"`
-	SentAt        int64  `json:"sent_at"`
+	MediaDuration int64 `json:"media_duration"`
+	// Source 是消息来源：manual/ai/keyword/plugin/api/default/unknown，映射见 internal/adapter。
+	Source     string `json:"source"`
+	Status     string `json:"status"`
+	ReadStatus int    `json:"read_status"`
+	ReadAt     int64  `json:"read_at,omitempty"`
+	SentAt     int64  `json:"sent_at"`
 	// ObservedAt 是本进程首次接纳实时或人工消息的 Unix 毫秒时间，只参与删除并发判定，不持久化也不返回前端；零值表示平台历史回灌。
 	ObservedAt int64 `json:"-"`
 }
@@ -457,12 +459,12 @@ func (s *ChatStore) SaveMessage(ctx context.Context, session ChatSession, messag
 	prefix := dialectInsertIgnorePrefix(s.Dialect)
 	// query 保存带已读字段的幂等插入 SQL，三方言冲突时保持同一列顺序。
 	query := prefix + ` INTO chat_messages
-		(cookie_id,chat_id,message_key,direction,sender_id,sender_name,message_type,content,media_duration,status,read_status,read_at,sent_at,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)` + dialectInsertIgnore(s.Dialect, []string{"cookie_id", "message_key"})
+		(cookie_id,chat_id,message_key,direction,sender_id,sender_name,message_type,content,media_duration,status,read_status,read_at,sent_at,created_at,source)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)` + dialectInsertIgnore(s.Dialect, []string{"cookie_id", "message_key"})
 	// res、err 保存插入结果及执行错误，用于判断是否更新会话摘要。
 	res, err := tx.ExecContext(ctx, query, message.CookieID, message.ChatID, message.MessageKey,
 		message.Direction, message.SenderID, message.SenderName, message.MessageType, message.Content, message.MediaDuration,
-		message.Status, message.ReadStatus, message.ReadAt, message.SentAt, now)
+		message.Status, message.ReadStatus, message.ReadAt, message.SentAt, now, normalizedMessageSource(message.Source))
 	if err != nil {
 		return nil, false, fmt.Errorf("保存聊天消息: %w", err)
 	}
@@ -535,32 +537,14 @@ func (s *ChatStore) GetMessageByKey(ctx context.Context, cookieID, key string) (
 	// m 保存按账号和幂等键读取的完整聊天消息。
 	var m ChatMessage
 	// err 保存查询错误；不存在时转换为仓储统一的 ErrNotFound。
-	err := s.DB.QueryRowContext(ctx, `SELECT id,cookie_id,chat_id,message_key,direction,sender_id,sender_name,message_type,content,media_duration,status,read_status,read_at,sent_at
+	err := s.DB.QueryRowContext(ctx, `SELECT id,cookie_id,chat_id,message_key,direction,sender_id,sender_name,message_type,content,media_duration,status,read_status,read_at,sent_at,source
 		FROM chat_messages WHERE cookie_id=? AND message_key=?`, cookieID, key).Scan(
 		&m.ID, &m.CookieID, &m.ChatID, &m.MessageKey, &m.Direction, &m.SenderID, &m.SenderName,
-		&m.MessageType, &m.Content, &m.MediaDuration, &m.Status, &m.ReadStatus, &m.ReadAt, &m.SentAt)
+		&m.MessageType, &m.Content, &m.MediaDuration, &m.Status, &m.ReadStatus, &m.ReadAt, &m.SentAt, &m.Source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	return &m, err
-}
-
-// UpdateMessageContent 用历史接口暴露的富媒体分类与地址纠正已持久化占位消息。
-// ctx 控制数据库更新生命周期；cookieID 和 key 定位消息；messageType 和 content 是新的非敏感展示内容。
-func (s *ChatStore) UpdateMessageContent(ctx context.Context, cookieID, key, messageType, content string) error {
-	// err 保存更新消息展示分类与内容地址时的数据库错误。
-	_, err := s.DB.ExecContext(ctx, `UPDATE chat_messages SET message_type=?,content=?
-		WHERE cookie_id=? AND message_key=?`, messageType, content, cookieID, key)
-	return err
-}
-
-// UpdateMessageMediaDuration 用历史载荷中的秒级时长补齐已持久化语音消息。
-// ctx 控制数据库更新生命周期；cookieID 和 key 定位消息；duration 以秒为单位，零值代表平台未提供。
-func (s *ChatStore) UpdateMessageMediaDuration(ctx context.Context, cookieID, key string, duration int64) error {
-	// err 保存更新富媒体时长时的数据库错误，调用方据此决定是否返回历史刷新失败。
-	_, err := s.DB.ExecContext(ctx, `UPDATE chat_messages SET media_duration=?
-		WHERE cookie_id=? AND message_key=?`, duration, cookieID, key)
-	return err
 }
 
 // ListSessions 读取Sessions。
@@ -680,7 +664,7 @@ func (s *ChatStore) ListMessages(ctx context.Context, userID int64, cookieID, ch
 		limit = 50
 	}
 	// query 保存按时间倒序读取再反转为时间正序的分页 SQL。
-	query := `SELECT m.id,m.cookie_id,m.chat_id,m.message_key,m.direction,m.sender_id,m.sender_name,m.message_type,m.content,m.media_duration,m.status,m.read_status,m.read_at,m.sent_at
+	query := `SELECT m.id,m.cookie_id,m.chat_id,m.message_key,m.direction,m.sender_id,m.sender_name,m.message_type,m.content,m.media_duration,m.status,m.read_status,m.read_at,m.sent_at,m.source
 		FROM chat_messages m JOIN cookies c ON c.id=m.cookie_id
 		WHERE c.user_id=? AND m.cookie_id=? AND m.chat_id=?`
 	// args 用于本次流程后续判断的args
@@ -705,7 +689,7 @@ func (s *ChatStore) ListMessages(ctx context.Context, userID int64, cookieID, ch
 		var m ChatMessage
 		// err 保存当前行字段映射错误，避免返回缺少已读字段的不完整消息。
 		if err := rows.Scan(&m.ID, &m.CookieID, &m.ChatID, &m.MessageKey, &m.Direction, &m.SenderID,
-			&m.SenderName, &m.MessageType, &m.Content, &m.MediaDuration, &m.Status, &m.ReadStatus, &m.ReadAt, &m.SentAt); err != nil {
+			&m.SenderName, &m.MessageType, &m.Content, &m.MediaDuration, &m.Status, &m.ReadStatus, &m.ReadAt, &m.SentAt, &m.Source); err != nil {
 			return nil, err
 		}
 		result = append(result, m)

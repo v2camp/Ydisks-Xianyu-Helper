@@ -12,12 +12,13 @@ import (
 // RecordOutgoingSent 记录已被平台接受的自动化、本程序或官方客户端出站消息。
 // ctx 控制持久化生命周期；session 提供非敏感会话摘要；key 可能为本地待发送键或平台 PNM 键；text 是用户可见正文；返回已保存消息或持久化错误。
 func (s *Service) RecordOutgoingSent(ctx context.Context, session db.ChatSession, key, text string) (*db.ChatMessage, error) {
-	return s.RecordOutgoingMessageSent(ctx, session, key, "text", text)
+	return s.RecordOutgoingMessageSent(ctx, session, key, "text", text, "manual")
 }
 
 // RecordOutgoingMessageSent 记录已被平台接受的指定类型出站消息。
-// messageType 和 content 只允许已由协议解析器归一化的非敏感展示值；observedValues 可携带平台事件被本机接纳的毫秒时间，省略时兼容旧调用方并使用当前时间。
-func (s *Service) RecordOutgoingMessageSent(ctx context.Context, session db.ChatSession, key, messageType, content string, observedValues ...int64) (*db.ChatMessage, error) {
+// messageType 和 content 只允许已由协议解析器归一化的非敏感展示值；source 是消息来源，空串按 unknown 落库；
+// observedValues 可携带平台事件被本机接纳的毫秒时间，省略时兼容旧调用方并使用当前时间。
+func (s *Service) RecordOutgoingMessageSent(ctx context.Context, session db.ChatSession, key, messageType, content, source string, observedValues ...int64) (*db.ChatMessage, error) {
 	// observedAt 优先使用引擎在平台确认或回显接纳时记录的时间，兼容旧调用方时在入口补齐。
 	observedAt := time.Now().UTC().UnixMilli()
 	if len(observedValues) > 0 && observedValues[0] > 0 {
@@ -47,7 +48,7 @@ func (s *Service) RecordOutgoingMessageSent(ctx context.Context, session db.Chat
 	}
 	// message 保存已被平台接受、可立即展示的出站消息；它不增加会话未读数。
 	message := db.ChatMessage{MessageKey: messageKey, Direction: "outgoing", SenderID: session.CookieID,
-		SenderName: "我", MessageType: normalizedType, Content: normalizedContent, Status: "sent",
+		SenderName: "我", MessageType: normalizedType, Content: normalizedContent, Status: "sent", Source: source,
 		SentAt: time.Now().UTC().UnixMilli(), ObservedAt: observedAt}
 	// stored、saveErr 保存幂等写入的出站消息及其错误；只有首次写入才广播创建事件。
 	stored, inserted, saveErr := s.repository.SaveMessage(ctx, session, message, false)

@@ -453,8 +453,7 @@ func (s *Server) chatWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownsAccount 封装owns账号业务协调。
-func (s *Server) ownsAccount(r *http.Request, accountID string) bool {
-	if accountID == "" {
+func (s *Server) ownsAccount(r *http.Request, accountID string) bool {	if accountID == "" {
 		return false
 	}
 	// sess 用于本次流程后续判断的sess
@@ -476,4 +475,35 @@ func parsePositiveInt(raw string, fallback int) int {
 		return fallback
 	}
 	return value
+}
+
+// getChatAIDiagnosis 返回指定会话的 AI 诊断结论；只读，不写任何归因表。
+func (s *Server) getChatAIDiagnosis(w http.ResponseWriter, r *http.Request) {
+	// sess 是当前登录会话，用于账号归属过滤。
+	sess := auth.SessionFromContext(r.Context())
+	// accountID 是查询参数中的账号标识。
+	accountID := strings.TrimSpace(r.URL.Query().Get("account_id"))
+	// chatID 是目标会话标识；缺失时无法定位归因记录。
+	chatID := strings.TrimSpace(r.URL.Query().Get("chat_id"))
+	if !s.ownsAccount(r, accountID) {
+		writeErr(w, http.StatusForbidden, "无权访问该账号")
+		return
+	}
+	if chatID == "" {
+		writeErr(w, http.StatusBadRequest, "缺少 chat_id")
+		return
+	}
+	// limit 是每类归因记录的返回条数，默认 50；应用层会再收敛到 1–200。
+	limit := parsePositiveInt(r.URL.Query().Get("limit"), 50)
+	// diagnosis 和 err 保存诊断结论与查询错误。
+	diagnosis, err := s.chatApplication().ListAIDiagnosis(r.Context(), sess.UserID, accountID, chatID, limit)
+	if err != nil {
+		if errors.Is(err, chatapp.ErrInvalidInput) {
+			writeErr(w, http.StatusBadRequest, "诊断参数无效")
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "读取 AI 诊断失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, newAIDiagnosisResponse(diagnosis))
 }

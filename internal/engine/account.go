@@ -190,6 +190,8 @@ type OutgoingChatMessage struct {
 	Content string
 	// ObservedAt 是本进程确认平台消息或接纳跨端回显的 Unix 毫秒时间，用于和本地会话删除排序。
 	ObservedAt int64
+	// Source 是引擎侧回复来源；空值表示本次发送不由回复链路发起，调用方不得据此猜测人工。
+	Source string
 }
 
 // outgoingChatHandler 用于本次流程后续判断的outgoing聊天Handler

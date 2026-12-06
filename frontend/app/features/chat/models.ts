@@ -125,6 +125,8 @@ export interface ChatMessage {
 	content: string;
 	/** 语音消息的秒级时长；非语音或平台未提供时省略。 */
 	media_duration?: number;
+	/** 消息来源；旧响应缺失时按未标注处理。 */
+	source?: 'manual' | 'ai' | 'keyword' | 'plugin' | 'api' | 'default' | 'unknown';
 	/** 消息发送状态。 */
 	status: 'received' | 'sending' | 'sent' | 'failed' | 'uncertain';
 	/** 平台已读状态；旧消息可能没有该字段。 */
@@ -201,4 +203,50 @@ export interface OperationResponse {
   message?: string;
   /** 操作完成后是否需要重新登录。 */
   requires_relogin?: boolean;
+}
+
+/** 一条 AI 归因记录；decision 与 generation 共用结构，未适用字段为零值。 */
+export interface AIDiagnosisRecord {
+	/** kind 区分决策记录与生成记录。 */
+	kind: 'decision' | 'generation';
+	/** reason 是决策原因码；生成记录为空。 */
+	reason: string;
+	/** takeover 表示该轮是否由 AI 接管。 */
+	takeover: boolean;
+	/** message_preview 是买家消息的截断预览。 */
+	message_preview: string;
+	/** reply_preview 是 AI 回复的截断预览。 */
+	reply_preview: string;
+	/** answer_source 是答案来源。 */
+	answer_source: string;
+	/** guarded 表示回复被生成后守卫改写。 */
+	guarded: boolean;
+	/** guard_reason 是守卫改写原因。 */
+	guard_reason: string;
+	/** grounding_source 是事实来源维度。 */
+	grounding_source: string;
+	/** model 是实际调用的模型名。 */
+	model: string;
+	/** latency_ms 是生成耗时毫秒。 */
+	latency_ms: number;
+	/** created_at 是记录创建时间的 Unix 秒。 */
+	created_at: number;
+}
+
+/** 会话级 AI 诊断结论。 */
+export interface AIDiagnosis {
+	/** state 是三态结论。 */
+	state: 'taken' | 'rejected' | 'no-decision-trace' | 'no-item';
+	/** reason 是结论对应的原因码；空串表示没有任何归因记录。 */
+	reason: string;
+	/** item_id 是会话关联商品标识；空值即会话未关联商品。 */
+	item_id: string;
+	/** role_source 是会话角色结论的证据来源。 */
+	role_source: string;
+	/** retention_days 是归因表保留天数。 */
+	retention_days: number;
+	/** decisions 是最近的接管决策记录。 */
+	decisions: AIDiagnosisRecord[];
+	/** generations 是最近的生成记录。 */
+	generations: AIDiagnosisRecord[];
 }

@@ -40,7 +40,7 @@ func (r chatRepository) ListMessages(ctx context.Context, userID int64, accountI
 		messages = append(messages, chatapp.Message{
 			ID: row.ID, AccountID: row.CookieID, ChatID: row.ChatID, MessageKey: row.MessageKey,
 			Direction: row.Direction, SenderID: row.SenderID, SenderName: row.SenderName,
-			MessageType: row.MessageType, Content: row.Content, MediaDuration: row.MediaDuration, Status: row.Status,
+			MessageType: row.MessageType, Content: row.Content, MediaDuration: row.MediaDuration, Source: row.Source, Status: row.Status,
 			ReadStatus: row.ReadStatus, ReadAt: row.ReadAt, SentAt: row.SentAt,
 		})
 	}

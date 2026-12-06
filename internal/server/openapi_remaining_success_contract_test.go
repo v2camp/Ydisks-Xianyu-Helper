@@ -895,6 +895,11 @@ func (contractChatPort) GetBuyerNote(context.Context, int64, string, string) (ch
 	return chatapp.BuyerNote{}, nil
 }
 
+// ListAIDiagnosis 返回空的诊断结论，测试只关心接口完整性。
+func (contractChatPort) ListAIDiagnosis(context.Context, int64, string, string, int) (chatapp.AIDiagnosis, error) {
+	return chatapp.AIDiagnosis{}, nil
+}
+
 // SaveBuyerNote 返回逻辑空备注，避免发送契约测试依赖真实备注持久化。
 func (contractChatPort) SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error) {
 	return chatapp.BuyerNote{}, nil

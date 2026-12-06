@@ -4164,6 +4164,55 @@ paths:
         '401': {description: 统一错误响应, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
         '403': {description: 统一错误响应, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
         '500': {description: 统一错误响应, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}}
+  "/api/v1/chat/ai-diagnosis":
+    get:
+      operationId: getApiV1ChatAiDiagnosis
+      summary: getApiV1ChatAiDiagnosis
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: account_id
+          in: query
+          required: true
+          schema: {type: string}
+        - name: chat_id
+          in: query
+          required: true
+          schema: {type: string}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 200}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIDiagnosisResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/chat/messages":
     get:
       operationId: getApiV1ChatMessages
@@ -10019,6 +10068,37 @@ components:
         last_message: {type: string}
         last_message_at: {type: integer}
         unread_count: {type: integer}
+    AIDiagnosisRecord:
+      type: object
+      required: [kind, reason, takeover, message_preview, reply_preview, answer_source, guarded, guard_reason, grounding_source, model, latency_ms, created_at]
+      properties:
+        kind: {type: string, enum: [decision, generation]}
+        reason: {type: string, description: 决策原因码；generation 记录为空}
+        takeover: {type: boolean, description: 是否由 AI 接管；generation 记录恒为 false}
+        message_preview: {type: string}
+        reply_preview: {type: string}
+        answer_source: {type: string, description: llm / policy-no-discount / policy-min-price / empty}
+        guarded: {type: boolean}
+        guard_reason: {type: string}
+        grounding_source: {type: string, description: card-channel / delivery-config / item-text / none}
+        model: {type: string}
+        latency_ms: {type: integer}
+        created_at: {type: integer, description: 记录创建时间的 Unix 秒}
+    AIDiagnosisResponse:
+      type: object
+      required: [state, reason, item_id, role_source, retention_days, decisions, generations]
+      properties:
+        state: {type: string, enum: [taken, rejected, no-decision-trace, no-item]}
+        reason: {type: string, description: 结论对应的原因码；空串表示没有任何归因记录}
+        item_id: {type: string, description: 会话关联商品标识；空值即会话未关联商品}
+        role_source: {type: string, description: 会话角色结论的证据来源}
+        retention_days: {type: integer, description: 归因表保留天数}
+        decisions:
+          type: array
+          items: {$ref: '#/components/schemas/AIDiagnosisRecord'}
+        generations:
+          type: array
+          items: {$ref: '#/components/schemas/AIDiagnosisRecord'}
     ChatMessage:
       type: object
       required: [id, account_id, chat_id, message_key, direction, sender_id, sender_name, message_type, content, status, sent_at]
@@ -10034,6 +10114,7 @@ components:
         content: {type: string}
         media_duration: {type: integer}
         status: {type: string, enum: [received, sending, sent, failed, uncertain]}
+        source: {type: string, enum: [manual, ai, keyword, plugin, api, default, unknown], description: 消息来源；缺失按 unknown 处理}
         read_status: {type: integer}
         read_at: {type: integer}
         sent_at: {type: integer}

@@ -1,5 +1,5 @@
 import {
-AlertCircle,Check,CheckCheck,ImagePlus,Loader2,MessageCircleMore,PackageSearch,PanelRightClose,PanelRightOpen,
+AlertCircle,Bot,Check,CheckCheck,ImagePlus,Loader2,MessageCircleMore,PackageSearch,PanelRightClose,PanelRightOpen,
 RefreshCw,Search,Send,Smile,UserRound,Wifi,WifiOff,X,
 } from 'lucide-react';
 import React from 'react';
@@ -8,13 +8,15 @@ import 'yet-another-react-lightbox/styles.css';
 import { AudioMessage } from '../components/AudioMessage';
 import BrowserNotificationToggle from '../components/BrowserNotificationToggle';
 import { ChatItemPickerDialog } from '../components/ChatItemPickerDialog';
+import AIDiagnosisPanel from '../components/AIDiagnosisPanel';
 import ChatMetadataFeature from '../components/ChatMetadataFeature';
 import { ConversationListItem } from '../components/ConversationListItem';
 import { DeleteConversationDialog } from '../components/DeleteConversationDialog';
 import { ItemMessageCard } from '../components/ItemMessageCard';
 import { useChat } from '../hooks';
 import type { ChatSession } from '../models';
-import { unreadBadgeClassName,unreadBadgeLabel } from '../state';
+import { isAIMessage,shouldShowAIBadge,unreadBadgeClassName,unreadBadgeLabel } from '../state';
+import { CHIP_TONE_STYLES } from '../../../../shared/ui/tokens';
 import { ChatShell } from '../../../../shared/chat/ChatShell';
 import { MessageBubble } from '../../../../shared/chat/MessageBubble';
 
@@ -43,6 +45,8 @@ const Chat: React.FC = () => {
   }, [imageMessages]);
   // quickReplyPanelOpen 保存右侧快捷回复抽屉的展开状态；页面卸载后恢复默认收起。
   const [quickReplyPanelOpen, setQuickReplyPanelOpen] = React.useState(false);
+  // agentPanelOpen 控制右侧客服抽屉的展开状态；页面卸载后恢复默认收起。
+  const [agentPanelOpen, setAgentPanelOpen] = React.useState(false);
   // itemPickerOpen 控制当前会话的居中商品选择弹窗。
   const [itemPickerOpen, setItemPickerOpen] = React.useState(false);
 	// deleteTarget 保存等待用户确认清空的会话，空值表示确认框关闭。
@@ -51,6 +55,10 @@ const Chat: React.FC = () => {
   React.useEffect(/* 当前副作用在账号或会话变化时关闭旧上下文中的商品弹窗。 */ () => {
     setItemPickerOpen(false);
   }, [activeAccountID, activeChatID]);
+
+  React.useEffect(/* 当前副作用在切换会话时收起客服抽屉，避免展示上一个会话的诊断。 */ () => {
+    setAgentPanelOpen(false);
+  }, [activeChatID]);
 
 	React.useEffect(/* 当前副作用在账号切换时关闭旧账号的删除确认框。 */ () => {
 		setDeleteTarget(null);
@@ -77,6 +85,10 @@ const Chat: React.FC = () => {
         subtitle="复用账号实时连接，消息按账号完全隔离"
         actions={
           <>
+            <button type="button" onClick={/* 当前回调切换右侧客服抽屉。 */ () => setAgentPanelOpen(!agentPanelOpen)} aria-label="客服 Agent" title="客服 Agent"
+              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${agentPanelOpen ? 'border-accent-300 bg-accent-100 text-accent-800' : 'border-slate-200 bg-white text-slate-600 hover:border-accent-300 hover:text-accent-700'}`}>
+              <Bot className="h-3.5 w-3.5" />客服
+            </button>
             <BrowserNotificationToggle />
             <div className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${liveState === 'online' ? 'bg-success-50 text-success-700' : liveState === 'connecting' ? 'bg-warning-50 text-warning-700' : 'bg-danger-50 text-danger-700'}`}>
               {liveState === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
@@ -162,9 +174,13 @@ const Chat: React.FC = () => {
                     {olderLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{olderLoading ? '正在加载' : '加载更早消息'}
                   </button>
                 </div>}
-                {messages.map(/* 当前回调处理集合中的单个元素。 */ message => {
+                {messages.map(/* 当前回调处理集合中的单个元素。 */ (message, index) => {
                 // outgoing 是否为发送方消息。
                 const outgoing = message.direction === 'outgoing';
+                // isAI 表示该条出站消息由 AI 自动回复产生。
+                const isAI = isAIMessage(message);
+                // showAIBadge 只在连续 AI 回合的首条渲染徽标，避免长对话重复标记。
+                const showAIBadge = shouldShowAIBadge(messages, index);
                 // system 系统。
                 const system = message.message_type === 'system';
                 if (system) {
@@ -178,8 +194,8 @@ const Chat: React.FC = () => {
                 const author = outgoing ? (activeAccount?.nickname || activeAccount?.remark || '我') : (selectedSession.peer_name || message.sender_name || selectedSession.peer_user_id);
                 // avatar 是消息方向的头像节点。
                 const avatar = outgoing
-                  ? <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-brand-100 ring-2 ring-white">
-                    {activeAccount?.avatar_url ? <img src={activeAccount.avatar_url} alt="我" className="h-full w-full object-cover" /> : <UserRound className="m-2 h-5 w-5 text-brand-600" />}
+                  ? <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full ring-2 ring-white ${isAI ? 'bg-accent-100' : 'bg-brand-100'}`}>
+                    {isAI ? <Bot className="m-2 h-5 w-5 text-accent-700" /> : activeAccount?.avatar_url ? <img src={activeAccount.avatar_url} alt="我" className="h-full w-full object-cover" /> : <UserRound className="m-2 h-5 w-5 text-brand-600" />}
                   </div>
                   : <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-slate-200 ring-2 ring-white">
                     {selectedSession.peer_avatar_url ? <img src={selectedSession.peer_avatar_url} alt={selectedSession.peer_name || '用户'} className="h-full w-full object-cover" /> : <UserRound className="m-2 h-5 w-5 text-slate-500" />}
@@ -189,7 +205,7 @@ const Chat: React.FC = () => {
                 // bareMessage 表示媒体与商品消息自带视觉样式，不再套文本气泡背景。
                 const bareMessage = message.message_type === 'item' || message.message_type === 'image' || message.message_type === 'video' || message.message_type === 'audio';
                 return (
-                  <MessageBubble key={message.message_key} role={outgoing ? 'outgoing' : 'incoming'} author={author} avatar={avatar} timestamp={messageTime(message.sent_at)} status={status} bare={bareMessage} testId={`chat-message-${message.message_key}`}>
+                  <MessageBubble key={message.message_key} role={outgoing ? 'outgoing' : 'incoming'} author={author} authorBadge={showAIBadge ? <span className={`px-1.5 py-0.5 text-[9px] font-bold ${CHIP_TONE_STYLES.ai}`}>AI</span> : undefined} avatar={avatar} timestamp={messageTime(message.sent_at)} status={status} bare={bareMessage} tone={isAI ? 'ai' : 'default'} testId={`chat-message-${message.message_key}`}>
                     {message.message_type === 'item' ? (
                       <ItemMessageCard content={message.content} outgoing={outgoing} />
                     ) : message.message_type === 'image' ? (
@@ -279,6 +295,19 @@ const Chat: React.FC = () => {
       {itemPickerOpen && <ChatItemPickerDialog open accountID={activeAccountID} chatID={activeChatID} onSent={acceptOutgoingMessage} onClose={/* 当前回调关闭当前会话的商品选择弹窗。 */ () => setItemPickerOpen(false)} />}
 
 		{deleteTarget && <DeleteConversationDialog buyerName={deleteTarget.peer_name || `用户 ${deleteTarget.peer_user_id}`} deleting={deletingChatID === deleteTarget.chat_id} error={deleteError} onCancel={/* 当前回调在未提交时关闭会话删除确认框。 */ () => setDeleteTarget(null)} onConfirm={/* 当前回调提交当前确认框中的会话删除。 */ () => void confirmDeleteConversation()} />}
+
+      {agentPanelOpen && selectedSession && (
+        <aside className="fixed inset-y-0 right-0 z-40 w-full overflow-y-auto border-l border-slate-200 bg-white shadow-2xl sm:max-w-md" aria-label="客服 Agent 面板">
+          <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-black text-slate-900">客服 Agent</div>
+              <div className="truncate text-xs text-slate-500">{selectedSession.peer_name || selectedSession.peer_user_id}</div>
+            </div>
+            <button type="button" onClick={/* 当前回调关闭客服抽屉。 */ () => setAgentPanelOpen(false)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭客服面板"><X className="h-5 w-5" /></button>
+          </div>
+          <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} />
+        </aside>
+      )}
 
       <Lightbox open={lightboxIndex >= 0} index={Math.max(lightboxIndex, 0)} close={/* 当前回调关闭图片灯箱。 */ () => setLightboxIndex(-1)} slides={imageSlides} />
     </>

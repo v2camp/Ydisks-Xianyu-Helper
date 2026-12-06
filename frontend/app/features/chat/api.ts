@@ -1,4 +1,5 @@
 import {
+AIDiagnosis,
 AccountDetail,
 ChatBuyerNote,
 ChatItem,
@@ -230,3 +231,10 @@ export const markChatRead = async (accountId: string, chatId: string, messageIDs
     body: { account_id: accountId, chat_id: chatId, message_ids: messageIDs.map(/* receipt 是当前待序列化的平台已读回执。 */ receipt => ({ messageId: receipt.messageId, sessionId: receipt.sessionId, cid: receipt.cid, conversationType: receipt.conversationType })) },
     signal,
   }), options);
+
+/** getChatAIDiagnosis 读取指定会话的 AI 诊断结论；只读接口，不改变线上行为。 */
+export const getChatAIDiagnosis = async (accountId: string, chatId: string, limit = 50, options?: RequestControlOptions): Promise<AIDiagnosis> =>
+	runContractRequest(/* signal 是本次诊断请求的超时与取消控制信号。 */ signal => contractClient.GET('/api/v1/chat/ai-diagnosis', {
+		params: { query: { account_id: accountId, chat_id: chatId, limit } },
+		signal,
+	}), options);

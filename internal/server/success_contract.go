@@ -143,6 +143,8 @@ type chatMessageDTO struct {
 	Content string `json:"content"`
 	// MediaDuration 是语音消息的秒级时长；零值表示平台未提供。
 	MediaDuration int64 `json:"media_duration"`
+	// Source 是消息来源：manual/ai/keyword/plugin/api/default/unknown；空值省略，前端按 unknown 处理。
+	Source string `json:"source,omitempty"`
 	// Status 是消息投递状态。
 	Status string `json:"status"`
 	// ReadStatus 是平台已读回执状态；值为 2 时表示对方已读。
@@ -162,7 +164,7 @@ func newChatMessageDTOFromApplication(message *chatapp.Message) chatMessageDTO {
 		ID: message.ID, AccountID: message.AccountID, ChatID: message.ChatID,
 		MessageKey: message.MessageKey, Direction: message.Direction,
 		SenderID: message.SenderID, SenderName: message.SenderName,
-		MessageType: message.MessageType, Content: message.Content, MediaDuration: message.MediaDuration,
+		MessageType: message.MessageType, Content: message.Content, MediaDuration: message.MediaDuration, Source: message.Source,
 		Status: message.Status, ReadStatus: message.ReadStatus, ReadAt: message.ReadAt, SentAt: message.SentAt,
 	}
 }
@@ -176,7 +178,7 @@ func newChatMessageDTOsFromApplication(messages []chatapp.Message) []chatMessage
 		result = append(result, chatMessageDTO{
 			ID: message.ID, AccountID: message.AccountID, ChatID: message.ChatID,
 			MessageKey: message.MessageKey, Direction: message.Direction, SenderID: message.SenderID,
-			SenderName: message.SenderName, MessageType: message.MessageType, Content: message.Content, MediaDuration: message.MediaDuration,
+			SenderName: message.SenderName, MessageType: message.MessageType, Content: message.Content, MediaDuration: message.MediaDuration, Source: message.Source,
 			Status: message.Status, ReadStatus: message.ReadStatus, ReadAt: message.ReadAt, SentAt: message.SentAt,
 		})
 	}
