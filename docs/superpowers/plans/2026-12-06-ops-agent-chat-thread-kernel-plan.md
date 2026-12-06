@@ -605,6 +605,17 @@ type fakeThreadRepository struct {
 	nextID   int64
 }
 
+// fakeThreadPublisher 记录线程实时事件。
+type fakeThreadPublisher struct {
+	// events 是已发布的事件列表。
+	events []ThreadEvent
+}
+
+// Publish 记录一次线程事件。
+func (p *fakeThreadPublisher) Publish(_ int64, event ThreadEvent) {
+	p.events = append(p.events, event)
+}
+
 // GetOrCreateThread 按日期复用或新建线程。
 func (r *fakeThreadRepository) GetOrCreateThread(_ context.Context, userID int64, date string, at int64) (Thread, error) {
 	for _, thread := range r.threads {
@@ -627,7 +638,7 @@ func (r *fakeThreadRepository) AppendMessage(_ context.Context, userID int64, me
 	for index := range r.threads {
 		if r.threads[index].ID == message.ThreadID {
 			r.threads[index].LastMessageAt = at
-			r.threads[index].LastMessagePreview = previewText(message.Content)
+			r.threads[index].LastMessagePreview = preview(message.Content)
 			return message, r.threads[index], nil
 		}
 	}
