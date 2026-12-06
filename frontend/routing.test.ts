@@ -123,9 +123,10 @@ describe('frontend navigation routing', () => {
     expect(sidebar).toContain("{ id: 'customer-agent', icon: Bot, label: '客服 Agent' }");
     // 通知中心在通用菜单中，所有登录用户都可见。
     expect(sidebar).toContain("{ id: 'notifications', icon: Bell, label: '通知中心' },");
-    // 运营 Agent 只在管理员菜单分组中出现。
+    // 运营 Agent 仍仅对管理员可见，但入口紧跟在在线聊天下方。
     expect(sidebar).toContain("{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }");
-    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }, { id: 'customer-agent', icon: Bot, label: '客服 Agent' }, { id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : [])");
+    expect(sidebar).toContain("{ id: 'chat', icon: MessageCircleMore, label: '在线聊天' },\n    ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),");
+    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }, { id: 'customer-agent', icon: Bot, label: '客服 Agent' }] : [])");
     expect(settingsHook).toContain('setLoadError');
     expect(settingsHook).toContain('buildPersistableSettings(settings, scope)');
     // 模型与密钥已迁到连接器页，系统设置 Hook 不再发起模型发现或连接测试。
