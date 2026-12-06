@@ -1457,6 +1457,7 @@ func TestMultiDB_LatestMigrationsDownUp(t *testing.T) {
 				{"chat_messages", "read_status"},
 				{"chat_messages", "read_at"},
 				{"chat_messages", "media_duration"},
+				{"chat_messages", "source"},
 			} {
 				if !columnExistsForDialect(t, tg.store.DB, tg.dialect, c.table, c.col) {
 					t.Fatalf("column missing after re-up: %s.%s", c.table, c.col)
