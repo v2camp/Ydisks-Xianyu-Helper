@@ -741,8 +741,9 @@ func (s *Service) CreateOutgoingMedia(ctx context.Context, session db.ChatSessio
 	// observedAt 同时作为人工消息的本地接纳时间和默认发送时间，避免秒级平台时间影响删除排序。
 	observedAt := time.Now().UTC().UnixMilli()
 	// message 是发送前持久化的本地出站消息。
+	// source 必须在创建时就写 manual：平台回执分支只更新 status，不会回写来源。
 	message := db.ChatMessage{MessageKey: key, Direction: "outgoing", SenderID: session.CookieID,
-		SenderName: "我", MessageType: messageType, Content: strings.TrimSpace(content), Status: "sending",
+		SenderName: "我", MessageType: messageType, Content: strings.TrimSpace(content), Source: "manual", Status: "sending",
 		SentAt: observedAt, ObservedAt: observedAt}
 	// stored、err 用于本次流程后续判断的stored、err
 	stored, _, err := s.repository.SaveMessage(ctx, session, message, false)

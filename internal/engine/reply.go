@@ -167,7 +167,7 @@ func (r *ReplyService) Handle(ctx context.Context, m ChatMessage) error {
 	}
 	if res.Text != "" && !record.TextSent {
 		if // err 用于本次流程后续判断的err
-		err := r.sender.SendText(ctx, m.ChatID, m.SenderUserID, res.Text); err != nil {
+		err := r.sender.SendText(WithReplySource(ctx, res.Source), m.ChatID, m.SenderUserID, res.Text); err != nil {
 			r.logger.Error("发送回复文本失败", "err", err)
 			// persistErr 保存确定未发送状态写入错误。
 			if persistErr := r.markReplyFailure(ctx, res, m, err); persistErr != nil {

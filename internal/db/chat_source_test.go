@@ -21,6 +21,7 @@ func newSourceTestStore(t *testing.T) *Store {
 
 // TestChatMessageSourcePersisted 断言显式来源按原值落库并读回。
 func TestChatMessageSourcePersisted(t *testing.T) {
+	// store 是带迁移的临时存储。
 	store := newSourceTestStore(t)
 	// ctx 是用例取消边界。
 	ctx := context.Background()
@@ -28,10 +29,12 @@ func TestChatMessageSourcePersisted(t *testing.T) {
 	if _, err := store.Users.Create(ctx, "admin", "a@e.com", "pw"); err != nil {
 		t.Fatalf("创建用户失败: %v", err)
 	}
+	// admin 和 userErr 保存测试用户与读取错误。
 	admin, userErr := store.Users.GetByUsername(ctx, "admin")
 	if userErr != nil {
 		t.Fatalf("读取用户失败: %v", userErr)
 	}
+	// err 是账号写入错误。
 	if err := store.Cookies.Save(ctx, "acc-1", "unb=1;", admin.ID); err != nil {
 		t.Fatalf("写入账号失败: %v", err)
 	}
@@ -61,6 +64,7 @@ func TestChatMessageSourcePersisted(t *testing.T) {
 
 // TestChatMessageSourceDefaultsToUnknown 断言未设置来源时落 unknown，而不是猜成人工。
 func TestChatMessageSourceDefaultsToUnknown(t *testing.T) {
+	// store 是带迁移的临时存储。
 	store := newSourceTestStore(t)
 	// ctx 是用例取消边界。
 	ctx := context.Background()
@@ -68,10 +72,12 @@ func TestChatMessageSourceDefaultsToUnknown(t *testing.T) {
 	if _, err := store.Users.Create(ctx, "admin", "b@e.com", "pw"); err != nil {
 		t.Fatalf("创建用户失败: %v", err)
 	}
+	// admin 和 userErr 保存测试用户与读取错误。
 	admin, userErr := store.Users.GetByUsername(ctx, "admin")
 	if userErr != nil {
 		t.Fatalf("读取用户失败: %v", userErr)
 	}
+	// err 是账号写入错误。
 	if err := store.Cookies.Save(ctx, "acc-2", "unb=2;", admin.ID); err != nil {
 		t.Fatalf("写入账号失败: %v", err)
 	}
