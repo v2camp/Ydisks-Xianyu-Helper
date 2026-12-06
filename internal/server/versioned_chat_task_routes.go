@@ -1,6 +1,8 @@
 package server
 
 import (
+	"net/http"
+
 	"github.com/go-chi/chi/v5"
 
 	"xianyu-go/internal/auth"
@@ -21,6 +23,7 @@ func (s *Server) mountVersionedChatTaskRoutes(r chi.Router) {
 		r.Post("/api/v1/chat/item-cards", s.sendChatItemCard)
 		r.Post("/api/v1/chat/read", s.markChatRead)
 		r.Get("/api/v1/chat/ws", s.chatWebSocket)
+		r.Get("/api/v1/events", s.userEventStream)
 		r.Get("/api/v1/chat/quick-replies", s.listChatQuickReplies)
 		r.Post("/api/v1/chat/quick-replies", s.createChatQuickReply)
 		r.Delete("/api/v1/chat/quick-replies/{quick_reply_id}", s.deleteChatQuickReply)
@@ -32,4 +35,9 @@ func (s *Server) mountVersionedChatTaskRoutes(r chi.Router) {
 		r.Get("/api/v1/account-tasks/{cid}/runs", s.listAccountTaskRuns)
 		r.Post("/api/v1/account-tasks/{cid}/run", s.runAccountTask)
 	})
+}
+
+// userEventStream 把统一事件流挂载为版本化入口，当前只接入聊天 provider。
+func (s *Server) userEventStream(w http.ResponseWriter, r *http.Request) {
+	s.serveUserEventStream(w, r, s.chatEventProvider())
 }

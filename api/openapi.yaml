@@ -4120,6 +4120,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/events":
+    get:
+      operationId: getApiV1Events
+      summary: getApiV1Events
+      security: [{cookieAuth: []}]
+      x-contract-success-exception:
+        kind: websocket
+      x-websocket-message-schema:
+        $ref: '#/components/schemas/ChatWebSocketEvent'
+      responses:
+        '101':
+          description: WebSocket 握手成功
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 实时事件服务未启用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/chat/ws":
     get:
       operationId: getApiV1ChatWs
