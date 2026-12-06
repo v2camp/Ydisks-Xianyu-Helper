@@ -3,7 +3,6 @@ package runtime
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -55,17 +54,16 @@ func (m *fakeOpsModel) Step(_ context.Context, req agent.StepRequest) (agent.Ste
 	return agent.StepResult{Content: m.reply}, nil
 }
 
-// staticOpsToolSource 是不暴露任何工具的工具源替身。
-type staticOpsToolSource struct{}
-
-// Schemas 返回空工具声明。
-func (staticOpsToolSource) Schemas(context.Context, agent.Session) []agent.ToolSchema {
-	return nil
+// fakeProposalPort 记录提议调用并返回固定动作。
+type fakeProposalPort struct {
+	// inputs 是收到的提议输入。
+	inputs []opschatapp.ProposalInput
 }
 
-// Call 拒绝任何调用；本替身只用于验证回合消息拼装。
-func (staticOpsToolSource) Call(context.Context, agent.Session, agent.ToolCall) (string, error) {
-	return "", errors.New("测试工具源不执行调用")
+// Propose 返回固定动作并记录输入。
+func (p *fakeProposalPort) Propose(_ context.Context, input opschatapp.ProposalInput) (opschatapp.ProposalResult, error) {
+	p.inputs = append(p.inputs, input)
+	return opschatapp.ProposalResult{Action: opschatapp.PendingAction{ID: 9, Status: opschatapp.PendingActionPending, Summary: "更新商品"}}, nil
 }
 
 // TestNewOpsAgentRunnerRequiresDependencies 验证必需依赖缺失时返回 nil。
@@ -75,21 +73,21 @@ func TestNewOpsAgentRunnerRequiresDependencies(t *testing.T) {
 	// lifecycle 返回空背景上下文。
 	lifecycle := func() context.Context { return context.Background() }
 	// runner 是缺少 store 时构造的 Runner，预期为 nil。
-	if runner := newOpsAgentRunner(nil, ports, lifecycle, nil); runner != nil {
+	if runner := newOpsAgentRunner(nil, ports, lifecycle, nil, nil); runner != nil {
 		t.Fatalf("缺少 store 时应返回 nil: %+v", runner)
 	}
 	// runner 是缺少 ports 时构造的 Runner，预期为 nil。
-	if runner := newOpsAgentRunner(&db.Store{}, nil, lifecycle, nil); runner != nil {
+	if runner := newOpsAgentRunner(&db.Store{}, nil, lifecycle, nil, nil); runner != nil {
 		t.Fatalf("缺少 ports 时应返回 nil: %+v", runner)
 	}
 	// runner 是缺少 lifecycle 时构造的 Runner，预期为 nil。
-	if runner := newOpsAgentRunner(&db.Store{}, ports, nil, nil); runner != nil {
+	if runner := newOpsAgentRunner(&db.Store{}, ports, nil, nil, nil); runner != nil {
 		t.Fatalf("缺少 lifecycle 时应返回 nil: %+v", runner)
 	}
 }
 
-// TestOpsAgentRunnerToolSourceOnce 验证工具源只构造一次。
-func TestOpsAgentRunnerToolSourceOnce(t *testing.T) {
+// TestOpsAgentRunnerRegistryOnce 验证共享工具目录只构造一次。
+func TestOpsAgentRunnerRegistryOnce(t *testing.T) {
 	// calls 统计 ports 被读取的次数。
 	calls := 0
 	// ports 返回空端口快照并累计读取次数。
@@ -99,21 +97,21 @@ func TestOpsAgentRunnerToolSourceOnce(t *testing.T) {
 	}
 	// lifecycle 返回空背景上下文。
 	lifecycle := func() context.Context { return context.Background() }
-	// runner 是用于验证工具源惰性构造的实例。
-	runner := newOpsAgentRunner(&db.Store{}, ports, lifecycle, nil)
+	// runner 是用于验证工具目录惰性构造的实例。
+	runner := newOpsAgentRunner(&db.Store{}, ports, lifecycle, nil, nil)
 	if runner == nil {
 		t.Fatal("完整依赖应构造成功")
 	}
-	// tools 是首次读取的工具源，空端口下预期为 nil。
-	if tools := runner.toolSource(); tools != nil {
-		t.Fatalf("空端口不应生成工具源: %+v", tools)
+	// registry 是首次读取的工具目录，空端口下预期为 nil。
+	if registry := runner.toolRegistry(); registry != nil {
+		t.Fatalf("空端口不应生成工具目录: %+v", registry)
 	}
-	// tools 是第二次读取的工具源，预期复用首次结果。
-	if tools := runner.toolSource(); tools != nil {
-		t.Fatalf("第二次读取应复用空工具源: %+v", tools)
+	// registry 是第二次读取的工具目录，预期复用首次结果。
+	if registry := runner.toolRegistry(); registry != nil {
+		t.Fatalf("第二次读取应复用空工具目录: %+v", registry)
 	}
 	if calls != 1 {
-		t.Fatalf("工具源应只构造一次，实际 ports 读取 %d 次", calls)
+		t.Fatalf("工具目录应只构造一次，实际 ports 读取 %d 次", calls)
 	}
 }
 
@@ -132,8 +130,8 @@ func TestOpsToolSourceFiltersReadTools(t *testing.T) {
 			return "deleted", nil
 		}},
 	)
-	// source 是仅含只读白名单的工具源。
-	source := newOpsToolSource(registry, []string{"order_list"})
+	// source 是仅含只读白名单的回合工具源；未提供提议端口时不应暴露提议工具。
+	source := newOpsTurnToolSource(registry, 0, nil)
 	// schemas 是白名单内暴露给模型的工具声明。
 	schemas := source.Schemas(context.Background(), agent.Session{UserID: 7})
 	if len(schemas) != 1 || schemas[0].Name != "order_list" {
@@ -144,17 +142,15 @@ func TestOpsToolSourceFiltersReadTools(t *testing.T) {
 	if err != nil || content != `"ok"` {
 		t.Fatalf("工具调用透传错误: %q err=%v", content, err)
 	}
-	// blockedSource 同时持有只读与写工具，用于验证风险门。
-	blockedSource := newOpsToolSource(registry, []string{"order_list", "item_delete"})
-	// blockedErr 是写工具调用被风险门拒绝的原因。
-	if _, blockedErr := blockedSource.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "item_delete"}); blockedErr == nil {
-		t.Fatal("非只读工具必须拒绝调用")
+	// blockedErr 是裸写工具调用被拒绝的原因；裸写工具永不进入工具源。
+	if _, blockedErr := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "item_delete"}); blockedErr == nil {
+		t.Fatal("裸写工具必须拒绝调用")
 	}
 	if executed {
 		t.Fatal("被拒绝的写工具不得执行处理器")
 	}
 	// missingErr 是白名单外工具调用被拒绝的原因。
-	if _, missingErr := blockedSource.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "missing"}); missingErr == nil {
+	if _, missingErr := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "missing"}); missingErr == nil {
 		t.Fatal("白名单外工具必须拒绝调用")
 	}
 }
@@ -178,12 +174,47 @@ func TestTruncateToolResult(t *testing.T) {
 	}
 }
 
-// TestOpsSystemPrompt 验证系统提示携带日期与只读约束。
+// TestOpsSystemPrompt 验证系统提示携带日期、只读工具与提议工具约束。
 func TestOpsSystemPrompt(t *testing.T) {
 	// prompt 是固定日期渲染出的系统提示。
 	prompt := opsSystemPrompt(time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local))
-	if !strings.Contains(prompt, "2026-12-06") || !strings.Contains(prompt, "只读工具") {
-		t.Fatalf("系统提示缺少日期或只读约束: %q", prompt)
+	if !strings.Contains(prompt, "2026-12-06") || !strings.Contains(prompt, "只读工具") || !strings.Contains(prompt, "propose_") || !strings.Contains(prompt, "status=succeeded") {
+		t.Fatalf("系统提示缺少日期、只读或提议约束: %q", prompt)
+	}
+}
+
+// TestOpsToolSourceExposesProposalTools 验证裸写工具不暴露，提议工具带线程号调用端口。
+func TestOpsToolSourceExposesProposalTools(t *testing.T) {
+	// registry 是含写工具的内存注册表。
+	registry := toolkit.NewRegistry()
+	registry.RegisterTools(toolkit.ToolDef{Name: "item_update", Description: "更新", Risk: capability.RiskWrite,
+		Args: []toolkit.ArgSpec{{Name: "account_id", Type: toolkit.ArgString, Required: true}},
+		Handler: func(context.Context, *toolkit.CallIdentity, toolkit.Arguments) (any, error) {
+			return "raw", nil
+		}})
+	// proposal 是记录提议的替身。
+	proposal := &fakeProposalPort{}
+	// source 是绑定线程 3 的回合工具源。
+	source := newOpsTurnToolSource(registry, 3, proposal)
+	// schemas 是暴露给模型的声明。
+	schemas := source.Schemas(context.Background(), agent.Session{UserID: 7})
+	if len(schemas) != 1 || schemas[0].Name != "propose_item_update" {
+		t.Fatalf("应只暴露提议工具: %+v", schemas)
+	}
+	// 裸写工具必须拒绝。
+	if _, err := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "item_update", Args: map[string]any{"account_id": "acc"}}); err == nil {
+		t.Fatal("裸写工具必须拒绝")
+	}
+	// 提议工具必须透传线程与参数。
+	if _, err := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "propose_item_update", Args: map[string]any{"account_id": "acc"}}); err != nil {
+		t.Fatalf("提议调用失败: %v", err)
+	}
+	if len(proposal.inputs) != 1 || proposal.inputs[0].ThreadID != 3 || proposal.inputs[0].ToolName != "item_update" {
+		t.Fatalf("提议输入不符: %+v", proposal.inputs)
+	}
+	// 未知参数必须拒绝，不产生第二次提议。
+	if _, err := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "propose_item_update", Args: map[string]any{"account_id": "acc", "api_key": "x"}}); err == nil {
+		t.Fatal("未知参数必须拒绝")
 	}
 }
 
@@ -195,9 +226,9 @@ func TestOpsAgentRunnerRun(t *testing.T) {
 	model := &fakeOpsModel{reply: "已完成"}
 	// runner 是注入测试模型与工具源的回合执行器。
 	runner := &opsAgentRunner{store: store, logger: slog.Default(), model: model}
-	// 预先标记工具源已构造，避免测试触达真实端口装配。
-	runner.toolsOnce.Do(func() {})
-	runner.tools = staticOpsToolSource{}
+	// 预先标记工具目录已构造，避免测试触达真实端口装配。
+	runner.registryOnce.Do(func() {})
+	runner.registry = toolkit.NewRegistry()
 	// input 是包含管理员与 Agent 历史的回合输入。
 	input := opschatapp.TurnInput{UserID: userID, ThreadID: 1, History: []opschatapp.ThreadMessage{
 		{Actor: "admin", Content: "旧问题"},

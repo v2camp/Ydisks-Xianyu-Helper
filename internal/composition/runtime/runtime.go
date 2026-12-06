@@ -185,6 +185,8 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 	sessionRecovery := adapter.NewSessionRecoveryHandler(infrastructure.Logger, func(ctx context.Context, accountID string) bool {
 		return services != nil && services.RecoverExpiredCredential(ctx, accountID)
 	})
+	// opsActionExecutor 是运营写动作执行端口；与 Runner 共用同一套工具目录。
+	opsActionExecutor := buildOpsActionExecutor(func() *composition.Services { return services }, lifecycleCoordinator.Context, infrastructure.Logger)
 	// services、buildErr 分别是完成装配的应用服务集合及其构造错误。
 	services, buildErr := composition.New(composition.Dependencies{
 		OrderDependencies: orderDependencies, AccountDependencies: accountDependencies, ItemDependencies: itemDependencies,
@@ -196,7 +198,8 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 		OpsChat: infrastructure.Store.OpsChat, OpsChatSender: buildOpsChatSender(infrastructure.Store, lifecycleCoordinator.Context),
 		OpsThreads: infrastructure.Store.OpsThreads,
 		// opsAgentRunner 延迟读取 services，避免应用服务晚于账号运行时构造的顺序环。
-		OpsAgentRunner: buildOpsAgentRunnerPort(infrastructure.Store, func() *composition.Services { return services }, lifecycleCoordinator.Context, infrastructure.Logger),
+		OpsAgentRunner:    buildOpsAgentRunnerPort(infrastructure.Store, func() *composition.Services { return services }, lifecycleCoordinator.Context, infrastructure.Logger),
+		OpsActionExecutor: opsActionExecutor,
 	})
 	if buildErr != nil {
 		return Runtime{}, fmt.Errorf("构造应用服务集合失败: %w", buildErr)
@@ -205,17 +208,8 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 	var httpServerRef *server.Server
 	// mcpBackgroundTasks 延迟读取进程后台任务快照；服务未就绪时返回空列表。
 	mcpBackgroundTasks := newMCPBackgroundTasks(func() *server.Server { return httpServerRef })
-	// serverDependencies、dependenciesErr 分别是投影给 HTTP transport 的依赖快照及其构造错误。
-	serverDependencies, dependenciesErr := ServerDependencies(services, HTTPDependencies{
-		Auth: &auth.Service{Store: infrastructure.Store, Logger: infrastructure.Logger, Secure: options.SecureCookie}, WebDir: options.WebDir, Addr: options.Addr,
-		Logger: infrastructure.Logger, DatabaseHealth: databaseHealth,
-		ExtraRoutes: []server.ExtraRoute{mcpRoute},
-	}, sessionRecovery)
-	if dependenciesErr != nil {
-		return Runtime{}, dependenciesErr
-	}
 	// httpServer、serverErr 分别是纯 HTTP transport 实例及其构造错误。
-	httpServer, serverErr := server.New(serverDependencies)
+	httpServer, serverErr := buildHTTPServer(services, options, infrastructure, databaseHealth, mcpRoute, sessionRecovery)
 	if serverErr != nil {
 		return Runtime{}, fmt.Errorf("构造 HTTP 服务失败: %w", serverErr)
 	}
@@ -236,12 +230,28 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 	return Runtime{HTTPServer: httpServer, Lifecycle: lifecycleCoordinator, MCPEndpoint: mcpEndpoint}, nil
 }
 
-// buildOpsAgentRunnerPort 构造运营后台只读 Agent 回合执行端口。
+// buildHTTPServer 构造只持有 transport Port 的 HTTP 服务。
+// services 是已完成装配的应用服务；options 是运行时配置；infrastructure 提供数据库与日志；
+// databaseHealth 是健康检查端口；mcpRoute 是 /mcp 挂载条目；sessionRecovery 是会话恢复回调。
+func buildHTTPServer(services *composition.Services, options RuntimeOptions, infrastructure RuntimeInfrastructure, databaseHealth server.DatabaseHealthPort, mcpRoute server.ExtraRoute, sessionRecovery adapter.SessionRecoveryHandler) (*server.Server, error) {
+	// serverDependencies、dependenciesErr 分别是投影给 HTTP transport 的依赖快照与构造错误。
+	serverDependencies, dependenciesErr := ServerDependencies(services, HTTPDependencies{
+		Auth: &auth.Service{Store: infrastructure.Store, Logger: infrastructure.Logger, Secure: options.SecureCookie}, WebDir: options.WebDir, Addr: options.Addr,
+		Logger: infrastructure.Logger, DatabaseHealth: databaseHealth,
+		ExtraRoutes: []server.ExtraRoute{mcpRoute},
+	}, sessionRecovery)
+	if dependenciesErr != nil {
+		return nil, dependenciesErr
+	}
+	return server.New(serverDependencies)
+}
+
+// buildOpsAgentRunnerPort 构造运营后台 Agent 回合执行端口。
 // services 延迟返回已完成装配的应用服务，破解应用服务晚于账号运行时构造的顺序环；
 // lifecycle 是进程生命周期 Context；logger 是脱敏日志器。
 func buildOpsAgentRunnerPort(store *db.Store, services func() *composition.Services, lifecycle func() context.Context, logger *slog.Logger) *opsAgentRunner {
 	// ports 延迟读取已装配的 transport 端口快照，首次回合时服务必已构造完成。
-	return newOpsAgentRunner(store, func() composition.TransportPorts { return services().TransportPorts() }, lifecycle, logger)
+	return newOpsAgentRunner(store, func() composition.TransportPorts { return services().TransportPorts() }, lifecycle, newOpsProposalSink(services), logger)
 }
 
 // newMCPBackgroundTasks 构造按调用时读取进程后台任务快照的延迟闭包。
