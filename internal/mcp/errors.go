@@ -18,6 +18,7 @@ import (
 	keywordsapp "xianyu-go/internal/application/keywords"
 	notificationsapp "xianyu-go/internal/application/notifications"
 	settingsapp "xianyu-go/internal/application/settings"
+	"xianyu-go/internal/toolkit"
 )
 
 // ErrorClass 是对外暴露的稳定错误类别标识，Harness 可据此决定自纠或转人工。
@@ -66,11 +67,6 @@ func Fail(class ErrorClass, publicMessage string, cause error) *ClassifiedError 
 	return &ClassifiedError{Class: class, PublicMessage: publicMessage, cause: cause}
 }
 
-// InvalidArgument 是入参错误的快捷构造。
-func InvalidArgument(publicMessage string) *ClassifiedError {
-	return Fail(ClassInvalidArgument, publicMessage, nil)
-}
-
 // Classify 把应用层错误归一为稳定类别与中文摘要。
 // 已分类错误原样返回；已知应用哨兵按语义映射；其余错误统一为内部错误且不回传原文。
 func Classify(err error) (ErrorClass, string) {
@@ -81,6 +77,11 @@ func Classify(err error) (ErrorClass, string) {
 	var classified *ClassifiedError
 	if errors.As(err, &classified) {
 		return classified.Class, classified.PublicMessage
+	}
+	// argument 是共享工具目录的入参错误，按入参类错误返回中文摘要。
+	var argument *toolkit.ArgumentError
+	if errors.As(err, &argument) {
+		return ClassInvalidArgument, argument.Message
 	}
 	// 各应用包携带稳定中文提示的输入校验错误优先按入参类错误返回。
 	if class, message, ok := classifyValidationError(err); ok {

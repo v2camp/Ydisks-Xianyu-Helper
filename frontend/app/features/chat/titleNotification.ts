@@ -2,6 +2,7 @@ import { useCallback,useEffect,useRef,useState } from 'react';
 import type { ChatMessage } from './api';
 import { getAccountDetails,getChatSessionPage } from './api';
 import { publishChatConnectionState,publishChatLiveMessage,subscribeToChatUnreadStatus } from './liveEvents';
+import { subscribeUserConnectionState,subscribeUserEvents,useUserEventConnection } from '../../../shared/realtime/userEvents';
 import { showBrowserNotification } from '../../../shared/browser/browserNotifications';
 import type { BrowserNotificationPayload } from '../../../shared/browser/browserNotifications';
 
@@ -138,72 +139,28 @@ export const useChatTitleNotifier = (): ChatTitleNotifierResult => {
 /** ChatTitleNotificationResult 描述应用壳向侧边栏提供的聊天新消息标记控制。 */
 export type ChatTitleNotificationResult = Pick<ChatTitleNotifierResult, 'hasUnreadChatMessage'>;
 
-/** useChatTitleNotification 在认证应用壳内维持全局聊天 WebSocket，并把普通入站消息转为标题提醒。 */
+/** useChatTitleNotification 在认证应用壳内共享统一实时连接，并把普通入站消息转为标题提醒。 */
 export const useChatTitleNotification = (): ChatTitleNotificationResult => {
-  // titleNotifier 保存标题和侧边栏红点状态；其消息处理函数保持稳定，重连 effect 不会因计数更新而重建 WebSocket。
+  // titleNotifier 保存标题和侧边栏红点状态；其消息处理函数保持稳定，订阅 effect 不会因计数更新而重建。
   const titleNotifier = useChatTitleNotifier();
   // notifyIncomingMessage 保存标题提醒的稳定入口；hasUnreadChatMessage 保存侧边栏红点应展示的全局未读状态。
   const { notifyIncomingMessage, hasUnreadChatMessage } = titleNotifier;
+  // 应用壳内唯一的统一事件连接所有者由本 Hook 调用一次，聊天页与运营页共享同一条连接。
+  useUserEventConnection();
 
-  useEffect(/* 当前副作用拥有全局通知 WebSocket 的连接、退避重连和卸载清理生命周期。 */ () => {
-    // disposed 标记应用壳是否已经卸载；卸载后禁止关闭回调重新创建连接。
-    let disposed = false;
-    // reconnectTimer 保存当前退避重连定时器；仅此 effect 可以清理它。
-    let reconnectTimer = 0;
-    // retryCount 保存连续断开次数，用于限制退避延迟的最大值。
-    let retryCount = 0;
-    // socket 保存本轮通知连接；卸载时由该 Hook 关闭。
-    let socket: WebSocket | null = null;
-    /** connect 建立认证 Cookie 自动携带的通知连接，并在异常关闭后安排有限退避重连。 */
-    const connect = (): void => {
-      if (disposed) return;
-      publishChatConnectionState('connecting');
-      // protocol 根据当前页面协议选择对应安全级别的 WebSocket 方案，避免 HTTPS 页面混合内容失败。
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/chat/ws`);
-      socket.onopen = /* 当前回调在连接成功后重置后续异常关闭的退避次数并通知聊天页。 */ () => {
-        retryCount = 0;
-        publishChatConnectionState('online');
-      };
-      socket.onmessage = /* 当前回调只解析服务端广播的聊天消息，损坏帧不影响后续连接。 */ event => {
-        try {
-          // payload 保存服务端推送的 JSON 对象。
-          const payload = JSON.parse(event.data) as {
-            /** message 保存服务端广播的可选实时聊天消息。 */
-            message?: ChatMessage;
-          };
-          // message 保存可能存在的实时聊天消息；其他 WebSocket 帧无需产生标题提醒。
-          const message = payload.message;
-          if (message) {
-            notifyIncomingMessage(message);
-            publishChatLiveMessage(message);
-          }
-        } catch {
-          // 忽略非聊天格式帧，下一条合法广播仍可正常触发通知。
-        }
-      };
-      socket.onclose = /* 当前回调在连接非主动关闭时区分认证撤销与普通网络断开。 */ event => {
-        if (disposed) return;
-        if (event.code === 1008 && event.reason === 'session_invalid') {
-          // authLogoutEvent 通知认证壳停止使用失效会话并清理管理登录。
-          window.dispatchEvent(new Event('auth:logout'));
-          publishChatConnectionState('offline');
-          return;
-        }
-        publishChatConnectionState('offline');
-        // delayMs 保存下一次重连等待时间，单位为毫秒，最长不超过十五秒。
-        const delayMs = Math.min(15_000, 1_000 * 2 ** Math.min(retryCount++, 4));
-        reconnectTimer = window.setTimeout(connect, delayMs);
-      };
-      socket.onerror = /* 当前回调将错误统一转换为关闭事件，以复用唯一的重连策略。 */ () => socket?.close();
-    };
-    connect();
-    return /* 当前清理函数停止待执行重连并关闭当前连接，确保应用壳注销后不保留后台通知任务。 */ () => {
-      disposed = true;
-      window.clearTimeout(reconnectTimer);
-      socket?.close();
-      publishChatConnectionState('offline');
-    };
+  useEffect(/* 当前副作用把统一事件连接状态转发给在线聊天页，保持聊天页连接指示不变。 */ () => {
+    return subscribeUserConnectionState(/* state 是统一事件连接的最新可展示状态。 */ state => publishChatConnectionState(state));
+  }, []);
+
+  useEffect(/* 当前副作用订阅统一事件帧，只把聊天消息转成标题提醒与聊天页实时消息。 */ () => {
+    return subscribeUserEvents(/* frame 是统一事件连接广播的当前帧。 */ frame => {
+      if (frame.type.startsWith('ops.') || frame.type === 'ready') return;
+      // message 保存聊天帧携带的消息；运营帧或握手帧没有该字段。
+      const message = frame.message as ChatMessage | undefined;
+      if (!message) return;
+      notifyIncomingMessage(message);
+      publishChatLiveMessage(message);
+    });
   }, [notifyIncomingMessage]);
 
   return { hasUnreadChatMessage };

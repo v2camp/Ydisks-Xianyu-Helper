@@ -54,7 +54,7 @@ func (e *Endpoint) RegisterSystemTools() {
 			Description: "返回本次 MCP 调用使用的管理员身份与令牌来源，用于核对执行权限；不返回令牌本身。",
 			Args:        nil,
 			Handler: func(_ context.Context, identity *CallIdentity, _ Arguments) (any, error) {
-				return whoamiResult{UserID: identity.UserID, TokenSource: identity.Source, Role: "admin"}, nil
+				return whoamiResult{UserID: identity.UserID, TokenSource: TokenSource(identity.Source), Role: "admin"}, nil
 			},
 		},
 		ToolDef{

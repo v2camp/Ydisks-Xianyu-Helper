@@ -91,6 +91,8 @@ func (s *Server) mountVersionedOpsAgentRoutes(r chi.Router) {
 		r.Get("/api/v1/agent/ops/conversations/{id}/messages", s.opsConversationMessages)
 		r.Post("/api/v1/agent/ops/conversations/{id}/messages", s.sendOpsConversationMessage)
 	})
+	// 后台线程接口需要管理员身份，单独成组，避免改变旧 QQ 会话接口的登录用户语义。
+	s.mountVersionedOpsThreadRoutes(r)
 }
 
 // opsConversations 返回运营会话分页列表。

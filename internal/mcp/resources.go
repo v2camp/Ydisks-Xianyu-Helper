@@ -360,7 +360,7 @@ func (e *Endpoint) writeCallAudit(ctx context.Context, category, name, cookieID 
 	}
 	// auditErr 是审计写入错误，只记录非敏感日志。
 	if auditErr := e.audit.AddAudit(ctx, AuditEntry{
-		UserID: identity.UserID, Source: identity.Source, Category: category, Name: name,
+		UserID: identity.UserID, Source: TokenSource(identity.Source), Category: category, Name: name,
 		CookieID: cookieID, Success: success, ErrorClass: errorClass,
 	}); auditErr != nil {
 		slog.Default().Warn("写入 MCP 资源或提示审计失败", "category", category, "name", name, "err", auditErr)

@@ -15,7 +15,8 @@ import (
 )
 
 // makePublishHandler 构造单商品发布处理器。
-func (e *Endpoint) makePublishHandler(items capability.ItemPorts,
+// items 是商品应用用例端口；requireAccount 负责发布前账号归属复核。
+func makePublishHandler(items capability.ItemPorts,
 	requireAccount func(context.Context, *CallIdentity, string) error) HandlerFunc {
 	return func(ctx context.Context, identity *CallIdentity, args Arguments) (any, error) {
 		// cookieID 是发布账号标识。
@@ -90,7 +91,8 @@ func (e *Endpoint) makePublishHandler(items capability.ItemPorts,
 }
 
 // makePreviewHandler 构造批量发布预检处理器：JSON 行 → 应用层归一化字段行 → 预检结果。
-func (e *Endpoint) makePreviewHandler(items capability.ItemPorts) HandlerFunc {
+// items 是商品应用用例端口。
+func makePreviewHandler(items capability.ItemPorts) HandlerFunc {
 	return func(ctx context.Context, identity *CallIdentity, args Arguments) (any, error) {
 		// rows、rowErr 是批量行数组及其校验错误。
 		rows, rowErr := batchRowsArg(args)
@@ -116,7 +118,8 @@ func (e *Endpoint) makePreviewHandler(items capability.ItemPorts) HandlerFunc {
 }
 
 // makeBatchCreateHandler 构造预检后持久化批次的处理器。
-func (e *Endpoint) makeBatchCreateHandler(items capability.ItemPorts) HandlerFunc {
+// items 是商品应用用例端口。
+func makeBatchCreateHandler(items capability.ItemPorts) HandlerFunc {
 	return func(ctx context.Context, identity *CallIdentity, args Arguments) (any, error) {
 		// rows、rowErr 是批量行数组。
 		rows, rowErr := batchRowsArg(args)

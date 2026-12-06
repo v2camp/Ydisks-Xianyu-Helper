@@ -49,7 +49,7 @@ describe('frontend navigation routing', () => {
     expect(app).not.toContain("import Dashboard from '../../components/Dashboard'");
     expect(app).toContain("import('../features/dashboard/pages/Dashboard')");
     expect(app).toContain("import('../features/settings/pages/CustomerAgent')");
-    expect(app).toContain("import('../features/settings/pages/OpsAgent')");
+    expect(app).toContain("import('../features/ops-agent/pages/OpsAgent')");
     expect(app).toContain("import('../features/connectors/pages/NotificationCenter')");
     expect(app).toContain("import('../features/connectors/pages/SystemAlerts')");
   } /* 测试回调断言已登录应用的路由、访问控制或延迟加载契约。 */);
@@ -110,21 +110,22 @@ describe('frontend navigation routing', () => {
 
     expect(app).toContain('const { isLoggedIn, isAdmin, signOut } = useSession();');
     expect(sessionProvider).toContain('setIsAdmin(response.is_admin === true)');
-    expect(app).toContain("const adminOnlyRoutes: readonly AppRoute[] = ['settings', 'customer-agent', 'system-alerts'];");
+    expect(app).toContain("const adminOnlyRoutes: readonly AppRoute[] = ['settings', 'customer-agent', 'system-alerts', 'ops-agent'];");
     expect(app).toContain('adminOnlyRoutes.includes(activeRoute)');
     expect(app).toContain('adminOnlyRoutes.includes(route)');
     expect(shell).toContain('isAdmin ? <Settings /> : <Dashboard />');
     expect(shell).toContain('isAdmin ? <CustomerAgent onNavigate={onNavigate} /> : <Dashboard />');
-    // 运营 Agent 属于所有登录用户，壳层不再按管理员分流。
-    expect(shell).toContain('case \'ops-agent\': return <OpsAgent onNavigate={onNavigate} />;');
+    // 运营 Agent 属于管理员页面，壳层按管理员身份分流。
+    expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQCommandChannel={QQCommandChannelSection} /> : <Dashboard />;");
     expect(sidebar).toContain('isAdmin = false');
     expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts'");
     expect(sidebar).toContain("{ id: 'settings', icon: Settings, label: '系统设置' }");
     expect(sidebar).toContain("{ id: 'customer-agent', icon: Bot, label: '客服 Agent' }");
     // 通知中心在通用菜单中，所有登录用户都可见。
     expect(sidebar).toContain("{ id: 'notifications', icon: Bell, label: '通知中心' },");
-    // 运营 Agent 在通用菜单中，不再受管理员菜单条件限制。
-    expect(sidebar).toContain("{ id: 'ops-agent', icon: Radio, label: '运营 Agent' },");
+    // 运营 Agent 只在管理员菜单分组中出现。
+    expect(sidebar).toContain("{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }");
+    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }, { id: 'customer-agent', icon: Bot, label: '客服 Agent' }, { id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : [])");
     expect(settingsHook).toContain('setLoadError');
     expect(settingsHook).toContain('buildPersistableSettings(settings, scope)');
     // 模型与密钥已迁到连接器页，系统设置 Hook 不再发起模型发现或连接测试。
@@ -190,7 +191,8 @@ describe('frontend navigation routing', () => {
 
   test('QQ inbound commands are configured on the ops agent page instead of the connector', () => {
     const registry = readFrontendFile('app/features/connectors/registry.ts'); /* registry 表示连接器注册表源码。 */
-    const opsAgent = readFrontendFile('app/features/settings/pages/OpsAgent.tsx'); /* opsAgent 表示运营 Agent 页源码。 */
+    const opsAgent = readFrontendFile('app/features/ops-agent/pages/OpsAgent.tsx'); /* opsAgent 表示运营 Agent 页源码。 */
+    const opsAgentQQChannel = readFrontendFile('app/features/ops-agent/components/QQCommandChannelSection.tsx'); /* opsAgentQQChannel 表示运营 Agent 页按需加载的旧 QQ 命令通道区源码。 */
     const settingsConstants = readFrontendFile('app/features/settings/constants.ts'); /* settingsConstants 表示设置页字段白名单。 */
 
     expect(registry).not.toContain('启用入站命令');
@@ -199,9 +201,11 @@ describe('frontend navigation routing', () => {
     expect(settingsConstants).toContain('OPS_AGENT_SETTING_KEYS');
     expect(settingsConstants).toContain("'qqbot.commands_enabled'");
     expect(settingsConstants).toContain("'qqbot.command_openids'");
-    expect(opsAgent).toContain("'qqbot.commands_enabled'");
-    expect(opsAgent).toContain("'qqbot.command_openids'");
-    expect(opsAgent).toContain('启用运营 Agent（QQ 入站）');
+    // 入站命令配置随旧 QQ 折叠区拆到运营 feature 的按需分片，运营页仍负责挂载该折叠区。
+    expect(opsAgent).toContain('QQ 命令通道（现有）');
+    expect(opsAgentQQChannel).toContain("'qqbot.commands_enabled'");
+    expect(opsAgentQQChannel).toContain("'qqbot.command_openids'");
+    expect(opsAgentQQChannel).toContain('启用运营 Agent（QQ 入站）');
   } /* 测试回调断言 QQ 入站命令开关与白名单已从连接器迁到运营 Agent 页。 */);
 
   test('email notification config uses the current user integration SMTP', () => {

@@ -12,6 +12,8 @@ const (
 	PrincipalRemoteHarness PrincipalKind = "remote_harness"
 	// PrincipalOpsAgent 表示运营 Agent 经 QQ 通道调用，管理员不在场、只能异步确认。
 	PrincipalOpsAgent PrincipalKind = "ops_agent"
+	// PrincipalOpsAgentWeb 表示运营 Agent 经后台 Web 调用，管理员在场、可同步确认。
+	PrincipalOpsAgentWeb PrincipalKind = "ops_agent_web"
 	// PrincipalSupportAgent 表示客服 Agent 进程内调用，无人监督、作用域锁定单账号。
 	PrincipalSupportAgent PrincipalKind = "support_agent"
 )
@@ -37,7 +39,7 @@ type Principal struct {
 // 缺少账号会退化为跨账号操作，缺少档位会退化为无能力上限。
 func (p Principal) Valid() bool {
 	switch p.Kind {
-	case PrincipalRemoteHarness, PrincipalOpsAgent:
+	case PrincipalRemoteHarness, PrincipalOpsAgent, PrincipalOpsAgentWeb:
 		return p.UserID != 0
 	case PrincipalSupportAgent:
 		return p.UserID != 0 && p.CookieID != "" && p.Preset.Valid()
@@ -51,7 +53,7 @@ func (p Principal) Valid() bool {
 // 仅管理端与运营端可跨账号；客服 Agent 恒为 false，其作用域由 ResolveAccountScope 强制。
 func (p Principal) CrossAccount() bool {
 	switch p.Kind {
-	case PrincipalRemoteHarness, PrincipalOpsAgent:
+	case PrincipalRemoteHarness, PrincipalOpsAgent, PrincipalOpsAgentWeb:
 		return true
 	default:
 		return false

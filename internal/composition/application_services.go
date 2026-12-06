@@ -37,6 +37,7 @@ import (
 	"xianyu-go/internal/db"
 	"xianyu-go/internal/netguard"
 	"xianyu-go/internal/notify"
+	"xianyu-go/internal/realtime"
 )
 
 const (
@@ -143,6 +144,10 @@ type Services struct {
 	agentSupport *agentadminapp.Service
 	// opsChat 是运营 Agent 对话的留痕、分页与人工发送应用服务。
 	opsChat *opschatapp.Service
+	// opsThreads 是运营后台按日线程应用服务。
+	opsThreads *opschatapp.ThreadService
+	// opsThreadEvents 是运营线程实时事件 Hub。
+	opsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 }
 
 // LifecycleContext 返回已启动协调器拥有的进程生命周期 Context，供组合层 transport adapter 注册后台 worker。
@@ -198,6 +203,12 @@ type Dependencies struct {
 	OpsChat *db.OpsChatStore
 	// OpsChatSender 是运营人工发送端口；由 runtime 子层实现并注入，nil 时发送返回渠道未配置。
 	OpsChatSender opschatapp.Sender
+	// OpsThreads 是运营后台线程仓储；nil 表示该部署不提供后台对话。
+	OpsThreads *db.OpsThreadStore
+	// OpsAgentRunner 是运营后台只读 Agent 回合执行端口；nil 表示不执行 Agent 回合。
+	OpsAgentRunner opschatapp.TurnRunner
+	// OpsActionExecutor 是运营写动作执行端口；nil 表示不执行写动作。
+	OpsActionExecutor opschatapp.ToolExecutor
 }
 
 // settingsRuntimeTransport 将账号运行时控制投影给设置用例，并确保启用或 Cookie 重启永远使用进程生命周期 Context。
@@ -274,6 +285,19 @@ func (services *Services) LifecycleComponents() []lifecycleapp.NamedComponent {
 			Component: lifecycleapp.FuncComponent{
 				StartFunc: coordinator.Start,
 				CloseFunc: coordinator.Close,
+			},
+		})
+	}
+	if services.opsThreads != nil {
+		// service 保存运营线程回合服务；Close 会取消并等待全部在途回合。
+		service := services.opsThreads
+		components = append(components, lifecycleapp.NamedComponent{
+			Name: "ops-agent-turns",
+			Component: lifecycleapp.FuncComponent{
+				CloseFunc: func(context.Context) error {
+					service.Close()
+					return nil
+				},
 			},
 		})
 	}
@@ -363,6 +387,10 @@ type TransportPorts struct {
 	AgentSupport *agentadminapp.Service
 	// OpsChat 是运营对话应用端口：会话、消息与 Web 人工发送。
 	OpsChat *opschatapp.Service
+	// OpsThreads 是运营后台线程应用端口。
+	OpsThreads *opschatapp.ThreadService
+	// OpsThreadEvents 是运营线程实时事件 Hub。
+	OpsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 }
 
 // TransportPorts 返回已完成构造的只读服务引用；调用方不得在运行期替换任何字段。
@@ -385,9 +413,11 @@ func (services *Services) TransportPorts() TransportPorts {
 		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates,
 		Cards: services.cards, APICardTester: services.apiCardTester, PublishAutomationRules: services.publishAutomationRules, DefaultReplies: services.defaultReplies,
 		Keywords: services.keywords, Settings: services.settings, Admin: services.admin,
-		MCPAdmin:     services.mcpAdmin,
-		AgentSupport: services.agentSupport,
-		OpsChat:      services.opsChat,
+		MCPAdmin:        services.mcpAdmin,
+		AgentSupport:    services.agentSupport,
+		OpsChat:         services.opsChat,
+		OpsThreads:      services.opsThreads,
+		OpsThreadEvents: services.opsThreadEvents,
 	}
 }
 
@@ -521,8 +551,8 @@ func New(dependencies Dependencies) (*Services, error) {
 	if catalogServicesErr != nil {
 		return nil, catalogServicesErr
 	}
-	// opsChatService 是运营对话应用服务；仓储缺失时保持 nil，由 port 校验在启动期暴露。
-	opsChatService := buildOpsChatService(dependencies)
+	// opsChatService、opsThreadsService、opsThreadEvents 是运营对话与后台线程的运行期依赖。
+	opsChatService, opsThreadsService, opsThreadEvents := buildOpsRuntime(dependencies)
 	// services 是完成构造后只读注入 Server 的应用服务集合。
 	services := &Services{
 		lifecycleContext:            dependencies.LifecycleContext,
@@ -576,6 +606,8 @@ func New(dependencies Dependencies) (*Services, error) {
 		mcpAdmin:               dependencies.TransportApplications.MCPAdmin,
 		agentSupport:           dependencies.TransportApplications.AgentSupport,
 		opsChat:                opsChatService,
+		opsThreads:             opsThreadsService,
+		opsThreadEvents:        opsThreadEvents,
 	}
 	// authentication、authenticationErr 分别是认证应用服务及其构造错误。
 	authentication, authenticationErr := accountapp.NewAuthenticationService(dependencies.AccountDependencies.NewAuthenticationRepository())
@@ -584,16 +616,6 @@ func New(dependencies Dependencies) (*Services, error) {
 	}
 	services.authentication = authentication
 	return services, nil
-}
-
-// buildOpsChatService 装配运营对话应用服务；仓储缺失时返回 nil，由 HTTP Port 校验在启动期暴露。
-func buildOpsChatService(dependencies Dependencies) *opschatapp.Service {
-	// repository 是运营对话仓储适配器，未装配数据库时为 nil。
-	repository := newOpsChatRepository(dependencies.OpsChat)
-	if repository == nil {
-		return nil
-	}
-	return opschatapp.NewService(repository, dependencies.OpsChatSender)
 }
 
 // buildOrderServices 构造订单用例集合及其刷新 worker 门面，并把后台诊断限制在组合根。

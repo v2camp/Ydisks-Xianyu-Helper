@@ -221,7 +221,7 @@ func TestGuardAuthAndRateLimit(t *testing.T) {
 	if recovered.Code != http.StatusOK || !h.reached || h.identity == nil {
 		t.Fatalf("窗口过后正确令牌应放行，实际 %d reached=%v", recovered.Code, h.reached)
 	}
-	if h.identity.Source != SourcePersisted || h.identity.UserID != 7 {
+	if h.identity.Source != string(SourcePersisted) || h.identity.UserID != 7 {
 		t.Fatalf("持久化令牌调用身份异常: %+v", h.identity)
 	}
 }
@@ -247,7 +247,7 @@ func TestGuardEnvironmentTokenAndNetworkPolicy(t *testing.T) {
 	if allowed.Code != http.StatusOK || !h.reached {
 		t.Fatalf("放行开关打开后非本机正确令牌应可达下游，实际 %d", allowed.Code)
 	}
-	if h.identity == nil || h.identity.Source != SourceEnvironment || h.identity.UserID != 7 {
+	if h.identity == nil || h.identity.Source != string(SourceEnvironment) || h.identity.UserID != 7 {
 		t.Fatalf("环境令牌调用身份异常: %+v", h.identity)
 	}
 }

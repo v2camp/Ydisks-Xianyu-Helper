@@ -14,6 +14,7 @@ import (
 	orderapp "xianyu-go/internal/application/orders"
 
 	"xianyu-go/internal/capability"
+	"xianyu-go/internal/toolkit"
 )
 
 // orderRowDTO 是订单列表的非敏感行视图（不含收货地址详情）。
@@ -171,33 +172,40 @@ type issueListResult struct {
 	Deferred []issueDeferredDTO `json:"deferred"`
 }
 
-// RegisterOrderTools 注册订单、分析与异常域全部工具。
+// RegisterOrderTools 保留 MCP 端点方法形态，转发到共享注册器实现。
+// orders 提供订单用例；analytics 提供经营分析用例；issues 提供自动化异常处理用例。
 func (e *Endpoint) RegisterOrderTools(orders capability.OrderPorts, analytics capability.AnalyticsPorts, issues capability.IssuePorts) {
+	RegisterOrderTools(e, orders, analytics, issues)
+}
+
+// RegisterOrderTools 把订单、分析与异常域全部工具登记到任意注册器；MCP 与运营 Agent 共用。
+// r 是工具注册器；orders、analytics、issues 分别是对应用例端口，为 nil 时跳过该域注册。
+func RegisterOrderTools(r toolkit.Registrar, orders capability.OrderPorts, analytics capability.AnalyticsPorts, issues capability.IssuePorts) {
 	if orders != nil {
-		e.registerOrderTools(orders)
+		registerOrderTools(r, orders)
 	}
 	if analytics != nil {
-		e.registerAnalyticsTools(analytics)
+		registerAnalyticsTools(r, analytics)
 	}
 	if issues != nil {
-		e.registerIssueTools(issues)
+		registerIssueTools(r, issues)
 	}
 }
 
 // registerOrderTools 注册订单查询与履约动作工具，按查询、刷新任务与手动发货三组装配。
-// p 是订单应用用例端口。
-func (e *Endpoint) registerOrderTools(p capability.OrderPorts) {
-	e.registerOrderQueryTools(p)
-	e.registerOrderRefreshTools(p)
-	e.registerOrderFulfillmentTools(p)
+// r 是工具注册器；p 是订单应用用例端口。
+func registerOrderTools(r toolkit.Registrar, p capability.OrderPorts) {
+	registerOrderQueryTools(r, p)
+	registerOrderRefreshTools(r, p)
+	registerOrderFulfillmentTools(r, p)
 }
 
 // registerOrderQueryTools 注册订单列表与详情查询工具。
-// p 是订单应用用例端口。
-func (e *Endpoint) registerOrderQueryTools(p capability.OrderPorts) {
+// r 是工具注册器；p 是订单应用用例端口。
+func registerOrderQueryTools(r toolkit.Registrar, p capability.OrderPorts) {
 	// accountIDArg 是订单工具通用的可选账号过滤参数。
 	accountIDArg := ArgSpec{Name: "account_id", Type: ArgString, Description: "按账号标识过滤。"}
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name:        "order_list",
 			Description: "分页查询订单，支持状态、账号与关键词（订单号/商品/买家）过滤。只读，列表不含收货地址详情。",
@@ -253,9 +261,9 @@ func (e *Endpoint) registerOrderQueryTools(p capability.OrderPorts) {
 }
 
 // registerOrderRefreshTools 注册订单平台刷新与后台刷新任务管理工具。
-// p 是订单应用用例端口。
-func (e *Endpoint) registerOrderRefreshTools(p capability.OrderPorts) {
-	e.RegisterTools(
+// r 是工具注册器；p 是订单应用用例端口。
+func registerOrderRefreshTools(r toolkit.Registrar, p capability.OrderPorts) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "order_refresh_single",
 			Description: "向平台刷新单个订单的最新状态与详情（真实平台触达，受风控约束）。必须显式 confirm=true。",
@@ -372,9 +380,9 @@ func (e *Endpoint) registerOrderRefreshTools(p capability.OrderPorts) {
 }
 
 // registerOrderFulfillmentTools 注册订单手动发货工具。
-// p 是订单应用用例端口。
-func (e *Endpoint) registerOrderFulfillmentTools(p capability.OrderPorts) {
-	e.RegisterTools(
+// r 是工具注册器；p 是订单应用用例端口。
+func registerOrderFulfillmentTools(r toolkit.Registrar, p capability.OrderPorts) {
+	r.RegisterTools(
 		ToolDef{
 			Name: "order_manual_ship",
 			Description: "手动发货：status_only 只标记本地已发货（不触发平台动作），full_delivery 执行完整发货链路，" +
@@ -410,13 +418,14 @@ func (e *Endpoint) registerOrderFulfillmentTools(p capability.OrderPorts) {
 }
 
 // registerAnalyticsTools 注册仪表盘与分析工具。
-func (e *Endpoint) registerAnalyticsTools(p capability.AnalyticsPorts) {
+// r 是工具注册器；p 是经营分析应用用例端口。
+func registerAnalyticsTools(r toolkit.Registrar, p capability.AnalyticsPorts) {
 	// dateRangeArgs 是分析工具通用的起止日期参数。
 	dateRangeArgs := []ArgSpec{
 		{Name: "start_date", Type: ArgString, Description: "起始日期，格式 YYYY-MM-DD（本地时区）。"},
 		{Name: "end_date", Type: ArgString, Description: "结束日期，格式 YYYY-MM-DD（本地时区）。"},
 	}
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name:        "analytics_dashboard",
 			Description: "返回账号、卡密库存、关键词与订单的全局非敏感计数概览。只读。",
@@ -478,8 +487,9 @@ func (e *Endpoint) registerAnalyticsTools(p capability.AnalyticsPorts) {
 }
 
 // registerIssueTools 注册自动化异常查询与人工处理工具。
-func (e *Endpoint) registerIssueTools(p capability.IssuePorts) {
-	e.RegisterTools(
+// r 是工具注册器；p 是自动化异常处理应用用例端口。
+func registerIssueTools(r toolkit.Registrar, p capability.IssuePorts) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "issue_list",
 			Description: "列出需要人工处理的自动化异常运行与死信延期任务（needs_review 队列）。只读。",

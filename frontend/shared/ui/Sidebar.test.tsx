@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
-import { describe, expect, test, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar';
+
+afterEach(/* 当前回调隔离每个侧边栏用例挂载的 DOM。 */ () => cleanup());
 
 describe('Sidebar', /* 当前测试组验证全局聊天新消息状态在侧边栏中的可见标记。 */ () => {
   test('发货模板入口位于自动化规则上方', /* 当前回调验证两个相关自动化入口保持连续且符合操作顺序。 */ () => {
@@ -61,5 +63,51 @@ describe('Sidebar', /* 当前测试组验证全局聊天新消息状态在侧边
       />,
     );
     expect(screen.queryByLabelText('在线聊天有未读消息')).toBeNull();
+  });
+
+  test('管理员可见运营 Agent 入口', /* 当前回调验证运营 Agent 只进入管理员菜单分组。 */ () => {
+    // adminNavigationHandler 是管理员侧边栏导航测试使用的无副作用回调。
+    const adminNavigationHandler = vi.fn();
+    // adminLogoutHandler 是管理员侧边栏注销测试使用的无副作用回调。
+    const adminLogoutHandler = vi.fn();
+    // adminCollapseHandler 是管理员侧边栏折叠测试使用的无副作用回调。
+    const adminCollapseHandler = vi.fn();
+    // adminBuildInfo 是渲染侧边栏所需的最小公开构建标识。
+    const adminBuildInfo = { version: 'dev', commit: 'test' };
+    render(
+      <Sidebar
+        activeTab="dashboard"
+        isAdmin
+        collapsed={false}
+        onToggleCollapsed={adminCollapseHandler}
+        onNavigate={adminNavigationHandler}
+        onLogout={adminLogoutHandler}
+        buildInfo={adminBuildInfo}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '运营 Agent' })).toBeTruthy();
+  });
+
+  test('普通用户不可见运营 Agent 入口', /* 当前回调验证非管理员菜单不出现运营 Agent。 */ () => {
+    // userNavigationHandler 是普通用户侧边栏导航测试使用的无副作用回调。
+    const userNavigationHandler = vi.fn();
+    // userLogoutHandler 是普通用户侧边栏注销测试使用的无副作用回调。
+    const userLogoutHandler = vi.fn();
+    // userCollapseHandler 是普通用户侧边栏折叠测试使用的无副作用回调。
+    const userCollapseHandler = vi.fn();
+    // userBuildInfo 是渲染侧边栏所需的最小公开构建标识。
+    const userBuildInfo = { version: 'dev', commit: 'test' };
+    render(
+      <Sidebar
+        activeTab="dashboard"
+        isAdmin={false}
+        collapsed={false}
+        onToggleCollapsed={userCollapseHandler}
+        onNavigate={userNavigationHandler}
+        onLogout={userLogoutHandler}
+        buildInfo={userBuildInfo}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '运营 Agent' })).toBeNull();
   });
 });

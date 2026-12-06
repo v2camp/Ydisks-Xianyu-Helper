@@ -7,10 +7,11 @@ const source = (path: string) => readFileSync(resolve(__dirname, path), 'utf8');
 describe('online chat UI contract', () => {
 	test('uses account tabs above a two-column buyer/chat layout', () => {
 		const chat = source('app/features/chat/pages/Chat.tsx'); /* chat 表示chat。 */
-		expect(chat).toContain('role="tablist"');
-		expect(chat).toContain('grid-cols-[320px_minmax(0,1fr)]');
-		expect(chat).toContain('min-h-0 min-w-0 flex-col overflow-hidden');
-		expect(chat).not.toContain('grid-cols-[320px_minmax(0,1fr)_');
+		const shell = source('shared/chat/ChatShell.tsx'); /* shell 保存聊天页与运营页共用的两栏布局源码。 */
+		expect(shell).toContain('role="tablist"');
+		expect(shell).toContain('grid-cols-[320px_minmax(0,1fr)]');
+		expect(shell).toContain('min-h-0 min-w-0 flex-col overflow-hidden');
+		expect(shell).not.toContain('grid-cols-[320px_minmax(0,1fr)_');
 		expect(chat).toContain('activeAccountID');
 		expect(chat).toContain('activeChatID');
 	} /* 测试回调断言聊天页的账号标签和双栏布局契约。 */);
@@ -25,8 +26,12 @@ describe('online chat UI contract', () => {
 	test('应用壳拥有唯一应用层聊天 WebSocket，聊天页仅订阅其事件', () => {
 		const chatHook = source('app/features/chat/hooks.ts'); /* chatHook 保存聊天页状态 Hook 源码。 */
 		const titleNotification = source('app/features/chat/titleNotification.ts'); /* titleNotification 保存认证应用壳实时连接 owner 源码。 */
-		expect(titleNotification).toContain('/api/v1/chat/ws');
+		const userEvents = source('shared/realtime/userEvents.ts'); /* userEvents 保存聊天与运营共用的唯一连接实现。 */
+		expect(userEvents).toContain('/api/v1/events');
+		expect(userEvents).toContain('new WebSocket(');
+		expect(titleNotification).not.toContain('new WebSocket(');
 		expect(titleNotification).not.toContain('wss-goofish.dingtalk.com');
+		expect(titleNotification).toContain('useUserEventConnection');
 		expect(chatHook).toContain('subscribeToChatLiveEvents');
 		expect(chatHook).not.toContain('new WebSocket(');
 	} /* 测试回调断言前端唯一连接归属应用壳，Chat 页面不会重复建连。 */);
@@ -49,14 +54,17 @@ describe('online chat UI contract', () => {
 
 	test('renders official notices as neutral system messages', () => {
 		const chat = source('app/features/chat/pages/Chat.tsx'); /* chat 表示chat。 */
+		const bubble = source('shared/chat/MessageBubble.tsx'); /* bubble 保存共用消息气泡源码。 */
 		expect(chat).toContain("message.message_type === 'system'");
-		expect(chat).toContain('justify-center py-1');
-		expect(chat).toContain('whitespace-pre-wrap break-words rounded-xl border border-slate-200');
+		expect(bubble).toContain('justify-center py-1');
+		expect(bubble).toContain('whitespace-pre-wrap break-words rounded-xl border border-slate-200');
 	} /* 测试回调断言平台通知以居中的系统消息呈现。 */);
 
 	test('preserves line breaks and wraps long chat text', () => {
 		const chat = source('app/features/chat/pages/Chat.tsx'); /* chat 表示聊天页源码，用于验证消息文本的换行样式不会回退。 */
-		expect(chat).toContain('whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5');
+		const bubble = source('shared/chat/MessageBubble.tsx'); /* bubble 保存共用消息气泡源码，普通文本换行样式已迁入其中。 */
+		expect(chat).toContain("import { MessageBubble }");
+		expect(bubble).toContain('whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5');
 	} /* 测试回调断言普通消息保留服务端换行并避免超长文本撑破气泡。 */);
 
 	test('keeps the active chat at the bottom when new messages arrive', () => {

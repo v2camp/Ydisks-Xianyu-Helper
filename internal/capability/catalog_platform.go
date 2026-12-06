@@ -29,8 +29,8 @@ const (
 // 目录只登记平台确实提供的能力，声明处即危险等级的唯一来源：
 // 消费方只能按名引用，不能自行声明或放宽等级。
 //
-// 本期只登记只读能力。写能力（write）与账号/不可逆能力（account/destructive）
-// 在接入前不得登记——未登记的能力求值恒为拒绝，因此「尚未接入」在结构上等价于「不可调用」。
+// 本期登记运营 Web 使用的只读与写能力；写、账号与不可逆能力 MinPreset 留空，
+// 表示客服 Agent 在任何档位下都不可调用，仅运营 Web 经确认后放行。
 //
 // 客服可读能力的 MinPreset 取只读档，意味着客服 Agent 在只读档即可使用；
 // 运营命令能力的 MinPreset 留空，表示客服 Agent 在任何档位下都不可调用（它们是跨账号汇总视图）。
@@ -46,5 +46,22 @@ func PlatformCatalog() (*Catalog, error) {
 		Spec{Name: CapOpsSalesSnapshot, Risk: RiskRead, Scope: ScopeGlobal},
 		Spec{Name: CapOpsHealthSnapshot, Risk: RiskRead, Scope: ScopeGlobal},
 		Spec{Name: CapOpsChatDigest, Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "account_list", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "account_get", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "account_runtime_status", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "analytics_dashboard", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "analytics_orders", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "analytics_valid_orders", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "ai_reply_list", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "ai_reply_get", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "issue_list", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "item_publish_single", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: "item_update", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: "item_delete", Risk: RiskDestructive, Scope: ScopeGlobal},
+		Spec{Name: "ai_reply_set", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: "account_set_status", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: "account_set_pause", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: "account_restart", Risk: RiskAccount, Scope: ScopeGlobal},
+		Spec{Name: "account_refresh_profile", Risk: RiskAccount, Scope: ScopeGlobal},
 	)
 }

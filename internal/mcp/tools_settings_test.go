@@ -144,7 +144,7 @@ func newSettingsToolEndpoint(t *testing.T, fake *fakeSettingsPorts) (*Endpoint, 
 	endpoint.RegisterSettingsTools(fake)
 	endpoint.RegisterAITools(fake)
 	// ctx 是携带固定管理员身份（用户 1、持久化令牌）的调用上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	return endpoint, ctx
 }
 

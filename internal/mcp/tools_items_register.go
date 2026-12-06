@@ -12,10 +12,18 @@ import (
 	itemapp "xianyu-go/internal/application/items"
 
 	"xianyu-go/internal/capability"
+	"xianyu-go/internal/toolkit"
 )
 
-// RegisterItemTools 注册商品域全部工具；accounts 提供账号归属复核，items 提供商品用例。
+// RegisterItemTools 保留 MCP 端点方法形态，转发到共享注册器实现。
+// accounts 提供账号归属复核，items 提供商品用例。
 func (e *Endpoint) RegisterItemTools(accounts capability.AccountPorts, items capability.ItemPorts) {
+	RegisterItemTools(e, accounts, items)
+}
+
+// RegisterItemTools 把商品域全部工具登记到任意注册器；MCP 与运营 Agent 共用。
+// r 是工具注册器；accounts 提供账号归属复核；items 是商品用例端口，nil 时跳过注册。
+func RegisterItemTools(r toolkit.Registrar, accounts capability.AccountPorts, items capability.ItemPorts) {
 	if items == nil {
 		return
 	}
@@ -28,17 +36,17 @@ func (e *Endpoint) RegisterItemTools(accounts capability.AccountPorts, items cap
 	}
 	// accountArg 是商品工具通用的账号参数。
 	accountArg := ArgSpec{Name: "account_id", Type: ArgString, Required: true, Description: "归属账号标识。"}
-	e.registerItemCatalogReadTools(items, accountArg)
-	e.registerItemCatalogWriteTools(items, accountArg, requireAccount)
-	e.registerItemSyncTools(items, accountArg)
-	e.registerItemPublishTools(items, accountArg, requireAccount)
-	e.registerItemBatchTools(items)
+	registerItemCatalogReadTools(r, items, accountArg)
+	registerItemCatalogWriteTools(r, items, accountArg, requireAccount)
+	registerItemSyncTools(r, items, accountArg)
+	registerItemPublishTools(r, items, accountArg, requireAccount)
+	registerItemBatchTools(r, items)
 }
 
 // registerItemCatalogReadTools 注册本地商品只读工具：货架列表与单商品详情。
-// items 是商品应用用例端口；accountArg 是通用的必填账号参数。
-func (e *Endpoint) registerItemCatalogReadTools(items capability.ItemPorts, accountArg ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；items 是商品应用用例端口；accountArg 是通用的必填账号参数。
+func registerItemCatalogReadTools(r toolkit.Registrar, items capability.ItemPorts, accountArg ArgSpec) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "item_list",
 			Description: "列出指定账号下的本地货架商品（标题、价格、多规格/多数量标记）。只读，不读取平台凭证。",
@@ -90,10 +98,10 @@ func (e *Endpoint) registerItemCatalogReadTools(items capability.ItemPorts, acco
 }
 
 // registerItemCatalogWriteTools 注册本地商品写入工具：创建、局部更新、交付标记与逻辑删除。
-// items 是商品应用用例端口；accountArg 是必填账号参数；requireAccount 负责写入前归属复核。
-func (e *Endpoint) registerItemCatalogWriteTools(items capability.ItemPorts, accountArg ArgSpec,
+// r 是工具注册器；items 是商品应用用例端口；accountArg 是必填账号参数；requireAccount 负责写入前归属复核。
+func registerItemCatalogWriteTools(r toolkit.Registrar, items capability.ItemPorts, accountArg ArgSpec,
 	requireAccount func(context.Context, *CallIdentity, string) error) {
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name:        "item_create",
 			Description: "在本地货架创建或恢复商品记录（不触达平台；平台上架请用 item_publish_single）。",
@@ -224,9 +232,9 @@ func (e *Endpoint) registerItemCatalogWriteTools(items capability.ItemPorts, acc
 }
 
 // registerItemSyncTools 注册平台商品同步与类目推荐工具：全量同步、分页同步与关键词类目推荐。
-// items 是商品应用用例端口；accountArg 是通用的必填账号参数。
-func (e *Endpoint) registerItemSyncTools(items capability.ItemPorts, accountArg ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；items 是商品应用用例端口；accountArg 是通用的必填账号参数。
+func registerItemSyncTools(r toolkit.Registrar, items capability.ItemPorts, accountArg ArgSpec) {
+	r.RegisterTools(
 		ToolDef{
 			Name: "item_sync_all",
 			Description: "从平台全量同步账号在售商品并与本地记录对账（真实平台触达，可能新增/软删本地商品）。" +
@@ -319,15 +327,15 @@ func (e *Endpoint) registerItemSyncTools(items capability.ItemPorts, accountArg 
 }
 
 // registerItemPublishTools 注册单商品发布与批量发布预检/创建工具。
-// items 是商品应用用例端口；accountArg 是必填账号参数；requireAccount 负责发布前归属复核。
-func (e *Endpoint) registerItemPublishTools(items capability.ItemPorts, accountArg ArgSpec,
+// r 是工具注册器；items 是商品应用用例端口；accountArg 是必填账号参数；requireAccount 负责发布前归属复核。
+func registerItemPublishTools(r toolkit.Registrar, items capability.ItemPorts, accountArg ArgSpec,
 	requireAccount func(context.Context, *CallIdentity, string) error) {
 	// locationArg 是可选发货地对象入参。平台缺少发货地时无法定位行政区并直接拒绝发布，
 	// 因此发布类工具都接受同一套字段，避免调用方只能退回 Web 端补齐。
 	locationArg := ArgSpec{Name: "location", Type: ArgObject, Description: "发货地对象。" +
 		"必填 province（省）、city（市）、division_id（行政区划编码）、longitude、latitude（非 0）；" +
 		"可选 area（区县）、poi_id、poi_name。"}
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name: "item_publish_single",
 			Description: "向平台发布单个商品（真实平台触达）。图片仅接受公网 HTTP(S) URL；" +
@@ -346,7 +354,7 @@ func (e *Endpoint) registerItemPublishTools(items capability.ItemPorts, accountA
 				{Name: "category_cat_id", Type: ArgString, Description: "指定闲鱼类目 CatID；不传走自动推荐。"},
 				locationArg,
 			},
-			Handler: e.makePublishHandler(items, requireAccount),
+			Handler: makePublishHandler(items, requireAccount),
 		},
 		ToolDef{
 			Name: "item_batch_preview",
@@ -357,7 +365,7 @@ func (e *Endpoint) registerItemPublishTools(items capability.ItemPorts, accountA
 				{Name: "default_account_id", Type: ArgString, Description: "未指定 account_id 的行使用的默认账号。"},
 				{Name: "rows", Type: ArgArray, Required: true, Description: "批量发布行对象数组。"},
 			},
-			Handler: e.makePreviewHandler(items),
+			Handler: makePreviewHandler(items),
 		},
 		ToolDef{
 			Name: "item_batch_create",
@@ -370,15 +378,15 @@ func (e *Endpoint) registerItemPublishTools(items capability.ItemPorts, accountA
 				{Name: "filename", Type: ArgString, Description: "来源名称标记，便于审计识别。"},
 				locationArg,
 			},
-			Handler: e.makeBatchCreateHandler(items),
+			Handler: makeBatchCreateHandler(items),
 		},
 	)
 }
 
 // registerItemBatchTools 注册批量发布批次管理工具：启动、列表、详情、结果导出、取消、重试与删除。
-// items 是商品应用用例端口。
-func (e *Endpoint) registerItemBatchTools(items capability.ItemPorts) {
-	e.RegisterTools(
+// r 是工具注册器；items 是商品应用用例端口。
+func registerItemBatchTools(r toolkit.Registrar, items capability.ItemPorts) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "item_batch_start",
 			Description: "启动一个已预检持久化的批量发布任务（真实平台触达，后台执行）。必须显式 confirm=true。",

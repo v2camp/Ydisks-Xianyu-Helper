@@ -343,7 +343,7 @@ func newRuleToolEndpoint(t *testing.T, fake *fakeRulePorts) (*Endpoint, context.
 	endpoint, _ := newProtocolEndpoint(t)
 	endpoint.RegisterRuleTools(fake)
 	// ctx 是携带固定管理员身份（用户 1、持久化令牌）的调用上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	return endpoint, ctx
 }
 
@@ -565,7 +565,7 @@ func TestTemplateToolsMappingAndConfirm(t *testing.T) {
 	endpoint, _ := newProtocolEndpoint(t)
 	endpoint.RegisterDeliveryTemplateTools(fake)
 	// ctx 是携带固定管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	// listResult 是模板列表结果。
 	listResult := invoke(endpoint, ctx, "template_list", nil)
 	if listResult.IsError || !strings.Contains(resultJSON(t, listResult), `"keys":["code"]`) {
@@ -626,7 +626,7 @@ func TestDefaultReplyToolsMappingAndConfirm(t *testing.T) {
 	endpoint, _ := newProtocolEndpoint(t)
 	endpoint.RegisterDefaultReplyTools(fake)
 	// ctx 是携带固定管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	// listResult 是默认回复列表结果。
 	listResult := invoke(endpoint, ctx, "default_reply_list", nil)
 	if listResult.IsError || !strings.Contains(resultJSON(t, listResult), `"reply_once":true`) {
@@ -678,7 +678,7 @@ func TestKeywordToolsMappingAndConfirm(t *testing.T) {
 	endpoint, _ := newProtocolEndpoint(t)
 	endpoint.RegisterKeywordTools(fake)
 	// ctx 是携带固定管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	// listResult 是关键词列表结果。
 	listResult := invoke(endpoint, ctx, "keyword_list", map[string]any{"account_id": "acc1"})
 	if listResult.IsError || !strings.Contains(resultJSON(t, listResult), `"keyword":"在吗"`) {
@@ -750,7 +750,7 @@ func TestItemReplyToolsMappingAndConfirm(t *testing.T) {
 	endpoint, _ := newProtocolEndpoint(t)
 	endpoint.RegisterKeywordTools(fake)
 	// ctx 是携带固定管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	// listResult 是商品回复列表结果。
 	listResult := invoke(endpoint, ctx, "item_reply_list", nil)
 	if listResult.IsError || !strings.Contains(resultJSON(t, listResult), `"item_id":"i1"`) {

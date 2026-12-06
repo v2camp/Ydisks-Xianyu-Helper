@@ -126,6 +126,7 @@ refactoring-master-plan.md 定义，本文不声明当前阶段或完成状态�
 - 依赖标准库与 `github.com/mark3labs/mcp-go`；
 - 依赖 `internal/application/*` 的应用模型；
 - 依赖 `internal/capability` 的共享用例契约（`ports.go` 的领域端口）与危险等级；
+- 依赖 `internal/toolkit` 的工具声明、入参视图与注册接缝，工具目录在本包只是协议投影；
 - 在包内定义只有本传输层使用的协议与装配端口：鉴权身份、调用审计、自身配置、
   只读资源与提示所需的消费者端口。业务领域用例契约一律取自 `internal/capability`，
   不在本包复数定义。
@@ -240,6 +241,33 @@ MCP 工具声明的危险等级必须取自本包的标注表（`tool_risk.go`�
   退化成账号枚举器；调用方不得把归属失败降级为「未配置」继续执行。
 - 日预算不在本期配置项内：它的执行语义（按账号按日计数与扣减）尚未实现，先暴露一个不
   生效的开关与「配置项必须生效」的约定冲突。
+
+### 3.11 `internal/toolkit`（协议无关工具目录）
+
+`internal/toolkit` 定义工具声明、入参视图与注册表，供 `internal/mcp` 与运营 Agent 共用。
+
+允许：
+
+- 依赖标准库；
+- 依赖 `internal/capability` 的危险等级类型与能力声明。
+
+禁止：
+
+- 导入任何传输层、`internal/db`、`internal/xianyu`、`internal/browser`、`internal/automation`、`internal/engine`、`internal/adapter`、`internal/composition`；
+- 在包内执行工具或直接触达业务数据。
+
+### 3.12 `internal/realtime`（按用户事件 Hub）
+
+`internal/realtime` 只提供进程内按用户隔离的事件订阅与发布，不定义业务事件。
+
+允许：
+
+- 依赖标准库。
+
+禁止：
+
+- 导入任何业务、传输、存储或装配包；
+- 持有领域模型或决定事件语义。
 
 ## 4. 数据与秘密边界
 

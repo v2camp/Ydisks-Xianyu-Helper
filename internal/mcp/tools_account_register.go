@@ -12,28 +12,35 @@ import (
 	accountapp "xianyu-go/internal/application/account"
 
 	"xianyu-go/internal/capability"
+	"xianyu-go/internal/toolkit"
 )
 
-// RegisterAccountTools 注册账号域全部工具。
+// RegisterAccountTools 保留 MCP 端点方法形态，转发到共享注册器实现。
 // p 是账号应用用例端口，nil 时跳过注册以支持部分能力装配。
 func (e *Endpoint) RegisterAccountTools(p capability.AccountPorts) {
+	RegisterAccountTools(e, p)
+}
+
+// RegisterAccountTools 把账号域全部工具登记到任意注册器；MCP 与运营 Agent 共用。
+// r 是工具注册器，nil 时由具体实现自行忽略；p 是账号应用用例端口，nil 时跳过注册。
+func RegisterAccountTools(r toolkit.Registrar, p capability.AccountPorts) {
 	if p == nil {
 		return
 	}
 	// accountID 是所有账号级工具共用的必填账号参数定义。
 	accountID := ArgSpec{Name: "account_id", Type: ArgString, Required: true,
 		Description: "目标闲鱼账号标识（cookie_id）。"}
-	e.registerAccountListTools(p, accountID)
-	e.registerAccountSettingTools(p, accountID)
-	e.registerAccountComprehensiveTools(p, accountID)
-	e.registerAccountRuntimeTools(p, accountID)
-	e.registerAccountTaskTools(p, accountID)
+	registerAccountListTools(r, p, accountID)
+	registerAccountSettingTools(r, p, accountID)
+	registerAccountComprehensiveTools(r, p, accountID)
+	registerAccountRuntimeTools(r, p, accountID)
+	registerAccountTaskTools(r, p, accountID)
 }
 
 // registerAccountListTools 注册账号只读查询工具：全局列表、归属列表与单账号详情。
-// p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
-func (e *Endpoint) registerAccountListTools(p capability.AccountPorts, accountID ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
+func registerAccountListTools(r toolkit.Registrar, p capability.AccountPorts, accountID ArgSpec) {
+	r.RegisterTools(
 		ToolDef{
 			Name: "account_list_all",
 			Description: "列出系统中全部账号的非敏感摘要（管理员全局视图，含归属用户与启停状态）。" +
@@ -97,9 +104,9 @@ func (e *Endpoint) registerAccountListTools(p capability.AccountPorts, accountID
 }
 
 // registerAccountSettingTools 注册账号基础本地设置工具：备注、启停与暂停。
-// p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
-func (e *Endpoint) registerAccountSettingTools(p capability.AccountPorts, accountID ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
+func registerAccountSettingTools(r toolkit.Registrar, p capability.AccountPorts, accountID ArgSpec) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "account_set_remark",
 			Description: "更新账号备注（仅本地配置，不触达平台）。",
@@ -210,9 +217,9 @@ func (e *Endpoint) registerAccountSettingTools(p capability.AccountPorts, accoun
 }
 
 // registerAccountComprehensiveTools 注册账号综合设置工具：三路布尔开关与一次性批量更新。
-// p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
-func (e *Endpoint) registerAccountComprehensiveTools(p capability.AccountPorts, accountID ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
+func registerAccountComprehensiveTools(r toolkit.Registrar, p capability.AccountPorts, accountID ArgSpec) {
+	r.RegisterTools(
 		accountBoolSettingTool("account_set_auto_confirm",
 			"更新账号自动确认收货开关（付款自动化链路总开关之一，仅本地配置）。", p,
 			func(ctx context.Context, p capability.AccountPorts, userID int64, id string, enabled bool) (accountapp.SettingsResult, error) {
@@ -294,9 +301,9 @@ func (e *Endpoint) registerAccountComprehensiveTools(p capability.AccountPorts, 
 
 // registerAccountRuntimeTools 注册账号运行时与平台触达工具：长登录、运行时状态、
 // 重启、资料刷新与删除。
-// p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
-func (e *Endpoint) registerAccountRuntimeTools(p capability.AccountPorts, accountID ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
+func registerAccountRuntimeTools(r toolkit.Registrar, p capability.AccountPorts, accountID ArgSpec) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "account_get_long_login",
 			Description: "查询账号平台长登录可用与开启状态（平台只读查询，会更新本地会话但不修改业务数据）。",
@@ -417,9 +424,9 @@ func (e *Endpoint) registerAccountRuntimeTools(p capability.AccountPorts, accoun
 }
 
 // registerAccountTaskTools 注册账号自动评价与每日擦亮任务工具：配置读写、运行记录与立即执行。
-// p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
-func (e *Endpoint) registerAccountTaskTools(p capability.AccountPorts, accountID ArgSpec) {
-	e.RegisterTools(
+// r 是工具注册器；p 是账号应用用例端口；accountID 是共用的必填账号参数定义。
+func registerAccountTaskTools(r toolkit.Registrar, p capability.AccountPorts, accountID ArgSpec) {
+	r.RegisterTools(
 		ToolDef{
 			Name:        "account_task_get_settings",
 			Description: "读取账号自动评价与每日擦亮配置。只读。",

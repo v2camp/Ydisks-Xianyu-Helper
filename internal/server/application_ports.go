@@ -20,6 +20,7 @@ import (
 	opschatapp "xianyu-go/internal/application/opschat"
 	orderapp "xianyu-go/internal/application/orders"
 	settingsapp "xianyu-go/internal/application/settings"
+	"xianyu-go/internal/realtime"
 )
 
 // AccountLoginResult 是账号登录持久化后可供 HTTP 响应使用的非敏感结果。
@@ -496,6 +497,10 @@ type ApplicationPorts struct {
 	agentConversation AgentConversationPort
 	// opsAgent 是运营 Agent 对话用例。
 	opsAgent OpsAgentPort
+	// opsThreads 是运营后台线程用例。
+	opsThreads OpsThreadPort
+	// opsThreadEvents 是运营线程实时事件 Hub；nil 表示该部署未启用。
+	opsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 }
 
 // ApplicationPortsInput 是组合根向 HTTP transport 交付的完整应用 Port 快照。
@@ -546,6 +551,10 @@ type ApplicationPortsInput struct {
 	AgentSupport                AgentSupportPort
 	AgentConversation           AgentConversationPort
 	OpsAgent                    OpsAgentPort
+	// OpsThreads 是运营后台线程应用端口。
+	OpsThreads OpsThreadPort
+	// OpsThreadEvents 是运营线程实时事件 Hub。
+	OpsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 }
 
 // NewApplicationPorts 将组合根已经验证的用例依赖冻结为 Server 私有快照。
@@ -568,6 +577,7 @@ func NewApplicationPorts(input ApplicationPortsInput) *ApplicationPorts {
 		keywords: input.Keywords, settings: input.Settings, admin: input.Admin,
 		mcpAdmin: input.MCPAdmin, agentSupport: input.AgentSupport,
 		agentConversation: input.AgentConversation, opsAgent: input.OpsAgent,
+		opsThreads: input.OpsThreads, opsThreadEvents: input.OpsThreadEvents,
 	}
 }
 
