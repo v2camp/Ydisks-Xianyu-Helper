@@ -2351,6 +2351,171 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/threads":
+    get:
+      operationId: getApiV1AgentOpsThreads
+      summary: getApiV1AgentOpsThreads
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100}
+      responses:
+        '200':
+          description: 运营线程列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsThreadListResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/threads/{id}/messages":
+    get:
+      operationId: getApiV1AgentOpsThreadMessages
+      summary: getApiV1AgentOpsThreadMessages
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+        - name: before_id
+          in: query
+          schema: {type: integer, format: int64}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200}
+      responses:
+        '200':
+          description: 线程消息页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsThreadMessageListResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/threads/today/messages":
+    post:
+      operationId: postApiV1AgentOpsTodayMessages
+      summary: postApiV1AgentOpsTodayMessages
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpsThreadSendRequest'
+      responses:
+        '201':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsThreadSendResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/channels":
+    get:
+      operationId: getApiV1AgentOpsChannels
+      summary: getApiV1AgentOpsChannels
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 通道状态列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsChannelListResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/admin/tasks":
     get:
       operationId: getApiV1AdminTasks
@@ -8346,6 +8511,69 @@ components:
       properties:
         message: {$ref: '#/components/schemas/OpsMessage'}
         conversation: {$ref: '#/components/schemas/OpsConversation'}
+    OpsThread:
+      type: object
+      required: [id, thread_date, title, last_message_at, last_message_preview]
+      properties:
+        id: {type: integer, format: int64}
+        thread_date: {type: string}
+        title: {type: string}
+        last_message_at: {type: integer, format: int64}
+        last_message_preview: {type: string}
+    OpsThreadListResponse:
+      type: object
+      required: [threads]
+      properties:
+        threads:
+          type: array
+          items: {$ref: '#/components/schemas/OpsThread'}
+    OpsThreadMessage:
+      type: object
+      required: [id, thread_id, actor, source_channel, direction, content, status, pending_action_id, created_at]
+      properties:
+        id: {type: integer, format: int64}
+        thread_id: {type: integer, format: int64}
+        actor: {type: string}
+        source_channel: {type: string}
+        direction: {type: string}
+        content: {type: string}
+        status: {type: string}
+        pending_action_id: {type: integer, format: int64}
+        created_at: {type: integer, format: int64}
+    OpsThreadMessageListResponse:
+      type: object
+      required: [messages, has_more]
+      properties:
+        messages:
+          type: array
+          items: {$ref: '#/components/schemas/OpsThreadMessage'}
+        has_more: {type: boolean}
+    OpsThreadSendRequest:
+      type: object
+      required: [content]
+      properties:
+        content: {type: string, minLength: 1, maxLength: 4000}
+    OpsThreadSendResponse:
+      type: object
+      required: [message, thread]
+      properties:
+        message: {$ref: '#/components/schemas/OpsThreadMessage'}
+        thread: {$ref: '#/components/schemas/OpsThread'}
+    OpsChannel:
+      type: object
+      required: [channel, label, available, status]
+      properties:
+        channel: {type: string}
+        label: {type: string}
+        available: {type: boolean}
+        status: {type: string}
+    OpsChannelListResponse:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items: {$ref: '#/components/schemas/OpsChannel'}
     ApiResponse:
       type: object
       required: [success]

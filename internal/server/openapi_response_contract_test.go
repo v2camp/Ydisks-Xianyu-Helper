@@ -62,6 +62,7 @@ func TestOpenAPISuccessContractCoverage(t *testing.T) {
 		{name: "agent-takeover-messages", run: TestAgentTakeoverMessagesContract},
 		{name: "ops-agent-real", run: TestOpsAgentRealServerFlow},
 		{name: "ops-agent-send", run: TestOpsSendSuccessShape},
+		{name: "ops-thread-real", run: TestOpsThreadRealServerFlow},
 	}
 	// scenario 是当前执行的领域真实响应场景。
 	for _, scenario := range scenarios {

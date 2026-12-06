@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -198,5 +199,78 @@ func TestOpsThreadSuccessShape(t *testing.T) {
 	router.ServeHTTP(channelsRecorder, channelsRequest)
 	if channelsRecorder.Code != http.StatusOK || !strings.Contains(channelsRecorder.Body.String(), `"web"`) {
 		t.Fatalf("通道响应错误: code=%d body=%s", channelsRecorder.Code, channelsRecorder.Body.String())
+	}
+}
+
+// TestOpsThreadRealServerFlow 验证真实服务上的线程列表、今日发送、消息页与通道状态成功契约。
+func TestOpsThreadRealServerFlow(t *testing.T) {
+	// srv、_、cleanup 分别是测试 Server、无需直接访问的存储与资源释放函数。
+	srv, _, cleanup := newTestServer(t)
+	defer cleanup()
+	// handler 是包含线程路由的真实 Router。
+	handler := srv.Router()
+	// sessionCookie 是管理员会话 Cookie。
+	sessionCookie := loginHelper(t, handler)
+
+	// listRequest 是读取管理员最近线程的请求。
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/v1/agent/ops/threads", nil)
+	listRequest.AddCookie(sessionCookie)
+	// listRecorder 捕获线程列表响应。
+	listRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(listRecorder, listRequest)
+	assertOpenAPISuccessResponse(t, listRequest, listRecorder)
+	if !strings.Contains(listRecorder.Body.String(), `"threads"`) {
+		t.Fatalf("线程列表响应缺少 threads 字段: %s", listRecorder.Body.String())
+	}
+
+	// sendRequest 是向今日线程发送管理员消息的请求。
+	sendRequest := httptest.NewRequest(http.MethodPost, "/api/v1/agent/ops/threads/today/messages", strings.NewReader(`{"content":"运营你好"}`))
+	sendRequest.Header.Set("Content-Type", "application/json")
+	sendRequest.AddCookie(sessionCookie)
+	// sendRecorder 捕获今日发送响应。
+	sendRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(sendRecorder, sendRequest)
+	assertOpenAPIExpectedStatusResponse(t, sendRequest, sendRecorder, http.StatusCreated)
+	// sent 是从发送响应读取的线程与消息主键。
+	var sent struct {
+		// Message 是已落库消息摘要。
+		Message struct {
+			// ID 是消息主键。
+			ID int64 `json:"id"`
+		} `json:"message"`
+		// Thread 是更新后的线程摘要。
+		Thread struct {
+			// ID 是线程主键。
+			ID int64 `json:"id"`
+		} `json:"thread"`
+	}
+	// decodeErr 表示发送响应无法解析为具名主键结构的失败原因。
+	if decodeErr := json.Unmarshal(sendRecorder.Body.Bytes(), &sent); decodeErr != nil {
+		t.Fatalf("解析今日发送响应失败: %v", decodeErr)
+	}
+	if sent.Message.ID <= 0 || sent.Thread.ID <= 0 {
+		t.Fatalf("今日发送响应主键无效: message=%d thread=%d", sent.Message.ID, sent.Thread.ID)
+	}
+
+	// messagesRequest 是读取刚写入线程消息页的请求。
+	messagesRequest := httptest.NewRequest(http.MethodGet, "/api/v1/agent/ops/threads/"+itoa(sent.Thread.ID)+"/messages", nil)
+	messagesRequest.AddCookie(sessionCookie)
+	// messagesRecorder 捕获线程消息页响应。
+	messagesRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(messagesRecorder, messagesRequest)
+	assertOpenAPISuccessResponse(t, messagesRequest, messagesRecorder)
+	if !strings.Contains(messagesRecorder.Body.String(), `"has_more"`) {
+		t.Fatalf("消息页响应缺少 has_more 字段: %s", messagesRecorder.Body.String())
+	}
+
+	// channelsRequest 是读取通道选择器状态的请求。
+	channelsRequest := httptest.NewRequest(http.MethodGet, "/api/v1/agent/ops/channels", nil)
+	channelsRequest.AddCookie(sessionCookie)
+	// channelsRecorder 捕获通道状态响应。
+	channelsRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(channelsRecorder, channelsRequest)
+	assertOpenAPISuccessResponse(t, channelsRequest, channelsRecorder)
+	if !strings.Contains(channelsRecorder.Body.String(), `"channels"`) {
+		t.Fatalf("通道响应缺少 channels 字段: %s", channelsRecorder.Body.String())
 	}
 }
