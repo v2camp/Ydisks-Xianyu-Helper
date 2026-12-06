@@ -9,14 +9,28 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("构造平台能力目录失败：%v", err)
 	}
-	// want 是本期必须登记的能力名清单。
+	// want 是本期必须登记的能力名清单（字典序）。
 	want := []string{
-		"account_get", "account_list", "account_runtime_status",
-		"ai_reply_get", "ai_reply_list",
+		"account_get", "account_list", "account_refresh_profile", "account_restart",
+		"account_runtime_status", "account_set_pause", "account_set_status",
+		"ai_reply_get", "ai_reply_list", "ai_reply_set",
 		"analytics_dashboard", "analytics_orders", "analytics_valid_orders",
-		"issue_list",
-		CapItemGet, CapItemList, CapOpsChatDigest, CapOpsHealthSnapshot,
-		CapOpsSalesSnapshot, CapOrderGet, CapOrderList,
+		"issue_list", "item_delete", "item_get", "item_list",
+		"item_publish_single", "item_update",
+		CapOpsChatDigest, CapOpsHealthSnapshot, CapOpsSalesSnapshot,
+		CapOrderGet, CapOrderList,
+	}
+	// wantRisks 是本期能力必须携带的危险等级。
+	wantRisks := map[string]Risk{
+		"account_get": RiskRead, "account_list": RiskRead, "account_refresh_profile": RiskAccount,
+		"account_restart": RiskAccount, "account_runtime_status": RiskRead,
+		"account_set_pause": RiskWrite, "account_set_status": RiskWrite,
+		"ai_reply_get": RiskRead, "ai_reply_list": RiskRead, "ai_reply_set": RiskWrite,
+		"analytics_dashboard": RiskRead, "analytics_orders": RiskRead, "analytics_valid_orders": RiskRead,
+		"issue_list": RiskRead, "item_delete": RiskDestructive, "item_get": RiskRead, "item_list": RiskRead,
+		"item_publish_single": RiskWrite, "item_update": RiskWrite,
+		CapOpsChatDigest: RiskRead, CapOpsHealthSnapshot: RiskRead, CapOpsSalesSnapshot: RiskRead,
+		CapOrderGet: RiskRead, CapOrderList: RiskRead,
 	}
 	// names 是目录实际输出的能力名（已按字典序排列）。
 	names := catalog.Names()
@@ -29,11 +43,11 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 			t.Fatalf("第 %d 个能力名不符：got=%q want=%q", i, names[i], want[i])
 		}
 	}
-	// name 是当前待校验的能力名；本期能力必须全部为只读，且不得含高危等级。
+	// name 是当前待校验的能力名；风险等级必须与登记表一致。
 	for _, name := range names {
 		// got 是当前能力的声明内容。
-		if got := mustSpec(t, catalog, name); got.Risk != RiskRead {
-			t.Fatalf("能力 %q 应为只读等级：got=%q", name, got.Risk)
+		if got := mustSpec(t, catalog, name); got.Risk != wantRisks[name] {
+			t.Fatalf("能力 %q 风险等级不符：got=%q want=%q", name, got.Risk, wantRisks[name])
 		}
 	}
 }
@@ -93,6 +107,11 @@ func TestPlatformCatalogOpsAgentScope(t *testing.T) {
 	principal := Principal{Kind: PrincipalOpsAgent, UserID: 7}
 	// name 是当前待校验的能力名。
 	for _, name := range catalog.Names() {
+		// spec 是当前能力的声明内容；写能力不在本用例的放行断言范围。
+		spec := mustSpec(t, catalog, name)
+		if spec.Risk != RiskRead {
+			continue
+		}
 		// got 是实际求值结果。
 		got := Evaluate(catalog, Request{Principal: principal, Capability: name})
 		if got != DecisionAllow {
@@ -112,10 +131,37 @@ func TestPlatformCatalogRemoteHarnessScope(t *testing.T) {
 	principal := Principal{Kind: PrincipalRemoteHarness, UserID: 7}
 	// name 是当前待校验的能力名。
 	for _, name := range catalog.Names() {
+		// spec 是当前能力的声明内容；写能力不在本用例的放行断言范围。
+		spec := mustSpec(t, catalog, name)
+		if spec.Risk != RiskRead {
+			continue
+		}
 		// got 是实际求值结果。
 		got := Evaluate(catalog, Request{Principal: principal, Capability: name})
 		if got != DecisionAllow {
 			t.Fatalf("外部 Harness 对只读能力 %q 应直接放行：got=%q", name, got)
+		}
+	}
+}
+
+// TestPlatformCatalogOpsAgentWebWrites 验证运营 Web 写能力默认要求确认，确认后放行。
+func TestPlatformCatalogOpsAgentWebWrites(t *testing.T) {
+	// catalog 是平台内置能力目录。
+	catalog, err := PlatformCatalog()
+	if err != nil {
+		t.Fatalf("构造平台能力目录失败：%v", err)
+	}
+	// principal 是运营 Web 身份。
+	principal := Principal{Kind: PrincipalOpsAgentWeb, UserID: 7}
+	// name 是当前待校验的写能力名。
+	for _, name := range []string{"item_publish_single", "item_update", "item_delete", "ai_reply_set", "account_set_status", "account_set_pause", "account_restart", "account_refresh_profile"} {
+		// unconfirmed 是未确认求值，必须要求确认。
+		if got := Evaluate(catalog, Request{Principal: principal, Capability: name}); got != DecisionRequireConfirm {
+			t.Fatalf("%q 未确认应要求确认：got=%q", name, got)
+		}
+		// confirmed 是已确认求值，必须放行。
+		if got := Evaluate(catalog, Request{Principal: principal, Capability: name, Confirmed: true}); got != DecisionAllow {
+			t.Fatalf("%q 已确认应放行：got=%q", name, got)
 		}
 	}
 }
