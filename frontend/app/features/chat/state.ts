@@ -131,3 +131,37 @@ export const isAIMessage = (message: ChatMessageProvenance): boolean =>
 /** shouldShowAIBadge 只在连续 AI 回合的首条渲染徽标，避免长对话重复标记。 */
 export const shouldShowAIBadge = (messages: ChatMessageProvenance[], index: number): boolean =>
   isAIMessage(messages[index]) && messages[index - 1]?.source !== 'ai';
+
+/** AI 诊断结论文案：标题、说明与可选动作，供抽屉直接渲染。 */
+export interface AIDiagnosisHeadline {
+  /** title 是结论标题。 */
+  title: string;
+  /** detail 是一句话解释。 */
+  detail: string;
+  /** action 是建议动作；为空表示无需动作。 */
+  action?: string;
+}
+
+/** aiDiagnosisHeadline 把三态结论与原因码翻译成运营可读的提示。 */
+export const aiDiagnosisHeadline = (state: string, reason: string): AIDiagnosisHeadline => {
+  if (state === 'no-item') {
+    return { title: '未接管 · 未关联商品', detail: '会话未关联商品，AI 在准入层即被跳过，不产生决策记录。', action: '去关联商品' };
+  }
+  if (state === 'no-decision-trace') {
+    return reason === 'platform_unresolved'
+      ? { title: '未接管 · 商品未同步', detail: '商品不在本地商品库，已尝试回补；回补完成前不会接管。', action: '去商品同步' }
+      : { title: '未接管 · 无归因记录', detail: '该会话在统计窗口内没有任何决策记录，可能是历史会话或准入层直接跳过。' };
+  }
+  // reasonCopy 是决策原因码对应的中文说明，未收录的原因码原样展示。
+  const reasonCopy: Record<string, AIDiagnosisHeadline> = {
+    taken: { title: '已接管', detail: '最近一轮由 AI 生成回复。' },
+    'no-intent': { title: '未接管 · 意图未命中', detail: '买家问了，但意图不在白名单，属「正常但不回复」。', action: '去补 intents' },
+    negative: { title: '未接管 · 合规拦截', detail: '命中全局负向词（投诉、站外引流、退款、转人工等）。', action: '去看负向词表' },
+    'extra-negative': { title: '未接管 · 商品级拦截', detail: '命中该商品的额外负向词。', action: '去看商品负向词' },
+    'item-sync-requested': { title: '未接管 · 商品回补中', detail: '商品不在本地库，已发起单商品回补。', action: '去商品同步' },
+    'item-sync-failed': { title: '未接管 · 回补失败', detail: '商品回补失败或超时，已进入负缓存期。', action: '去商品同步' },
+    'master-off': { title: '未接管 · 全局总闸关闭', detail: 'AI 总闸已关闭，所有账号的自动回复停止。', action: '去开总闸' },
+    'account-off': { title: '未接管 · 账号已关闭', detail: '该账号单独关闭了 AI 回复。', action: '去开账号开关' },
+  };
+  return reasonCopy[reason] ?? { title: '未接管', detail: reason ? `原因码：${reason}` : '没有可用的归因信息。' };
+};
