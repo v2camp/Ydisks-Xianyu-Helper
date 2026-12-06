@@ -207,6 +207,8 @@ func writeOpsThreadError(w http.ResponseWriter, err error, fallback string) {
 		writeErr(w, http.StatusBadRequest, "消息内容为空或超过 4000 字符")
 	case errors.Is(err, opschatapp.ErrThreadNotFound):
 		writeErr(w, http.StatusNotFound, "运营线程不存在")
+	case errors.Is(err, opschatapp.ErrTurnInProgress):
+		writeErr(w, http.StatusConflict, "运营 Agent 正在处理上一条消息")
 	default:
 		writeErr(w, http.StatusInternalServerError, fallback)
 	}

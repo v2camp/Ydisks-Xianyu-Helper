@@ -156,6 +156,23 @@ func TestOpsThreadErrorMapping(t *testing.T) {
 	}
 }
 
+// TestOpsThreadSendTurnInProgress 验证回合运行中发送返回 409。
+func TestOpsThreadSendTurnInProgress(t *testing.T) {
+	// port 是预设 ErrTurnInProgress 的线程应用端口替身。
+	port := opsThreadPortStub{err: opschatapp.ErrTurnInProgress}
+	// router 是注入该端口的测试路由。
+	router := newOpsThreadStubRouter(port)
+	// request 是向今日线程发送消息的请求。
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/agent/ops/threads/today/messages", strings.NewReader(`{"content":"hello"}`))
+	request.Header.Set("Content-Type", "application/json")
+	// recorder 捕获运行中发送响应。
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("运行中发送应 409，got %d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
 // TestOpsThreadSuccessShape 验证线程列表、消息发送与通道响应使用 snake_case 字段。
 func TestOpsThreadSuccessShape(t *testing.T) {
 	// router 是注入成功结果的测试路由。
