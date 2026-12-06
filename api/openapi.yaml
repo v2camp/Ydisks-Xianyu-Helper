@@ -2522,6 +2522,168 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/pending-actions/{id}/confirm":
+    post:
+      operationId: postApiV1AgentOpsPendingActionConfirm
+      summary: postApiV1AgentOpsPendingActionConfirm
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 动作确认结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsPendingActionResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/pending-actions/{id}/cancel":
+    post:
+      operationId: postApiV1AgentOpsPendingActionCancel
+      summary: postApiV1AgentOpsPendingActionCancel
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 动作取消结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsPendingActionResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/threads/{id}/pending-actions":
+    get:
+      operationId: getApiV1AgentOpsPendingActions
+      summary: getApiV1AgentOpsPendingActions
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100}
+      responses:
+        '200':
+          description: 待确认动作列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsPendingActionListResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/admin/tasks":
     get:
       operationId: getApiV1AdminTasks
@@ -8565,6 +8727,32 @@ components:
       properties:
         message: {$ref: '#/components/schemas/OpsThreadMessage'}
         thread: {$ref: '#/components/schemas/OpsThread'}
+    OpsPendingAction:
+      type: object
+      required: [id, thread_id, tool_name, summary, risk, status, result_summary, created_at, expires_at, resolved_at]
+      properties:
+        id: {type: integer, format: int64}
+        thread_id: {type: integer, format: int64}
+        tool_name: {type: string}
+        summary: {type: string}
+        risk: {type: string}
+        status: {type: string}
+        result_summary: {type: string}
+        created_at: {type: integer, format: int64}
+        expires_at: {type: integer, format: int64}
+        resolved_at: {type: integer, format: int64}
+    OpsPendingActionResponse:
+      type: object
+      required: [action]
+      properties:
+        action: {$ref: '#/components/schemas/OpsPendingAction'}
+    OpsPendingActionListResponse:
+      type: object
+      required: [actions]
+      properties:
+        actions:
+          type: array
+          items: {$ref: '#/components/schemas/OpsPendingAction'}
     OpsChannel:
       type: object
       required: [channel, label, available, status]

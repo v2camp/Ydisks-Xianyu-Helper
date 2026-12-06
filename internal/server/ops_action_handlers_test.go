@@ -50,6 +50,46 @@ func TestOpsPendingActionErrorMapping(t *testing.T) {
 	}
 }
 
+// TestOpsPendingActionSuccessContracts 验证确认、取消与列表接口的真实成功响应满足 OpenAPI 契约。
+func TestOpsPendingActionSuccessContracts(t *testing.T) {
+	// action 是确认与取消返回的预设动作。
+	action := opschatapp.PendingAction{
+		ID: 1, UserID: 1, ThreadID: 2, ToolName: "item_update", ArgumentsJSON: "{}",
+		Summary: "更新商品", Risk: "write", Status: opschatapp.PendingActionSucceeded,
+		ResultSummary: "已完成", CreatedAt: 1700000000000, ExpiresAt: 1700000600000, ResolvedAt: 1700000001000,
+	}
+	// list 是列表接口返回的预设动作列表。
+	list := []opschatapp.PendingAction{action}
+	// router 是注入预设动作的测试路由。
+	router := newOpsThreadStubRouter(opsThreadPortStub{pendingAction: action, pendingActions: list})
+	// cases 是三个新接口的成功请求与期望响应字段。
+	cases := []struct {
+		// name 是用例名称。
+		name string
+		// method、target 是请求方法与路径。
+		method string
+		target string
+		// wantField 是响应必须包含的字段名。
+		wantField string
+	}{
+		{name: "confirm", method: http.MethodPost, target: "/api/v1/agent/ops/pending-actions/1/confirm", wantField: `"action"`},
+		{name: "cancel", method: http.MethodPost, target: "/api/v1/agent/ops/pending-actions/1/cancel", wantField: `"action"`},
+		{name: "list", method: http.MethodGet, target: "/api/v1/agent/ops/threads/2/pending-actions", wantField: `"actions"`},
+	}
+	// item 是当前待验证的成功契约请求。
+	for _, item := range cases {
+		// request 是本次接口请求。
+		request := httptest.NewRequest(item.method, item.target, nil)
+		// recorder 捕获接口响应。
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		assertOpenAPIRecordedSuccessResponse(t, request, recorder)
+		if !strings.Contains(recorder.Body.String(), item.wantField) {
+			t.Fatalf("%s 响应缺少 %s: %s", item.name, item.wantField, recorder.Body.String())
+		}
+	}
+}
+
 // TestOpsPendingActionRoutesRequireAdmin 验证三个动作接口对普通用户返回 403。
 func TestOpsPendingActionRoutesRequireAdmin(t *testing.T) {
 	// srv、store、cleanup 分别是测试 Server、测试数据库与资源释放函数。

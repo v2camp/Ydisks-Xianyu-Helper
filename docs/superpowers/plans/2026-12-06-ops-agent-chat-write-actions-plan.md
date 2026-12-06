@@ -1,6 +1,6 @@
 # 运营 Agent 后台对话 · Plan 2C：写操作确认、免授权与审计
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 让运营 Agent 通过「提议 → 确认 → 执行」安全地完成后台写操作：模型只能调用 `propose_<tool>` 提议工具，管理员在后台确认后才执行真实工具；开启免授权模式时自动批准并异步执行；所有决策与结果写入审计，并通过 WS 实时更新确认卡片。
 
@@ -89,7 +89,7 @@ docs/SDD.md                                             登记 Plan 2C
 - Modify: `internal/capability/catalog_platform.go`
 - Modify: `internal/capability/catalog_platform_test.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `catalog_platform_test.go` 把 `TestPlatformCatalogRegistersExpectedCapabilities` 的 `want` 改为：
 
@@ -175,7 +175,7 @@ func TestPlatformCatalogOpsAgentWebWrites(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/capability -run 'TestPlatformCatalog' -count=1
@@ -183,7 +183,7 @@ go test ./internal/capability -run 'TestPlatformCatalog' -count=1
 
 Expected: FAIL，能力数量或风险等级不符。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `catalog_platform.go` 的 `PlatformCatalog` 末尾增加：
 
@@ -205,7 +205,7 @@ Expected: FAIL，能力数量或风险等级不符。
 // 表示客服 Agent 在任何档位下都不可调用，仅运营 Web 经确认后放行。
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 go test ./internal/capability -count=1
@@ -213,7 +213,7 @@ go test ./internal/capability -count=1
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/capability
@@ -228,7 +228,7 @@ git commit -m "feat(capability): 登记运营写能力与确认语义"
 - Create: `internal/toolkit/validate.go`
 - Test: `internal/toolkit/validate_test.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 package toolkit
@@ -270,7 +270,7 @@ func TestValidateArguments(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/toolkit -run TestValidateArguments -v
@@ -278,7 +278,7 @@ go test ./internal/toolkit -run TestValidateArguments -v
 
 Expected: FAIL，`undefined: ValidateArguments`。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `internal/toolkit/validate.go`：
 
@@ -432,7 +432,7 @@ func containsString(values []string, target string) bool {
 }
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 go test ./internal/toolkit -count=1
@@ -440,7 +440,7 @@ go test ./internal/toolkit -count=1
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/toolkit/validate.go internal/toolkit/validate_test.go
@@ -457,7 +457,7 @@ git commit -m "feat(toolkit): 新增工具入参严格校验"
 - Modify: `internal/db/retention.go`
 - Modify: `internal/db/retention_test.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `ops_actions_test.go` 至少覆盖：
 
@@ -523,7 +523,7 @@ func TestOpsPendingActionLifecycle(t *testing.T) {
 `report.OpsPendingActions != 1 || report.OpsActionAudits != 1` 的断言。
 清理后断言 `countRows(t, s, `SELECT COUNT(*) FROM ops_pending_actions`, 0, ...)` 与审计为 0。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/db -run 'TestOpsPendingAction|TestCleanupRetention' -count=1
@@ -531,7 +531,7 @@ go test ./internal/db -run 'TestOpsPendingAction|TestCleanupRetention' -count=1
 
 Expected: FAIL，`undefined: OpsPendingAction`。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `internal/db/ops_actions.go`：
 
@@ -866,7 +866,7 @@ func scanOpsPendingActionTx(ctx context.Context, tx *sql.Tx, userID, id int64) (
 	report.OpsPendingActions = pendingActions
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 go test ./internal/db -run 'TestOpsPendingAction|TestCleanupRetention' -count=1
@@ -874,7 +874,7 @@ go test ./internal/db -run 'TestOpsPendingAction|TestCleanupRetention' -count=1
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/db
@@ -893,7 +893,7 @@ git commit -m "feat(db): 新增运营待确认动作与审计仓储"
 - Modify: `internal/application/opschat/turns.go`
 - Modify: `internal/application/opschat/turns_test.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `actions_service_test.go` 需要以下替身与用例（同包可直接复用 `fakeThreadRepository`、`fakeThreadPublisher`）：
 
@@ -952,7 +952,7 @@ type fakeToolExecutor struct {
    - 轮询等待动作变为 `succeeded`，审计 `decision=auto_approved`；`Close()` 后不再有后台任务。
 6. `TestProposeRejectsUnknownTool`：`admin_user_delete` 返回 `ErrActionNotAllowed`。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/application/opschat -run 'TestPropose|TestConfirm|TestCancel|TestAutoApprove' -count=1
@@ -960,7 +960,7 @@ go test ./internal/application/opschat -run 'TestPropose|TestConfirm|TestCancel|
 
 Expected: FAIL，`undefined: ProposalInput`。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `actions.go`：
 
@@ -1621,7 +1621,7 @@ func classifyActionError(err error) string {
 }
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 go test ./internal/application/opschat -count=1
@@ -1629,7 +1629,7 @@ go test ./internal/application/opschat -count=1
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/application/opschat
@@ -1648,7 +1648,7 @@ git commit -m "feat(opschat): 新增写动作提议确认与免授权"
 - Modify: `internal/composition/application_services.go`
 - Test: `internal/composition/ops_action_policy_test.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `ops_action_policy_test.go`：
 
@@ -1695,7 +1695,7 @@ func TestOpsAutoApproveReader(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/composition -run 'TestOpsActionPolicy|TestOpsAutoApproveReader' -count=1
@@ -1703,7 +1703,7 @@ go test ./internal/composition -run 'TestOpsActionPolicy|TestOpsAutoApproveReade
 
 Expected: FAIL，`undefined: newOpsActionPolicy`。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `ops_action_policy.go`：
 
@@ -1855,7 +1855,7 @@ func (services *Services) OpsThreadProposals() opschatapp.ProposalPort {
 }
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 gofmt -w internal/composition/ops_action_policy.go internal/composition/ops_action_policy_test.go internal/composition/ops_runtime.go internal/composition/ops_thread_proposal.go internal/composition/ops_thread_repository.go internal/composition/application_services.go
@@ -1865,7 +1865,7 @@ go test ./internal/application/opschat -count=1
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/composition
@@ -1882,7 +1882,7 @@ git commit -m "feat(composition): 接线运营写动作策略与仓储"
 - Modify: `internal/composition/runtime/ops_agent_runner_test.go`
 - Modify: `internal/composition/runtime/runtime.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `ops_agent_runner_test.go` 增加：
 
@@ -1940,7 +1940,7 @@ func TestOpsToolSourceExposesProposalTools(t *testing.T) {
 - `newOpsToolSource` 改为 `newOpsTurnToolSource(registry, 0, nil)`。
 - `TestOpsSystemPrompt` 改为断言包含 `propose_`。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/composition/runtime -run 'TestOpsToolSource|TestOpsSystemPrompt' -count=1
@@ -1948,7 +1948,7 @@ go test ./internal/composition/runtime -run 'TestOpsToolSource|TestOpsSystemProm
 
 Expected: FAIL，`undefined: newOpsTurnToolSource`。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `ops_agent_actions.go`：
 
@@ -2139,7 +2139,7 @@ func buildOpsActionExecutor(services func() *composition.Services, lifecycle fun
 }
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 gofmt -w internal/composition/runtime/ops_agent_actions.go internal/composition/runtime/ops_agent_runner.go internal/composition/runtime/ops_agent_runner_test.go internal/composition/runtime/runtime.go
@@ -2150,7 +2150,7 @@ go run ./tools/architecturecheck
 
 Expected: PASS；`BuildRuntime` 不超过 180 行。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/composition/runtime
@@ -2171,7 +2171,7 @@ git commit -m "feat(ops-agent): 接入写工具提议与执行器"
 - Modify: `internal/server/ops_thread_handlers_test.go`
 - Modify: `internal/server/ops_thread_events_test.go`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `ops_action_handlers_test.go`：
 
@@ -2210,7 +2210,8 @@ func (s opsThreadPortStub) PendingActions(context.Context, int64, int64, int) ([
 ```
 
 - 新增 `TestOpsPendingActionErrorMapping`：逐一断言 `ErrPendingActionNotFound → 404`、`ErrPendingActionExpired → 409`、`ErrPendingActionResolved → 409`、`ErrInvalidActionArguments → 400`、`ErrActionUnavailable → 503`、其他 → 500。
-- 新增 `TestOpsPendingActionSuccessContracts`：确认、取消、列表各发一次请求，调用 `assertOpenAPIRecordedSuccessResponse`，并断言响应含 `"action"`、`"actions"`、`"pending_action_id"`（消息 DTO 已有）。
+- 新增 `TestOpsPendingActionRoutesRequireAdmin`：普通用户访问三个新接口返回 403。
+- OpenAPI 成功契约测试依赖 Task 8 新增的契约，因此本任务不写 `TestOpsPendingActionSuccessContracts`；该测试在 Task 8 与 OpenAPI 一起提交。
 
 `ops_thread_events_test.go` 增加：
 
@@ -2246,7 +2247,7 @@ func TestOpsThreadEventProviderEncodesPendingAction(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 go test ./internal/server -run 'TestOpsPendingAction|TestOpsThreadEventProviderEncodesPendingAction' -count=1
@@ -2254,7 +2255,7 @@ go test ./internal/server -run 'TestOpsPendingAction|TestOpsThreadEventProviderE
 
 Expected: FAIL，`undefined: confirmOpsPendingAction`。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `ops_thread_ports.go`：把 `application_ports.go` 中的 `OpsThreadPort` 接口整体迁出，并增加：
 
@@ -2426,7 +2427,7 @@ func newOpsPendingActionDTO(action opschatapp.PendingAction) opsPendingActionDTO
 	}
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 gofmt -w internal/server/ops_thread_ports.go internal/server/application_ports.go internal/server/ops_action_handlers.go internal/server/ops_thread_handlers.go internal/server/ops_thread_events.go internal/server/ops_action_handlers_test.go internal/server/ops_thread_handlers_test.go internal/server/ops_thread_events_test.go
@@ -2435,7 +2436,7 @@ go test ./internal/server -run 'TestOps' -count=1
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add internal/server
@@ -2452,7 +2453,7 @@ git commit -m "feat(api): 新增运营待确认动作接口与实时帧"
 - Modify: `docs/SDD.md`
 - Update checkboxes in this plan file
 
-- [ ] **Step 1: OpenAPI 新增路径**
+- [x] **Step 1: OpenAPI 新增路径**
 
 在 `/api/v1/agent/ops/channels` 之后插入：
 
@@ -2621,7 +2622,7 @@ git commit -m "feat(api): 新增运营待确认动作接口与实时帧"
                 $ref: '#/components/schemas/ErrorResponse'
 ```
 
-- [ ] **Step 2: OpenAPI 新增 Schema**
+- [x] **Step 2: OpenAPI 新增 Schema**
 
 在 `OpsThreadSendResponse` 之后插入：
 
@@ -2654,7 +2655,9 @@ git commit -m "feat(api): 新增运营待确认动作接口与实时帧"
           items: {$ref: '#/components/schemas/OpsPendingAction'}
 ```
 
-- [ ] **Step 3: 成功契约场景**
+- [x] **Step 3: 成功契约场景**
+
+新增 `TestOpsPendingActionSuccessContracts`（放在 `ops_action_handlers_test.go`）：确认、取消、列表各发一次请求，调用 `assertOpenAPIRecordedSuccessResponse`，并断言响应含 `"action"`、`"actions"`。
 
 在 `openapi_response_contract_test.go` 的 `scenarios` 增加：
 
@@ -2664,7 +2667,7 @@ git commit -m "feat(api): 新增运营待确认动作接口与实时帧"
 
 确保 `TestOpsPendingActionSuccessContracts` 对三个新 operation 都调用 `assertOpenAPIRecordedSuccessResponse`。
 
-- [ ] **Step 4: SDD 登记**
+- [x] **Step 4: SDD 登记**
 
 在 `docs/SDD.md` 的文档索引中，在 Plan 2B 行之后增加：
 
@@ -2672,7 +2675,7 @@ git commit -m "feat(api): 新增运营待确认动作接口与实时帧"
 | `docs/superpowers/plans/2026-12-06-ops-agent-chat-write-actions-plan.md` | 运营 Agent Plan 2C：写操作确认、免授权与审计 | 方案态（工作树 `feat/ops-agent-chat` 执行完成，未合并） |
 ```
 
-- [ ] **Step 5: 运行完整验证**
+- [x] **Step 5: 运行完整验证**
 
 ```bash
 gofmt -l internal api 2>/dev/null
@@ -2684,7 +2687,7 @@ go test ./... -count=1
 
 Expected: 全部通过。`gofmt -l` 无输出。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add api/openapi.yaml internal/server/openapi_response_contract_test.go docs/SDD.md docs/superpowers/plans/2026-12-06-ops-agent-chat-write-actions-plan.md
@@ -2695,17 +2698,17 @@ git commit -m "docs(api): 登记运营动作契约并完成 Plan 2C"
 
 ## 验证清单
 
-- [ ] `go test ./internal/capability -count=1`
-- [ ] `go test ./internal/toolkit -count=1`
-- [ ] `go test ./internal/db -run 'TestOpsPendingAction|TestCleanupRetention' -count=1`
-- [ ] `go test ./internal/application/opschat -count=1`
-- [ ] `go test ./internal/composition -count=1`
-- [ ] `go test ./internal/composition/runtime -count=1`
-- [ ] `go test ./internal/server -count=1`
-- [ ] `go run ./tools/commentlint -mode check -root .`
-- [ ] `go run ./tools/architecturecheck`
-- [ ] `go vet ./...`
-- [ ] `go test ./... -count=1`（串行一次）
+- [x] `go test ./internal/capability -count=1`
+- [x] `go test ./internal/toolkit -count=1`
+- [x] `go test ./internal/db -run 'TestOpsPendingAction|TestCleanupRetention' -count=1`
+- [x] `go test ./internal/application/opschat -count=1`
+- [x] `go test ./internal/composition -count=1`
+- [x] `go test ./internal/composition/runtime -count=1`
+- [x] `go test ./internal/server -count=1`
+- [x] `go run ./tools/commentlint -mode check -root .`
+- [x] `go run ./tools/architecturecheck`
+- [x] `go vet ./...`
+- [x] `go test ./... -count=1`（串行一次）
 
 ## 不变量
 
