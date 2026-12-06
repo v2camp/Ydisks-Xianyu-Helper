@@ -18,6 +18,7 @@ func (s *Server) mountVersionedChatTaskRoutes(r chi.Router) {
 		r.Delete("/api/v1/chat/sessions", s.deleteChatSession)
 		r.Get("/api/v1/chat/messages", s.listChatMessages)
 		r.Get("/api/v1/chat/ai-diagnosis", s.getChatAIDiagnosis)
+		r.Put("/api/v1/chat/ai-control", s.setChatAIControl)
 		r.Post("/api/v1/chat/messages", s.sendChatMessage)
 		r.Post("/api/v1/chat/images", s.sendChatImage)
 		r.Get("/api/v1/chat/items", s.listChatItems)

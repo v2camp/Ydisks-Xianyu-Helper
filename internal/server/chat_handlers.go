@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -506,4 +507,37 @@ func (s *Server) getChatAIDiagnosis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, newAIDiagnosisResponse(diagnosis))
+}
+
+// setChatAIControl 暂停或恢复指定会话的 AI 回复；只影响自动回复，不影响消息落库。
+func (s *Server) setChatAIControl(w http.ResponseWriter, r *http.Request) {
+	// input 是解析后的控制请求体。
+	var input aiControlRequest
+	// decodeErr 是请求体解析错误。
+	if decodeErr := json.NewDecoder(r.Body).Decode(&input); decodeErr != nil {
+		writeErr(w, http.StatusBadRequest, "请求体不是合法 JSON")
+		return
+	}
+	if !s.ownsAccount(r, strings.TrimSpace(input.AccountID)) {
+		writeErr(w, http.StatusForbidden, "无权访问该账号")
+		return
+	}
+	// sess 是当前登录会话，用于归属过滤。
+	sess := auth.SessionFromContext(r.Context())
+	// until 和 err 保存写入后的暂停截止时间与错误。
+	until, err := s.chatApplication().SetAIControl(r.Context(), sess.UserID, chatapp.AIControlInput{
+		AccountID: input.AccountID, ChatID: input.ChatID, Paused: input.Paused, DurationMinutes: input.DurationMinutes,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, chatapp.ErrInvalidInput):
+			writeErr(w, http.StatusBadRequest, "暂停参数无效")
+		case errors.Is(err, chatapp.ErrChatSessionNotFound):
+			writeErr(w, http.StatusNotFound, "会话不存在")
+		default:
+			writeErr(w, http.StatusInternalServerError, "保存会话级 AI 暂停失败")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, aiControlResponse{AIPausedUntil: until})
 }

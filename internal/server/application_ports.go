@@ -249,6 +249,8 @@ type ChatPort interface {
 	SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error)
 	// ListAIDiagnosis 读取指定会话的 AI 诊断结论，只读且按用户归属过滤。
 	ListAIDiagnosis(context.Context, int64, string, string, int) (chatapp.AIDiagnosis, error)
+	// SetAIControl 暂停或恢复指定会话的 AI 回复，返回写入后的暂停截止时间。
+	SetAIControl(context.Context, int64, chatapp.AIControlInput) (int64, error)
 }
 
 // AnalyticsPort 定义仪表盘和订单分析能力。

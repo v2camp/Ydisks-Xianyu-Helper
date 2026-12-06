@@ -58,6 +58,11 @@ func (port *chatMetadataHandlerCoveragePort) ListAIDiagnosis(context.Context, in
 	return chatapp.AIDiagnosis{}, nil
 }
 
+// SetAIControl 返回未命中，契约测试不写暂停状态。
+func (port *chatMetadataHandlerCoveragePort) SetAIControl(context.Context, int64, chatapp.AIControlInput) (int64, error) {
+	return 0, chatapp.ErrChatSessionNotFound
+}
+
 // SaveBuyerNote 返回测试配置的买家备注或错误。
 func (port *chatMetadataHandlerCoveragePort) SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error) {
 	return port.buyerNote, port.saveNoteErr

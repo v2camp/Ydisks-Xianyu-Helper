@@ -1184,6 +1184,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/ai-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** putApiV1ChatAiControl */
+        put: operations["putApiV1ChatAiControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/messages": {
         parameters: {
             query?: never;
@@ -3435,6 +3452,20 @@ export interface components {
             last_message: string;
             last_message_at: number;
             unread_count: number;
+            /** @description 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒 */
+            ai_paused_until?: number;
+        };
+        AIControlRequest: {
+            account_id: string;
+            chat_id: string;
+            /** @description 真为暂停，假为恢复 */
+            paused: boolean;
+            /** @description 负数=一直暂停，0=默认 120 分钟，正数=分钟数 */
+            duration_minutes?: number;
+        };
+        AIControlResponse: {
+            /** @description 0=未暂停，-1=一直暂停，正数=Unix 秒 */
+            ai_paused_until: number;
         };
         AIDiagnosisRecord: {
             /** @enum {string} */
@@ -10087,6 +10118,75 @@ export interface operations {
             };
             /** @description 统一错误响应 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putApiV1ChatAiControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIControlRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIControlResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -165,3 +165,10 @@ export const aiDiagnosisHeadline = (state: string, reason: string): AIDiagnosisH
   };
   return reasonCopy[reason] ?? { title: '未接管', detail: reason ? `原因码：${reason}` : '没有可用的归因信息。' };
 };
+
+/** isAIPaused 判断会话级 AI 暂停是否生效：-1 表示一直暂停，正数表示暂停到该 Unix 秒。 */
+export const isAIPaused = (until: number | undefined, now: number = Date.now()): boolean => {
+  if (!until) return false;
+  if (until === -1) return true;
+  return until * 1000 > now;
+};

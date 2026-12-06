@@ -1,7 +1,7 @@
 import { Trash2,UserRound } from 'lucide-react';
 import React from 'react';
 import type { ChatSession } from '../models';
-import { unreadBadgeClassName,unreadBadgeLabel } from '../state';
+import { isAIPaused,unreadBadgeClassName,unreadBadgeLabel } from '../state';
 
 /** ConversationListItemProps 描述单条会话的展示数据和两个相互独立的操作。 */
 export interface ConversationListItemProps {
@@ -29,6 +29,7 @@ export const ConversationListItem: React.FC<ConversationListItemProps> = ({ sess
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-extrabold text-slate-900">{session.peer_name || `用户 ${session.peer_user_id}`}</span>
+          {isAIPaused(session.ai_paused_until) && <span className="shrink-0 rounded-md bg-warning-100 px-1.5 py-0.5 text-[9px] font-bold text-warning-700" title="本会话 AI 已暂停">AI 暂停</span>}
         </div>
         <div className="mt-1 flex items-center gap-2">
           <span className="truncate text-xs text-slate-500">{session.last_message || '暂无消息'}</span>

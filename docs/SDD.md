@@ -141,13 +141,13 @@
 | N3 | 新增租户通知中心与管理员系统告警页 | `已发布` | 前端 `75efe903`、e2e `16f2d537`；已随后端同镜像部署。未逐个页面手工点检 |
 | N4 | 系统告警渠道与租户渠道完全隔离 | `已发布` | 提交 `7cf8410a`、合并 `403db339`；已随镜像部署。**注意**：线上 `notification_channels` 0 行，隔离逻辑无法用真实数据验证 |
 
-### 1.10 G 组：客服 Agent 融入在线聊天（12-07 P1 在树）
+### 1.10 G 组：客服 Agent 融入在线聊天（12-07 P1/P2 在树）
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
 | G1 | 聊天内 AI 来源标记：`chat_messages.source`、引擎来源传播、内联 AI 徽标 | `在树` | 工作树 `feat/customer-agent-p1`，迁移 `00072`；来源缺失落 `unknown`，人工发送在 `CreateOutgoingMedia` 写 `manual`。AI 图片回复仍为 `unknown`（AI 不产图，关键词图片未覆盖） |
 | G2 | 聊天内 AI 诊断：三态结论 + 决策/生成记录只读查询 | `在树` | 工作树 `feat/customer-agent-p1`；`GET /api/v1/chat/ai-diagnosis`，受 `retention.go` 30 天清理约束 |
-| G3 | 会话级暂停 AI 回复 | 未开始 | Plan 2；唯一动 `canAutoReply` 的一期，需核心链路覆盖率 100% |
+| G3 | 会话级暂停 AI 回复 | `在树` | 工作树 `feat/customer-agent-p2`，迁移 `00073` 加 `chat_sessions.ai_paused_until`（0/‑1/正数三值）；闸门在 `canAutoReply` 商品归属之后，不写 `ai_decision_log`；`PUT /api/v1/chat/ai-control`；受影响核心链路文件覆盖率均 100% |
 | G4 | 客服配置抽屉由应用壳注入 | 未开始 | Plan 3；受 `featureArchitecture.test.ts` 与分片预算约束 |
 | G5 | 试跑沙箱（模拟器） | 未开始 | Plan 4；须走 `ApplyReplyGuardsForEval`，全程只读不写归因表 |
 

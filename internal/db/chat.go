@@ -36,6 +36,8 @@ type ChatSession struct {
 	LastMessage   string `json:"last_message"`
 	LastMessageAt int64  `json:"last_message_at"`
 	UnreadCount   int    `json:"unread_count"`
+	// AIPausedUntil 是会话级 AI 暂停截止时间：0=未暂停，-1=一直暂停，正数=Unix 秒。
+	AIPausedUntil int64 `json:"ai_paused_until"`
 	// UserHiddenAt 是用户删除会话的 Unix 毫秒时间；非零时仅从聊天列表隐藏，自动化仍可使用会话标识。
 	UserHiddenAt int64 `json:"-"`
 	// MessagesClearedAt 是本地消息永久清空的 Unix 毫秒截止时间，历史同步不得重新写入该时间及之前的消息。
@@ -555,7 +557,7 @@ func (s *ChatStore) ListSessions(ctx context.Context, userID int64, cookieID str
 	// rows、err 用于本次流程后续判断的rows、err
 	rows, err := s.DB.QueryContext(ctx, `SELECT cs.cookie_id,cs.chat_id,cs.buyer_id,cs.buyer_name,cs.buyer_avatar_url,
 		cs.item_id,cs.item_title,cs.item_image_url,cs.last_message,cs.last_message_at,cs.unread_count,
-		cs.account_role,cs.buyer_user_id,cs.seller_user_id,cs.role_item_id,cs.role_source
+		cs.account_role,cs.buyer_user_id,cs.seller_user_id,cs.role_item_id,cs.role_source,cs.ai_paused_until
 		FROM chat_sessions cs JOIN cookies c ON c.id=cs.cookie_id
 		WHERE c.user_id=? AND cs.cookie_id=? AND cs.is_visible=? AND cs.user_hidden_at=0 ORDER BY cs.last_message_at DESC,cs.chat_id DESC LIMIT ?`, userID, cookieID, true, limit)
 	if err != nil {
@@ -570,7 +572,7 @@ func (s *ChatStore) ListSessions(ctx context.Context, userID int64, cookieID str
 		if // err 用于本次流程后续判断的err
 		err := rows.Scan(&row.CookieID, &row.ChatID, &row.BuyerID, &row.BuyerName, &row.BuyerAvatar,
 			&row.ItemID, &row.ItemTitle, &row.ItemImageURL, &row.LastMessage, &row.LastMessageAt, &row.UnreadCount,
-			&row.AccountRole, &row.BuyerUserID, &row.SellerUserID, &row.RoleItemID, &row.RoleSource); err != nil {
+			&row.AccountRole, &row.BuyerUserID, &row.SellerUserID, &row.RoleItemID, &row.RoleSource, &row.AIPausedUntil); err != nil {
 			return nil, err
 		}
 		result = append(result, row)
@@ -586,12 +588,12 @@ func (s *ChatStore) FindSession(ctx context.Context, userID int64, cookieID, cha
 	// err 是带账号归属条件的单行查询结果。
 	err := s.DB.QueryRowContext(ctx, `SELECT cs.cookie_id,cs.chat_id,cs.buyer_id,cs.buyer_name,cs.buyer_avatar_url,
 		cs.item_id,cs.item_title,cs.item_image_url,cs.last_message,cs.last_message_at,cs.unread_count,
-		cs.account_role,cs.buyer_user_id,cs.seller_user_id,cs.role_item_id,cs.role_source
+		cs.account_role,cs.buyer_user_id,cs.seller_user_id,cs.role_item_id,cs.role_source,cs.ai_paused_until
 		FROM chat_sessions cs JOIN cookies c ON c.id=cs.cookie_id
 		WHERE c.user_id=? AND cs.cookie_id=? AND cs.chat_id=? AND cs.is_visible=? AND cs.user_hidden_at=0`, userID, cookieID, chatID, true).
 		Scan(&session.CookieID, &session.ChatID, &session.BuyerID, &session.BuyerName, &session.BuyerAvatar,
 			&session.ItemID, &session.ItemTitle, &session.ItemImageURL, &session.LastMessage, &session.LastMessageAt, &session.UnreadCount,
-			&session.AccountRole, &session.BuyerUserID, &session.SellerUserID, &session.RoleItemID, &session.RoleSource)
+			&session.AccountRole, &session.BuyerUserID, &session.SellerUserID, &session.RoleItemID, &session.RoleSource, &session.AIPausedUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -610,7 +612,7 @@ func (s *ChatStore) ListSessionPage(ctx context.Context, userID int64, cookieID 
 	// query 保存归属过滤、可选键集条件和稳定排序共同构成的会话分页 SQL。
 	query := `SELECT cs.cookie_id,cs.chat_id,cs.buyer_id,cs.buyer_name,cs.buyer_avatar_url,
 		cs.item_id,cs.item_title,cs.item_image_url,cs.last_message,cs.last_message_at,cs.unread_count,
-		cs.account_role,cs.buyer_user_id,cs.seller_user_id,cs.role_item_id,cs.role_source
+		cs.account_role,cs.buyer_user_id,cs.seller_user_id,cs.role_item_id,cs.role_source,cs.ai_paused_until
 		FROM chat_sessions cs JOIN cookies c ON c.id=cs.cookie_id
 		WHERE c.user_id=? AND cs.cookie_id=? AND cs.is_visible=? AND cs.user_hidden_at=0`
 	// args 保存与会话分页 SQL 占位符严格对应的非敏感查询参数。
@@ -635,7 +637,7 @@ func (s *ChatStore) ListSessionPage(ctx context.Context, userID int64, cookieID 
 		// scanErr 保存当前数据库行映射到会话摘要时的错误。
 		if scanErr := rows.Scan(&session.CookieID, &session.ChatID, &session.BuyerID, &session.BuyerName, &session.BuyerAvatar,
 			&session.ItemID, &session.ItemTitle, &session.ItemImageURL, &session.LastMessage, &session.LastMessageAt, &session.UnreadCount,
-			&session.AccountRole, &session.BuyerUserID, &session.SellerUserID, &session.RoleItemID, &session.RoleSource); scanErr != nil {
+			&session.AccountRole, &session.BuyerUserID, &session.SellerUserID, &session.RoleItemID, &session.RoleSource, &session.AIPausedUntil); scanErr != nil {
 			return ChatSessionPage{}, scanErr
 		}
 		sessions = append(sessions, session)

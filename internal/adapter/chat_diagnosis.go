@@ -43,3 +43,8 @@ func chatDiagnosisRecords(rows []db.AIDiagnosisRecord) []chatapp.DiagnosisRecord
 	}
 	return records
 }
+
+// SetChatAIPause 设置会话级 AI 暂停截止时间，返回是否命中当前用户可写的会话。
+func (r chatRepository) SetChatAIPause(ctx context.Context, userID int64, accountID, chatID string, until int64) (bool, error) {
+	return r.store.Chats.SetChatAIPause(ctx, userID, accountID, chatID, until)
+}

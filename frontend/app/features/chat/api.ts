@@ -1,4 +1,5 @@
 import {
+AIControlCommand,
 AIDiagnosis,
 AccountDetail,
 ChatBuyerNote,
@@ -238,3 +239,13 @@ export const getChatAIDiagnosis = async (accountId: string, chatId: string, limi
 		params: { query: { account_id: accountId, chat_id: chatId, limit } },
 		signal,
 	}), options);
+
+/** setChatAIControl 暂停或恢复指定会话的 AI 回复，返回写入后的暂停截止时间。 */
+export const setChatAIControl = async (input: AIControlCommand, options?: RequestControlOptions): Promise<number> => {
+	// response 是写入后的暂停状态 DTO。
+	const response = await runContractRequest(/* signal 是本次暂停请求的超时与取消控制信号。 */ signal => contractClient.PUT('/api/v1/chat/ai-control', {
+		body: { account_id: input.accountId, chat_id: input.chatId, paused: input.paused, duration_minutes: input.durationMinutes },
+		signal,
+	}), options);
+	return response.ai_paused_until;
+};

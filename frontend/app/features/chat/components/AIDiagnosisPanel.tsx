@@ -1,8 +1,8 @@
 import { Bot,RefreshCw } from 'lucide-react';
 import React,{ useCallback,useEffect,useState } from 'react';
-import { getChatAIDiagnosis } from '../api';
+import { getChatAIDiagnosis,setChatAIControl } from '../api';
 import type { AIDiagnosis,AIDiagnosisRecord } from '../models';
-import { aiDiagnosisHeadline,isChatAbortError } from '../state';
+import { aiDiagnosisHeadline,isAIPaused,isChatAbortError } from '../state';
 
 /** AIDiagnosisPanelProps 描述诊断页所需的最小会话上下文。 */
 export interface AIDiagnosisPanelProps {
@@ -10,6 +10,10 @@ export interface AIDiagnosisPanelProps {
   accountID: string;
   /** chatID 是当前会话标识。 */
   chatID: string;
+  /** aiPausedUntil 是当前会话的暂停截止时间，来自会话摘要。 */
+  aiPausedUntil?: number;
+  /** onPauseChanged 在暂停状态写入成功后通知外层刷新会话摘要。 */
+  onPauseChanged: (until: number) => void;
 }
 
 /** recordLine 把一条归因记录渲染成「原因码 + 预览」的单行文本。 */
@@ -23,13 +27,32 @@ const recordLine = (record: AIDiagnosisRecord): string => {
 };
 
 /** AIDiagnosisPanel 展示「为什么接管 / 为什么没接管」；只读，不改变线上行为。 */
-const AIDiagnosisPanel: React.FC<AIDiagnosisPanelProps> = ({ accountID, chatID }) => {
+const AIDiagnosisPanel: React.FC<AIDiagnosisPanelProps> = ({ accountID, chatID, aiPausedUntil, onPauseChanged }) => {
   // diagnosis 是最近一次读取到的诊断结论；空值表示尚未读取成功。
   const [diagnosis, setDiagnosis] = useState<AIDiagnosis | null>(null);
   // loading 表示诊断请求进行中。
   const [loading, setLoading] = useState(false);
   // error 是诊断读取失败原因；非空时只影响本区域。
   const [error, setError] = useState('');
+  // saving 表示会话级暂停状态正在写入。
+  const [saving, setSaving] = useState(false);
+  // paused 表示当前会话的 AI 是否已暂停。
+  const paused = isAIPaused(aiPausedUntil);
+
+  // applyControl 写入会话级暂停状态；durationMinutes 为负表示一直暂停。
+  const applyControl = useCallback(/* 当前回调按指定时长暂停或恢复本会话的 AI。 */ async (nextPaused: boolean, durationMinutes?: number): Promise<void> => {
+    setSaving(true);
+    setError('');
+    try {
+      // until 是写入后的暂停截止时间。
+      const until = await setChatAIControl({ accountId: accountID, chatId: chatID, paused: nextPaused, durationMinutes });
+      onPauseChanged(until);
+    } catch (cause: unknown /* 暂停写入失败原因 */) {
+      setError(nextPaused ? '暂停 AI 失败，请稍后重试' : '恢复 AI 失败，请稍后重试');
+    } finally {
+      setSaving(false);
+    }
+  }, [accountID, chatID, onPauseChanged]);
 
   // load 读取当前会话的诊断结论；signal 由调用方提供取消边界。
   const load = useCallback(/* 当前回调按账号与会话读取诊断结论。 */ async (signal?: AbortSignal): Promise<void> => {
@@ -73,6 +96,21 @@ const AIDiagnosisPanel: React.FC<AIDiagnosisPanelProps> = ({ accountID, chatID }
           <button type="button" onClick={/* 点击重试诊断请求。 */ () => void load()} className="ml-2 font-bold underline">重试</button>
         </div>
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-2" data-testid="ai-control-actions">
+        {paused ? (
+          <button type="button" onClick={/* 点击恢复本会话的自动回复。 */ () => void applyControl(false)} disabled={saving}
+            className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-brand-600 disabled:opacity-50">恢复 AI</button>
+        ) : (
+          <>
+            <button type="button" onClick={/* 点击暂停本会话 2 小时的自动回复。 */ () => void applyControl(true, 120)} disabled={saving}
+              className="rounded-lg border border-warning-200 bg-warning-50 px-3 py-1.5 text-xs font-bold text-warning-800 transition hover:bg-warning-100 disabled:opacity-50">暂停 2 小时</button>
+            <button type="button" onClick={/* 点击一直暂停本会话的自动回复。 */ () => void applyControl(true, -1)} disabled={saving}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-50">一直暂停</button>
+          </>
+        )}
+        {paused ? <span className="text-[11px] text-warning-700">本会话 AI 已暂停，消息仍照常接收</span> : null}
+      </div>
 
       {diagnosis ? (
         <div className="rounded-xl border border-accent-200 bg-accent-100 px-3 py-2.5 text-accent-900" data-testid="ai-diagnosis-headline">
