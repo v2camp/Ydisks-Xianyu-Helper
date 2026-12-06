@@ -63,7 +63,7 @@ func (r chatRepository) ListSessions(ctx context.Context, userID int64, accountI
 			PeerName: row.BuyerName, PeerAvatar: row.BuyerAvatar, AccountRole: row.AccountRole,
 			BuyerUserID: row.BuyerUserID, SellerUserID: row.SellerUserID, RoleItemID: row.RoleItemID, RoleSource: row.RoleSource, ItemID: row.ItemID,
 			ItemTitle: row.ItemTitle, ItemImageURL: row.ItemImageURL, LastMessage: row.LastMessage, LastMessageAt: row.LastMessageAt,
-			UnreadCount: row.UnreadCount,
+			UnreadCount: row.UnreadCount, AIPausedUntil: row.AIPausedUntil,
 		})
 	}
 	return sessions, nil
@@ -82,7 +82,7 @@ func (r chatRepository) FindSession(ctx context.Context, userID int64, accountID
 	return chatapp.Session{AccountID: row.CookieID, ChatID: row.ChatID, PeerUserID: row.BuyerID, PeerName: row.BuyerName,
 		PeerAvatar: row.BuyerAvatar, AccountRole: row.AccountRole, BuyerUserID: row.BuyerUserID, SellerUserID: row.SellerUserID,
 		RoleItemID: row.RoleItemID, RoleSource: row.RoleSource, ItemID: row.ItemID, ItemTitle: row.ItemTitle, ItemImageURL: row.ItemImageURL,
-		LastMessage: row.LastMessage, LastMessageAt: row.LastMessageAt, UnreadCount: row.UnreadCount}, nil
+		LastMessage: row.LastMessage, LastMessageAt: row.LastMessageAt, UnreadCount: row.UnreadCount, AIPausedUntil: row.AIPausedUntil}, nil
 }
 
 // ListSessionPage 查询带用户归属条件的本地会话键集分页，并转换为应用层模型。
@@ -106,7 +106,7 @@ func (r chatRepository) ListSessionPage(ctx context.Context, userID int64, accou
 			PeerName: row.BuyerName, PeerAvatar: row.BuyerAvatar, AccountRole: row.AccountRole,
 			BuyerUserID: row.BuyerUserID, SellerUserID: row.SellerUserID, RoleItemID: row.RoleItemID, RoleSource: row.RoleSource, ItemID: row.ItemID,
 			ItemTitle: row.ItemTitle, ItemImageURL: row.ItemImageURL, LastMessage: row.LastMessage, LastMessageAt: row.LastMessageAt,
-			UnreadCount: row.UnreadCount,
+			UnreadCount: row.UnreadCount, AIPausedUntil: row.AIPausedUntil,
 		})
 	}
 	// nextCursor 保存转换后的下一页应用层排序键；末页保持 nil。
@@ -139,7 +139,7 @@ func (r chatRepository) ListTakeoverSessions(ctx context.Context, userID int64, 
 				PeerName: row.BuyerName, PeerAvatar: row.BuyerAvatar, AccountRole: row.AccountRole,
 				BuyerUserID: row.BuyerUserID, SellerUserID: row.SellerUserID, RoleItemID: row.RoleItemID, RoleSource: row.RoleSource, ItemID: row.ItemID,
 				ItemTitle: row.ItemTitle, ItemImageURL: row.ItemImageURL, LastMessage: row.LastMessage, LastMessageAt: row.LastMessageAt,
-				UnreadCount: row.UnreadCount,
+				UnreadCount: row.UnreadCount, AIPausedUntil: row.AIPausedUntil,
 			},
 			TakeoverCount: row.TakeoverCount,
 		})

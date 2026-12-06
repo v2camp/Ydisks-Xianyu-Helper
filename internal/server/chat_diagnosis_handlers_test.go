@@ -38,8 +38,13 @@ func (p *diagnosisHandlerPort) ListAIDiagnosis(context.Context, int64, string, s
 
 // diagnosisRequest 构造带认证会话的诊断请求。
 func diagnosisRequest(path string) *http.Request {
+	return diagnosisRequestWithBody(http.MethodGet, path, "")
+}
+
+// diagnosisRequestWithBody 构造带认证会话与指定请求体的请求。
+func diagnosisRequestWithBody(method, path, body string) *http.Request {
 	// request 是本次 handler 测试使用的 HTTP 请求。
-	request := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	// ctx 是注入认证会话后的请求上下文。
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, chi.NewRouteContext())
 	ctx = auth.WithSession(ctx, &db.Session{UserID: 7, IsAdmin: true})

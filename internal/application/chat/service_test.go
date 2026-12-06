@@ -243,6 +243,11 @@ func (r *fakeRepository) ListAIDecisions(context.Context, int64, string, string,
 	return nil, nil
 }
 
+// SetChatAIPause 返回未命中，通用替身不写暂停状态。
+func (r *fakeRepository) SetChatAIPause(context.Context, int64, string, string, int64) (bool, error) {
+	return false, nil
+}
+
 // ListAIGenerations 返回空生成记录。
 func (r *fakeRepository) ListAIGenerations(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
 	return nil, nil
@@ -399,6 +404,11 @@ func (historyOnlyRepository) ListTakeoverSessions(context.Context, int64, *Sessi
 // ListAIDecisions 返回空决策记录。
 func (historyOnlyRepository) ListAIDecisions(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
 	return nil, nil
+}
+
+// SetChatAIPause 返回未命中，只读替身不写暂停状态。
+func (historyOnlyRepository) SetChatAIPause(context.Context, int64, string, string, int64) (bool, error) {
+	return false, nil
 }
 
 // ListAIGenerations 返回空生成记录。

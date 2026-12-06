@@ -100,6 +100,8 @@ type Session struct {
 	LastMessageAt int64
 	// UnreadCount 是当前会话未读消息数量。
 	UnreadCount int
+	// AIPausedUntil 是会话级 AI 暂停截止时间：0=未暂停，-1=一直暂停，正数=Unix 秒。
+	AIPausedUntil int64
 }
 
 // Identity 是平台身份查询返回的非敏感展示信息。
@@ -230,6 +232,8 @@ type Repository interface {
 	ListAIDecisions(ctx context.Context, userID int64, accountID, chatID string, limit int) ([]DiagnosisRecord, error)
 	// ListAIGenerations 按用户归属读取指定会话最近的 AI 生成记录。
 	ListAIGenerations(ctx context.Context, userID int64, accountID, chatID string, limit int) ([]DiagnosisRecord, error)
+	// SetChatAIPause 设置会话级 AI 暂停截止时间，返回是否命中当前用户可写的会话。
+	SetChatAIPause(ctx context.Context, userID int64, accountID, chatID string, until int64) (bool, error)
 }
 
 // SessionRepository 定义会话列表之外的清理、身份写入和账号归属能力。

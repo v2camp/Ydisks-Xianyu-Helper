@@ -40,6 +40,11 @@ func (r *diagnosisFakeRepository) ListAIDecisions(context.Context, int64, string
 	return r.decisions, nil
 }
 
+// SetChatAIPause 返回未命中，诊断用例不写暂停状态。
+func (r *diagnosisFakeRepository) SetChatAIPause(context.Context, int64, string, string, int64) (bool, error) {
+	return false, nil
+}
+
 // ListAIGenerations 返回预置生成记录。
 func (r *diagnosisFakeRepository) ListAIGenerations(context.Context, int64, string, string, int) ([]DiagnosisRecord, error) {
 	return r.generations, nil

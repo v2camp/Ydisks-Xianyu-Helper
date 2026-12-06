@@ -92,6 +92,8 @@ type chatSessionDTO struct {
 	LastMessageAt int64 `json:"last_message_at"`
 	// UnreadCount 是当前会话未读消息数量。
 	UnreadCount int `json:"unread_count"`
+	// AIPausedUntil 是会话级 AI 暂停截止时间：0=未暂停，-1=一直暂停，正数=Unix 秒。
+	AIPausedUntil int64 `json:"ai_paused_until"`
 }
 
 // newChatSessionDTOFromApplication 将应用层聊天会话转换为 HTTP DTO。
@@ -106,7 +108,7 @@ func newChatSessionDTOFromApplication(session chatapp.Session) chatSessionDTO {
 		PeerName: session.PeerName, PeerAvatar: session.PeerAvatar, AccountRole: accountRole,
 		BuyerUserID: session.BuyerUserID, SellerUserID: session.SellerUserID, RoleItemID: session.RoleItemID, RoleSource: session.RoleSource, ItemID: session.ItemID,
 		ItemTitle: session.ItemTitle, ItemImageURL: session.ItemImageURL, LastMessage: session.LastMessage,
-		LastMessageAt: session.LastMessageAt, UnreadCount: session.UnreadCount,
+		LastMessageAt: session.LastMessageAt, UnreadCount: session.UnreadCount, AIPausedUntil: session.AIPausedUntil,
 	}
 }
 

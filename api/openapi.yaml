@@ -4213,6 +4213,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/chat/ai-control":
+    put:
+      operationId: putApiV1ChatAiControl
+      summary: putApiV1ChatAiControl
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIControlRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIControlResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/chat/messages":
     get:
       operationId: getApiV1ChatMessages
@@ -10068,6 +10116,20 @@ components:
         last_message: {type: string}
         last_message_at: {type: integer}
         unread_count: {type: integer}
+        ai_paused_until: {type: integer, description: 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒}
+    AIControlRequest:
+      type: object
+      required: [account_id, chat_id, paused]
+      properties:
+        account_id: {type: string}
+        chat_id: {type: string}
+        paused: {type: boolean, description: 真为暂停，假为恢复}
+        duration_minutes: {type: integer, description: 负数=一直暂停，0=默认 120 分钟，正数=分钟数}
+    AIControlResponse:
+      type: object
+      required: [ai_paused_until]
+      properties:
+        ai_paused_until: {type: integer, description: 0=未暂停，-1=一直暂停，正数=Unix 秒}
     AIDiagnosisRecord:
       type: object
       required: [kind, reason, takeover, message_preview, reply_preview, answer_source, guarded, guard_reason, grounding_source, model, latency_ms, created_at]

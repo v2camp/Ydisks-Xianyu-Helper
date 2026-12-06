@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"strings"
+	"time"
 
 	"xianyu-go/internal/db"
 	"xianyu-go/internal/xianyu/protocol"
@@ -45,6 +46,11 @@ func (d *messageDispatcher) canAutoReply(ctx context.Context, message ChatMessag
 	session, roleErr := roleStore.ChatSessionRole(ctx, message.AccountID, message.ChatID, message.ItemID)
 	if roleErr != nil {
 		d.logger.Warn("读取聊天会话角色失败，跳过自动回复", "chat_id", message.ChatID)
+		return false
+	}
+	// 会话级暂停优先于归属判定：运营手动接管后 AI 不再接话，但消息仍照常落库与推送。
+	// 不写 ai_decision_log：暂停是实时状态，诊断页直接读 chat_sessions.ai_paused_until 解释。
+	if chatAIPaused(session.AIPausedUntil, time.Now().UTC()) {
 		return false
 	}
 	// localAllowed、localHandled 表示本地商品归属是否已经给出确定的自动回复结论；任何角色都必须先通过本地商品库门禁。

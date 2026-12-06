@@ -900,6 +900,11 @@ func (contractChatPort) ListAIDiagnosis(context.Context, int64, string, string, 
 	return chatapp.AIDiagnosis{}, nil
 }
 
+// SetAIControl 返回未命中，契约测试不写暂停状态。
+func (contractChatPort) SetAIControl(context.Context, int64, chatapp.AIControlInput) (int64, error) {
+	return 0, chatapp.ErrChatSessionNotFound
+}
+
 // SaveBuyerNote 返回逻辑空备注，避免发送契约测试依赖真实备注持久化。
 func (contractChatPort) SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error) {
 	return chatapp.BuyerNote{}, nil

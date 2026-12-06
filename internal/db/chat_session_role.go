@@ -13,10 +13,10 @@ func (s *ChatStore) SessionRole(ctx context.Context, cookieID, chatID, itemID st
 	var session ChatSession
 	// err 保存账号、会话和商品共同限定的角色查询结果。
 	err := s.DB.QueryRowContext(ctx, `SELECT cookie_id,chat_id,buyer_id,buyer_name,buyer_avatar_url,item_id,
-		account_role,buyer_user_id,seller_user_id,role_item_id,role_source
+		account_role,buyer_user_id,seller_user_id,role_item_id,role_source,ai_paused_until
 		FROM chat_sessions WHERE cookie_id=? AND chat_id=? AND role_item_id=?`, cookieID, chatID, itemID).Scan(
 		&session.CookieID, &session.ChatID, &session.BuyerID, &session.BuyerName, &session.BuyerAvatar, &session.ItemID,
-		&session.AccountRole, &session.BuyerUserID, &session.SellerUserID, &session.RoleItemID, &session.RoleSource)
+		&session.AccountRole, &session.BuyerUserID, &session.SellerUserID, &session.RoleItemID, &session.RoleSource, &session.AIPausedUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ChatSession{CookieID: cookieID, ChatID: chatID, ItemID: itemID, AccountRole: "unknown"}, nil
 	}
