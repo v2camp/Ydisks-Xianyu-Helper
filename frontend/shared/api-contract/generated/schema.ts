@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/ai-diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** getApiV1ChatAiDiagnosis */
+        get: operations["getApiV1ChatAiDiagnosis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/messages": {
         parameters: {
             query?: never;
@@ -3419,6 +3436,40 @@ export interface components {
             last_message_at: number;
             unread_count: number;
         };
+        AIDiagnosisRecord: {
+            /** @enum {string} */
+            kind: "decision" | "generation";
+            /** @description 决策原因码；generation 记录为空 */
+            reason: string;
+            /** @description 是否由 AI 接管；generation 记录恒为 false */
+            takeover: boolean;
+            message_preview: string;
+            reply_preview: string;
+            /** @description llm / policy-no-discount / policy-min-price / empty */
+            answer_source: string;
+            guarded: boolean;
+            guard_reason: string;
+            /** @description card-channel / delivery-config / item-text / none */
+            grounding_source: string;
+            model: string;
+            latency_ms: number;
+            /** @description 记录创建时间的 Unix 秒 */
+            created_at: number;
+        };
+        AIDiagnosisResponse: {
+            /** @enum {string} */
+            state: "taken" | "rejected" | "no-decision-trace" | "no-item";
+            /** @description 结论对应的原因码；空串表示没有任何归因记录 */
+            reason: string;
+            /** @description 会话关联商品标识；空值即会话未关联商品 */
+            item_id: string;
+            /** @description 会话角色结论的证据来源 */
+            role_source: string;
+            /** @description 归因表保留天数 */
+            retention_days: number;
+            decisions: components["schemas"]["AIDiagnosisRecord"][];
+            generations: components["schemas"]["AIDiagnosisRecord"][];
+        };
         ChatMessage: {
             id: number;
             account_id: string;
@@ -3434,6 +3485,11 @@ export interface components {
             media_duration?: number;
             /** @enum {string} */
             status: "received" | "sending" | "sent" | "failed" | "uncertain";
+            /**
+             * @description 消息来源；缺失按 unknown 处理
+             * @enum {string}
+             */
+            source?: "manual" | "ai" | "keyword" | "plugin" | "api" | "default" | "unknown";
             read_status?: number;
             read_at?: number;
             sent_at: number;
@@ -9949,6 +10005,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatBuyerNote"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getApiV1ChatAiDiagnosis: {
+        parameters: {
+            query: {
+                account_id: string;
+                chat_id: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIDiagnosisResponse"];
                 };
             };
             /** @description 统一错误响应 */
