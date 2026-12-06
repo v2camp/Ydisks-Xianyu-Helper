@@ -109,6 +109,8 @@ type ThreadEvent struct {
 	ThreadID int64
 	// Message 是关联消息；非消息事件可为空。
 	Message *ThreadMessage
+	// PendingAction 是关联的待确认动作；仅 ops.pending_action 事件使用。
+	PendingAction *PendingAction
 	// Status 是运行状态：running、completed 或 failed；仅 ops.agent_status 事件使用。
 	Status string
 }
@@ -145,6 +147,16 @@ type ThreadService struct {
 	clock func() time.Time
 	// turns 是回合运行时；nil 表示当前服务不执行 Agent。
 	turns *turnRuntime
+	// actions 是待确认动作持久化端口；nil 表示不提供写动作。
+	actions ActionRepository
+	// executor 是写工具执行端口。
+	executor ToolExecutor
+	// policy 是写动作授权策略端口。
+	policy ActionPolicy
+	// autoApprove 读取用户免授权开关；nil 时视为关闭。
+	autoApprove AutoApproveReader
+	// actionsRuntime 是免授权后台执行的生命周期；nil 表示不执行后台动作。
+	actionsRuntime *actionRuntime
 }
 
 // NewThreadService 构造线程应用服务。

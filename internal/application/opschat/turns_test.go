@@ -38,7 +38,7 @@ func TestThreadServiceTurnSingleFlight(t *testing.T) {
 	// runner 是受控的 Agent 回合替身。
 	runner := &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{}), reply: "完成"}
 	// service 是装配回合运行时的线程服务。
-	service := NewThreadServiceWithTurns(repository, publisher, runner, context.Background())
+	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
 	service.SetClock(func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local) })
 	defer service.Close()
 	// 首次发送应成功并启动回合。

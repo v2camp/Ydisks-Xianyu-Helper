@@ -646,7 +646,7 @@ func buildOpsThreadService(dependencies Dependencies, publisher opschatapp.Threa
 		return nil
 	}
 	if dependencies.OpsAgentRunner != nil && dependencies.LifecycleContext != nil {
-		return opschatapp.NewThreadServiceWithTurns(repository, publisher, dependencies.OpsAgentRunner, dependencies.LifecycleContext())
+		return opschatapp.NewThreadServiceWithTurns(repository, publisher, dependencies.LifecycleContext(), opschatapp.ThreadServiceOptions{Runner: dependencies.OpsAgentRunner})
 	}
 	return opschatapp.NewThreadService(repository, publisher)
 }

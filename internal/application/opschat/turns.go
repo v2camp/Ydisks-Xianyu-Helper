@@ -51,18 +51,92 @@ type turnRuntime struct {
 	runner TurnRunner
 }
 
-// NewThreadServiceWithTurns 构造带 Agent 回合的线程服务。
-// lifecycle 必须是进程生命周期 Context；nil 时不启动回合运行时，退化为纯落库服务。
-func NewThreadServiceWithTurns(repository ThreadRepository, publisher ThreadPublisher, runner TurnRunner, lifecycle context.Context) *ThreadService {
-	// service 是装配回合运行时的线程服务。
+// ThreadServiceOptions 是线程服务的可选运行时能力。
+type ThreadServiceOptions struct {
+	// Runner 是 Agent 回合执行端口；nil 表示不执行回合。
+	Runner TurnRunner
+	// Actions 是待确认动作持久化端口；nil 表示不提供写动作。
+	Actions ActionRepository
+	// Executor 是写工具执行端口；nil 表示不执行写动作。
+	Executor ToolExecutor
+	// Policy 是动作授权策略；nil 表示不执行写动作。
+	Policy ActionPolicy
+	// AutoApprove 是免授权开关读取端口；nil 视为关闭。
+	AutoApprove AutoApproveReader
+}
+
+// NewThreadServiceWithTurns 构造带 Agent 回合与写动作能力的线程服务。
+// lifecycle 必须是进程生命周期 Context；nil 时不启动任何后台运行时，退化为纯落库服务。
+func NewThreadServiceWithTurns(repository ThreadRepository, publisher ThreadPublisher, lifecycle context.Context, options ThreadServiceOptions) *ThreadService {
+	// service 是装配可选能力的线程服务。
 	service := NewThreadService(repository, publisher)
-	if lifecycle == nil || runner == nil {
+	service.actions = options.Actions
+	service.executor = options.Executor
+	service.policy = options.Policy
+	service.autoApprove = options.AutoApprove
+	if lifecycle == nil {
 		return service
 	}
-	// ctx、cancel 是回合运行时的根上下文与取消函数。
-	ctx, cancel := context.WithCancel(lifecycle)
-	service.turns = &turnRuntime{running: make(map[int64]*turnState), ctx: ctx, cancel: cancel, runner: runner}
+	if options.Runner != nil {
+		// ctx、cancel 是回合运行时的根上下文与取消函数。
+		ctx, cancel := context.WithCancel(lifecycle)
+		service.turns = &turnRuntime{running: make(map[int64]*turnState), ctx: ctx, cancel: cancel, runner: options.Runner}
+	}
+	if options.Actions != nil && options.Executor != nil && options.Policy != nil {
+		// actionCtx、actionCancel 是免授权后台执行的根上下文与取消函数。
+		actionCtx, actionCancel := context.WithCancel(lifecycle)
+		service.actionsRuntime = &actionRuntime{ctx: actionCtx, cancel: actionCancel}
+	}
 	return service
+}
+
+// actionRuntime 保存免授权动作后台执行的生命周期。
+type actionRuntime struct {
+	// mu 保护 closed；加锁顺序为 actionRuntime.mu 先于任何仓储锁。
+	mu sync.Mutex
+	// ctx 是动作执行根上下文。
+	ctx context.Context
+	// cancel 取消全部动作。
+	cancel context.CancelFunc
+	// wg 等待全部动作退出；Add 只在 closed 为假时登记。
+	wg sync.WaitGroup
+	// closed 表示服务已关闭。
+	closed bool
+}
+
+// startAction 尝试登记一次后台动作；服务关闭时返回 false。
+func (s *ThreadService) startAction() (context.Context, bool) {
+	if s == nil || s.actionsRuntime == nil {
+		return nil, false
+	}
+	s.actionsRuntime.mu.Lock()
+	defer s.actionsRuntime.mu.Unlock()
+	if s.actionsRuntime.closed {
+		return nil, false
+	}
+	s.actionsRuntime.wg.Add(1)
+	return s.actionsRuntime.ctx, true
+}
+
+// finishAction 结束一次后台动作登记。
+func (s *ThreadService) finishAction() {
+	if s != nil && s.actionsRuntime != nil {
+		s.actionsRuntime.wg.Done()
+	}
+}
+
+// closeActions 取消并等待全部后台动作；可重复调用。
+func (s *ThreadService) closeActions() {
+	if s == nil || s.actionsRuntime == nil {
+		return
+	}
+	s.actionsRuntime.mu.Lock()
+	if !s.actionsRuntime.closed {
+		s.actionsRuntime.closed = true
+		s.actionsRuntime.cancel()
+	}
+	s.actionsRuntime.mu.Unlock()
+	s.actionsRuntime.wg.Wait()
 }
 
 // startTurn 尝试启动一次回合；线程已有回合时返回 ErrTurnInProgress。
@@ -101,8 +175,17 @@ func (s *ThreadService) finishTurn(ctx context.Context, threadID int64, userID i
 	}
 }
 
-// Close 取消全部在途回合并等待退出；可重复调用。
+// Close 取消全部在途回合与后台动作并等待退出；可重复调用。
 func (s *ThreadService) Close() {
+	if s == nil {
+		return
+	}
+	s.closeTurns()
+	s.closeActions()
+}
+
+// closeTurns 取消并等待全部在途回合；可重复调用。
+func (s *ThreadService) closeTurns() {
 	if s == nil || s.turns == nil {
 		return
 	}
