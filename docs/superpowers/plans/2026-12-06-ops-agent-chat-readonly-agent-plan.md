@@ -151,6 +151,8 @@ func evaluateOpsAgentWeb(spec Spec, confirmed bool) Decision {
 		Spec{Name: "issue_list", Risk: RiskRead, Scope: ScopeGlobal},
 ```
 
+`catalog_platform_test.go` 的 `TestPlatformCatalogRegistersExpectedCapabilities` 会断言精确能力清单；把上述 9 个新能力加入 `want` 并保持字典序，风险断言仍要求全部为 `RiskRead`。
+
 - [ ] **Step 4: 运行测试确认通过**
 
 Run: `go test ./internal/capability -count=1`

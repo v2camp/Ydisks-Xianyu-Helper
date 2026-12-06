@@ -48,6 +48,8 @@ func Evaluate(catalog *Catalog, req Request) Decision {
 		return evaluateRemoteHarness(spec, req.Confirmed)
 	case PrincipalOpsAgent:
 		return evaluateOpsAgent(spec)
+	case PrincipalOpsAgentWeb:
+		return evaluateOpsAgentWeb(spec, req.Confirmed)
 	case PrincipalSupportAgent:
 		return evaluateSupportAgent(spec, req.Principal.Preset)
 	default:
@@ -76,6 +78,22 @@ func evaluateOpsAgent(spec Spec) Decision {
 		return DecisionAllow
 	default:
 		return DecisionRequireAsyncConfirm
+	}
+}
+
+// evaluateOpsAgentWeb 求值运营 Web 调用。
+//
+// 管理员在后台窗口前，可同步确认；只读与报价直接放行，写、账号与不可逆操作
+// 未显式确认时要求确认，已确认（含免授权模式）时放行。
+func evaluateOpsAgentWeb(spec Spec, confirmed bool) Decision {
+	switch spec.Risk {
+	case RiskRead, RiskQuote:
+		return DecisionAllow
+	default:
+		if confirmed {
+			return DecisionAllow
+		}
+		return DecisionRequireConfirm
 	}
 }
 

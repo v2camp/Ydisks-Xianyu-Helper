@@ -97,6 +97,49 @@ func TestEvaluateOpsAgent(t *testing.T) {
 	}
 }
 
+// TestEvaluateOpsAgentWeb 验证运营 Web 身份的只读放行与写操作确认语义。
+func TestEvaluateOpsAgentWeb(t *testing.T) {
+	// catalog 是覆盖只读、写入与账号三档的能力目录。
+	catalog, err := NewCatalog(
+		Spec{Name: "read_tool", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "write_tool", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: "account_tool", Risk: RiskAccount, Scope: ScopeGlobal},
+	)
+	if err != nil {
+		t.Fatalf("构造目录失败: %v", err)
+	}
+	// principal 是运营 Web 身份，管理员在场、可同步确认。
+	principal := Principal{Kind: PrincipalOpsAgentWeb, UserID: 7}
+	// cases 是逐个断言的求值场景。
+	cases := []struct {
+		// name 是场景名称。
+		name string
+		// capability 是目标能力名。
+		capability string
+		// confirmed 表示调用方是否已提供同步确认。
+		confirmed bool
+		// want 是期望决策。
+		want Decision
+	}{
+		{name: "read", capability: "read_tool", want: DecisionAllow},
+		{name: "write-no-confirm", capability: "write_tool", want: DecisionRequireConfirm},
+		{name: "write-confirmed", capability: "write_tool", confirmed: true, want: DecisionAllow},
+		{name: "account-no-confirm", capability: "account_tool", want: DecisionRequireConfirm},
+		{name: "account-confirmed", capability: "account_tool", confirmed: true, want: DecisionAllow},
+		{name: "unregistered", capability: "missing", want: DecisionDeny},
+	}
+	// tc 是当前断言的场景。
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// got 是实际求值结果。
+			got := Evaluate(catalog, Request{Principal: principal, Capability: tc.capability, Confirmed: tc.confirmed})
+			if got != tc.want {
+				t.Fatalf("%s: got=%q want=%q", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestEvaluateSupportAgentPresetMatrix 覆盖客服 Agent 的档位矩阵与高危恒定拒绝。
 func TestEvaluateSupportAgentPresetMatrix(t *testing.T) {
 	// catalog 是被测能力目录。

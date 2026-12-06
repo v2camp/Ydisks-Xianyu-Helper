@@ -46,5 +46,14 @@ func PlatformCatalog() (*Catalog, error) {
 		Spec{Name: CapOpsSalesSnapshot, Risk: RiskRead, Scope: ScopeGlobal},
 		Spec{Name: CapOpsHealthSnapshot, Risk: RiskRead, Scope: ScopeGlobal},
 		Spec{Name: CapOpsChatDigest, Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "account_list", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "account_get", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "account_runtime_status", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "analytics_dashboard", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "analytics_orders", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "analytics_valid_orders", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "ai_reply_list", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "ai_reply_get", Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: "issue_list", Risk: RiskRead, Scope: ScopeGlobal},
 	)
 }

@@ -11,6 +11,10 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 	}
 	// want 是本期必须登记的能力名清单。
 	want := []string{
+		"account_get", "account_list", "account_runtime_status",
+		"ai_reply_get", "ai_reply_list",
+		"analytics_dashboard", "analytics_orders", "analytics_valid_orders",
+		"issue_list",
 		CapItemGet, CapItemList, CapOpsChatDigest, CapOpsHealthSnapshot,
 		CapOpsSalesSnapshot, CapOrderGet, CapOrderList,
 	}
