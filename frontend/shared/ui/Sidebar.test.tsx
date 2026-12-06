@@ -65,7 +65,7 @@ describe('Sidebar', /* 当前测试组验证全局聊天新消息状态在侧边
     expect(screen.queryByLabelText('在线聊天有未读消息')).toBeNull();
   });
 
-  test('管理员可见运营 Agent 入口', /* 当前回调验证运营 Agent 只进入管理员菜单分组。 */ () => {
+  test('管理员可见运营 Agent 入口', /* 当前回调验证运营 Agent 仅对管理员可见且紧跟在在线聊天下方。 */ () => {
     // adminNavigationHandler 是管理员侧边栏导航测试使用的无副作用回调。
     const adminNavigationHandler = vi.fn();
     // adminLogoutHandler 是管理员侧边栏注销测试使用的无副作用回调。
@@ -86,6 +86,9 @@ describe('Sidebar', /* 当前测试组验证全局聊天新消息状态在侧边
       />,
     );
     expect(screen.getByRole('button', { name: '运营 Agent' })).toBeTruthy();
+    // adminNavigationLabels 保存管理员侧边栏按钮的可见顺序。
+    const adminNavigationLabels = screen.getAllByRole('button').map(/* button 是管理员侧边栏中的可见按钮。 */ button => button.textContent?.trim() || '');
+    expect(adminNavigationLabels.indexOf('运营 Agent')).toBe(adminNavigationLabels.indexOf('在线聊天') + 1);
   });
 
   test('普通用户不可见运营 Agent 入口', /* 当前回调验证非管理员菜单不出现运营 Agent。 */ () => {
