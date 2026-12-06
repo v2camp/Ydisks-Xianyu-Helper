@@ -7,6 +7,7 @@ import type { UseOpsAutoApproveResult,UseOpsChannelsResult,UseOpsThreadsResult }
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from '../models';
 import { useUserIntegrations } from '../../../../shared/async/useUserIntegrations';
 import type { UserIntegrationsState } from '../../../../shared/async/useUserIntegrations';
+import type { UserIntegrationSettings } from '../../../../shared/api-contract/userIntegrations';
 
 vi.mock('../hooks', /* 当前工厂替代运营数据层，页面测试只关注渲染与交互。 */ () => ({
   useOpsThreads: vi.fn(),
@@ -108,8 +109,8 @@ const buildChannelsState = (): UseOpsChannelsResult => ({
   refresh: vi.fn(),
 });
 
-/** buildIntegrationsState 构造用户集成配置返回值。 */
-const buildIntegrationsState = (): UserIntegrationsState => ({
+/** buildIntegrationsState 构造用户集成配置返回值，允许按用例覆盖设置快照与保存替身。 */
+const buildIntegrationsState = (overrides: Partial<UserIntegrationsState> = {}): UserIntegrationsState => ({
   settings: {
     'qqbot.app_id': '102012345',
     'qqbot.app_secret_configured': true,
@@ -124,6 +125,7 @@ const buildIntegrationsState = (): UserIntegrationsState => ({
   load: vi.fn(),
   save: vi.fn(),
   resetSaveState: vi.fn(),
+  ...overrides,
 });
 
 afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
@@ -189,5 +191,60 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     render(<OpsAgent />);
     expect(screen.getByText('QQ 命令通道（现有）')).toBeTruthy();
     expect(screen.getByTestId('qq-panel')).toBeTruthy();
+  });
+
+  test('保存只提交 QQ 入站开关与白名单两个键', /* 当前测试验证运营页保存范围隔离。 */ () => {
+    // save 是用户集成配置保存替身，用于检查提交载荷。
+    const save = vi.fn();
+    // settings 是已开启入站命令并配置白名单的集成配置快照。
+    const settings: UserIntegrationSettings = {
+      'qqbot.app_id': '102012345',
+      'qqbot.app_secret_configured': true,
+      'qqbot.commands_enabled': true,
+      'qqbot.command_openids': 'openid-a',
+    };
+    integrationsHook.mockReturnValue(buildIntegrationsState({ settings, save }));
+    render(<OpsAgent />);
+    fireEvent.click(screen.getByRole('button', { name: '保存运营配置' }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ 'qqbot.commands_enabled': true, 'qqbot.command_openids': 'openid-a' });
+  });
+
+  test('切换入站开关与白名单只更新各自配置键', /* 当前测试验证配置草稿按单键合并。 */ () => {
+    // setSettings 是集成配置草稿更新替身，用于检查局部合并语义。
+    const setSettings = vi.fn();
+    // settings 是待编辑的集成配置快照，保留无关键以便验证不被覆盖。
+    const settings: UserIntegrationSettings = {
+      'qqbot.app_id': '102012345',
+      'qqbot.app_secret_configured': true,
+      'qqbot.commands_enabled': false,
+      'qqbot.command_openids': '',
+    };
+    integrationsHook.mockReturnValue(buildIntegrationsState({ settings, setSettings }));
+    render(<OpsAgent />);
+    fireEvent.click(screen.getByLabelText('启用运营 Agent（QQ 入站）'));
+    // toggleUpdater 是开关变更提交的草稿合并函数。
+    const toggleUpdater = setSettings.mock.calls[0][0] as (previous: UserIntegrationSettings) => UserIntegrationSettings;
+    expect(toggleUpdater(settings)).toEqual({ ...settings, 'qqbot.commands_enabled': true });
+    fireEvent.change(screen.getByLabelText('命令发送者白名单（openid）'), { target: { value: 'openid-b' } });
+    // allowlistUpdater 是白名单变更提交的草稿合并函数。
+    const allowlistUpdater = setSettings.mock.calls[1][0] as (previous: UserIntegrationSettings) => UserIntegrationSettings;
+    expect(allowlistUpdater(settings)).toEqual({ ...settings, 'qqbot.command_openids': 'openid-b' });
+  });
+
+  test('QQ 凭据就绪时依赖行显示已配置', /* 当前测试验证凭据状态来自用户集成配置快照。 */ () => {
+    render(<OpsAgent />);
+    expect(screen.getByTestId('dependency-qq-connector').textContent).toContain('已配置');
+  });
+
+  test('QQ 凭据未就绪时依赖行显示未配置', /* 当前测试验证凭据缺失时页面给出明确依赖状态。 */ () => {
+    integrationsHook.mockReturnValue(buildIntegrationsState({
+      settings: {
+        'qqbot.commands_enabled': false,
+        'qqbot.command_openids': '',
+      },
+    }));
+    render(<OpsAgent />);
+    expect(screen.getByTestId('dependency-qq-connector').textContent).toContain('未配置');
   });
 });

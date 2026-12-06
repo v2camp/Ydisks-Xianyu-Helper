@@ -18,7 +18,6 @@ export const pageEntryFiles: readonly string[] = [
   'app/features/rules/pages/Rules.tsx',
   'app/features/session/pages/SessionGate.tsx',
   'app/features/settings/pages/CustomerAgent.tsx',
-  'app/features/settings/pages/OpsAgent.tsx',
   'app/features/settings/pages/Settings.tsx',
 ];
 
