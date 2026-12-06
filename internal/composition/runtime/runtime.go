@@ -194,6 +194,7 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 		MTopClient: platformDependencies.MTOPClient, LongLoginClient: platformDependencies.LongLoginClient, QRLogin: platformDependencies.QRLoginService(),
 		UpdateRunningCookie: updateRunningCookie, SessionRecovery: sessionRecovery, LifecycleContext: lifecycleCoordinator.Context,
 		OpsChat: infrastructure.Store.OpsChat, OpsChatSender: buildOpsChatSender(infrastructure.Store, lifecycleCoordinator.Context),
+		OpsThreads: infrastructure.Store.OpsThreads,
 	})
 	if buildErr != nil {
 		return Runtime{}, fmt.Errorf("构造应用服务集合失败: %w", buildErr)

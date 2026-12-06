@@ -20,6 +20,7 @@ import (
 	opschatapp "xianyu-go/internal/application/opschat"
 	orderapp "xianyu-go/internal/application/orders"
 	settingsapp "xianyu-go/internal/application/settings"
+	"xianyu-go/internal/realtime"
 )
 
 // AccountLoginResult 是账号登录持久化后可供 HTTP 响应使用的非敏感结果。
@@ -403,6 +404,19 @@ type OpsAgentPort interface {
 	Send(context.Context, opschatapp.SendInput) (opschatapp.Message, opschatapp.Conversation, error)
 }
 
+// OpsThreadPort 定义运营后台线程接口消费的最小用例能力。
+// 它不暴露数据库模型、实时 Hub 或平台通道实现。
+type OpsThreadPort interface {
+	// Threads 返回当前用户最近线程。
+	Threads(ctx context.Context, userID int64, limit int) ([]opschatapp.Thread, error)
+	// Messages 读取线程消息页。
+	Messages(ctx context.Context, userID, threadID, beforeID int64, limit int) (opschatapp.ThreadMessagePage, error)
+	// SendAdminMessage 向今日线程发送管理员消息。
+	SendAdminMessage(ctx context.Context, userID int64, content string) (opschatapp.ThreadMessage, opschatapp.Thread, error)
+	// Channels 返回通道选择器状态。
+	Channels(ctx context.Context, userID int64) ([]opschatapp.ChannelStatus, error)
+}
+
 // ApplicationPorts 是构造期注入 HTTP transport 的不可变应用 Port 集合。
 // 它不包含 adapter、数据库、平台 client、账号 Manager 或 worker 生命周期拥有权。
 type ApplicationPorts struct {
@@ -496,6 +510,10 @@ type ApplicationPorts struct {
 	agentConversation AgentConversationPort
 	// opsAgent 是运营 Agent 对话用例。
 	opsAgent OpsAgentPort
+	// opsThreads 是运营后台线程用例。
+	opsThreads OpsThreadPort
+	// opsThreadEvents 是运营线程实时事件 Hub；nil 表示该部署未启用。
+	opsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 }
 
 // ApplicationPortsInput 是组合根向 HTTP transport 交付的完整应用 Port 快照。
@@ -546,6 +564,10 @@ type ApplicationPortsInput struct {
 	AgentSupport                AgentSupportPort
 	AgentConversation           AgentConversationPort
 	OpsAgent                    OpsAgentPort
+	// OpsThreads 是运营后台线程应用端口。
+	OpsThreads OpsThreadPort
+	// OpsThreadEvents 是运营线程实时事件 Hub。
+	OpsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 }
 
 // NewApplicationPorts 将组合根已经验证的用例依赖冻结为 Server 私有快照。
@@ -568,6 +590,7 @@ func NewApplicationPorts(input ApplicationPortsInput) *ApplicationPorts {
 		keywords: input.Keywords, settings: input.Settings, admin: input.Admin,
 		mcpAdmin: input.MCPAdmin, agentSupport: input.AgentSupport,
 		agentConversation: input.AgentConversation, opsAgent: input.OpsAgent,
+		opsThreads: input.OpsThreads, opsThreadEvents: input.OpsThreadEvents,
 	}
 }
 
@@ -760,6 +783,16 @@ func (server *Server) agentConversationApplication() AgentConversationPort {
 // opsAgentApplication 返回运营 Agent 对话用例。
 func (server *Server) opsAgentApplication() OpsAgentPort {
 	return server.applicationServiceSet().opsAgent
+}
+
+// opsThreadApplication 返回运营后台线程用例。
+func (server *Server) opsThreadApplication() OpsThreadPort {
+	return server.applicationServiceSet().opsThreads
+}
+
+// opsThreadEvents 返回运营线程实时事件 Hub；未装配时返回 nil。
+func (server *Server) opsThreadEvents() *realtime.Hub[opschatapp.ThreadEvent] {
+	return server.applicationServiceSet().opsThreadEvents
 }
 
 // applicationServiceSet 返回构造期注入的不可变 Port 快照；零值 Server 不会隐式装配业务服务。
