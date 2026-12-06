@@ -133,7 +133,7 @@ func chatApplicationMessage(message *db.ChatMessage) chatapp.Message {
 	return chatapp.Message{
 		ID: message.ID, AccountID: message.CookieID, ChatID: message.ChatID, MessageKey: message.MessageKey,
 		Direction: message.Direction, SenderID: message.SenderID, SenderName: message.SenderName,
-		MessageType: message.MessageType, Content: message.Content, MediaDuration: message.MediaDuration, Status: message.Status,
+		MessageType: message.MessageType, Content: message.Content, MediaDuration: message.MediaDuration, Source: message.Source, Status: message.Status,
 		ReadStatus: message.ReadStatus, ReadAt: message.ReadAt, SentAt: message.SentAt,
 	}
 }
