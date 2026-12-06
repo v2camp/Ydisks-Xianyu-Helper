@@ -3,7 +3,7 @@ import { act,renderHook } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import type { ChatMessage } from './api';
 import { getAccountDetails,getChatSessionPage } from './api';
-import { publishChatUnreadStatus } from './liveEvents';
+import { publishChatLiveMessage,publishChatUnreadStatus } from './liveEvents';
 import { showBrowserNotification } from '../../../shared/browser/browserNotifications';
 import { formatChatBrowserNotification,formatChatNewMessageTitle,useChatTitleNotification,useChatTitleNotifier } from './titleNotification';
 
@@ -11,6 +11,12 @@ vi.mock('./api', /* chatApiMockFactory 提供标题通知初始化未读状态�
   getAccountDetails: vi.fn(),
   getChatSessionPage: vi.fn(),
 }));
+
+vi.mock('./liveEvents', /* liveEventsMockFactory 保留真实订阅实现并替换实时消息发布函数，便于断言运营帧不会进入聊天页。 */ async importOriginal => {
+  // actual 是保留真实实现的聊天实时事件模块。
+  const actual = await importOriginal<typeof import('./liveEvents')>();
+  return { ...actual, publishChatLiveMessage: vi.fn(actual.publishChatLiveMessage) };
+});
 
 vi.mock('../../../shared/browser/browserNotifications', /* browserNotificationMockFactory 提供系统通知创建的确定性替身。 */ () => ({
   showBrowserNotification: vi.fn(),
@@ -22,6 +28,8 @@ const getAccountDetailsMock = vi.mocked(getAccountDetails);
 const getChatSessionPageMock = vi.mocked(getChatSessionPage);
 // showBrowserNotificationMock 是标题通知 Hook 调用系统通知创建器的可控替身。
 const showBrowserNotificationMock = vi.mocked(showBrowserNotification);
+// publishChatLiveMessageMock 是聊天页实时消息发布函数的可控替身，用于区分聊天帧与运营帧。
+const publishChatLiveMessageMock = vi.mocked(publishChatLiveMessage);
 
 // originalTitle 保存每个测试开始前的浏览器标题，测试结束后必须恢复以避免影响其他聊天 Hook 用例。
 let originalTitle = '';
@@ -50,6 +58,7 @@ describe('chat title notification', /* 当前测试组验证后台实时消息�
     vi.useFakeTimers();
     latestSocket = null;
     showBrowserNotificationMock.mockReset();
+    publishChatLiveMessageMock.mockClear();
     getAccountDetailsMock.mockResolvedValue([]);
     getChatSessionPageMock.mockResolvedValue({ sessions: [], has_more: false });
   });
@@ -169,15 +178,44 @@ describe('chat title notification', /* 当前测试组验证后台实时消息�
       // globalNotificationHookFactory 挂载不依赖 Chat 页面存在的全局通知 Hook。
       () => useChatTitleNotification(),
     );
-    expect(websocketFactory).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/chat\/ws$/));
+    expect(websocketFactory).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/events$/));
     act(
       // incomingMessageAction 模拟用户停留在仪表盘等其他页面时服务端推送买家消息。
-      () => latestSocket?.onmessage?.({ data: JSON.stringify({ message: incomingMessageFixture }) }),
+      () => latestSocket?.onmessage?.({ data: JSON.stringify({ type: 'message.created', message: incomingMessageFixture }) }),
     );
     expect(document.title).toBe('【新消息】闲鱼助手');
     expect(hook.result.current.hasUnreadChatMessage).toBe(true);
+    expect(publishChatLiveMessageMock).toHaveBeenCalledWith(incomingMessageFixture);
     hook.unmount();
     expect(latestSocket?.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('运营事件帧不会触发聊天标题提醒或实时消息发布', /* 当前回调验证统一连接按帧类型前缀隔离聊天与运营事件。 */ () => {
+    // websocketFactory 创建不连接真实服务的统一事件连接替身。
+    const websocketFactory = vi.fn(
+      // websocketConstructor 创建可手动触发运营帧的连接对象。
+      function websocketConstructor() {
+        // socket 是当前统一事件连接的可控替身。
+        const socket = { close: vi.fn(), onopen: null, onmessage: null, onclose: null, onerror: null };
+        latestSocket = socket;
+        return socket;
+      },
+    );
+    vi.stubGlobal('WebSocket', websocketFactory);
+    // hook 是认证应用壳中的全局标题通知 Hook。
+    const hook = renderHook(
+      // opsFrameHookFactory 挂载共享统一连接的标题通知 Hook。
+      () => useChatTitleNotification(),
+    );
+    act(
+      // opsMessageAction 模拟服务端推送运营消息帧，不应进入聊天提醒链路。
+      () => latestSocket?.onmessage?.({ data: JSON.stringify({ type: 'ops.message', message: incomingMessageFixture }) }),
+    );
+    expect(document.title).toBe('闲鱼助手');
+    expect(hook.result.current.hasUnreadChatMessage).toBe(false);
+    expect(showBrowserNotificationMock).not.toHaveBeenCalled();
+    expect(publishChatLiveMessageMock).not.toHaveBeenCalled();
+    hook.unmount();
   });
 
   test('应用壳启动时会根据已有未读会话点亮聊天红点', /* 当前回调验证红点不只依赖当前浏览器会话期间的新 WebSocket 消息。 */ async () => {
@@ -235,7 +273,7 @@ describe('chat title notification', /* 当前测试组验证后台实时消息�
     );
     act(
       // realtimeMessageAction 模拟慢快照期间先收到一条买家消息。
-      () => latestSocket?.onmessage?.({ data: JSON.stringify({ message: incomingMessageFixture }) }),
+      () => latestSocket?.onmessage?.({ data: JSON.stringify({ type: 'message.created', message: incomingMessageFixture }) }),
     );
     await act(
       // staleSnapshotAction 在收到实时消息后才让旧快照返回无账号、无未读结果。
