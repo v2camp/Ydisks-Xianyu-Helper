@@ -541,3 +541,31 @@ func (s *Server) setChatAIControl(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, aiControlResponse{AIPausedUntil: until})
 }
+
+// simulateChatReply 试跑一条假设的买家问题；只读，不发送也不写任何归因表。
+func (s *Server) simulateChatReply(w http.ResponseWriter, r *http.Request) {
+	// input 是解析后的试跑请求体。
+	var input simulateRequest
+	// decodeErr 是请求体解析错误。
+	if decodeErr := json.NewDecoder(r.Body).Decode(&input); decodeErr != nil {
+		writeErr(w, http.StatusBadRequest, "请求体不是合法 JSON")
+		return
+	}
+	if !s.ownsAccount(r, strings.TrimSpace(input.AccountID)) {
+		writeErr(w, http.StatusForbidden, "无权访问该账号")
+		return
+	}
+	// outcome 和 err 保存试跑结果与错误。
+	outcome, err := s.chatApplication().Simulate(r.Context(), chatapp.SimulationInput{
+		AccountID: input.AccountID, ChatID: input.ChatID, ItemID: input.ItemID, Message: input.Message,
+	})
+	if err != nil {
+		if errors.Is(err, chatapp.ErrInvalidInput) {
+			writeErr(w, http.StatusBadRequest, "试跑参数无效")
+			return
+		}
+		writeErr(w, http.StatusBadGateway, "试跑调用失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, newSimulateResponse(outcome))
+}

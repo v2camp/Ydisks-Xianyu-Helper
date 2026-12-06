@@ -234,6 +234,8 @@ type Repository interface {
 	ListAIGenerations(ctx context.Context, userID int64, accountID, chatID string, limit int) ([]DiagnosisRecord, error)
 	// SetChatAIPause 设置会话级 AI 暂停截止时间，返回是否命中当前用户可写的会话。
 	SetChatAIPause(ctx context.Context, userID int64, accountID, chatID string, until int64) (bool, error)
+	// SimulateReply 用当前生效配置生成一条试跑回复，只读且不投递。
+	SimulateReply(ctx context.Context, accountID, chatID, itemID, message string) (SimulationOutcome, error)
 }
 
 // SessionRepository 定义会话列表之外的清理、身份写入和账号归属能力。

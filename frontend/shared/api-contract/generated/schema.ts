@@ -1184,6 +1184,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/ai-simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** postApiV1ChatAiSimulate */
+        post: operations["postApiV1ChatAiSimulate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/ai-control": {
         parameters: {
             query?: never;
@@ -3454,6 +3471,30 @@ export interface components {
             unread_count: number;
             /** @description 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒 */
             ai_paused_until?: number;
+        };
+        AISimulateRequest: {
+            account_id: string;
+            /** @description 用于取对话历史与商品上下文 */
+            chat_id?: string;
+            /** @description 试跑绑定的商品；为空时准入层直接跳过 */
+            item_id?: string;
+            /** @description 假设的买家问题 */
+            message: string;
+        };
+        AISimulateResponse: {
+            takeover: boolean;
+            hit_intents: string[];
+            intent: string;
+            model: string;
+            system_prompt: string;
+            reply: string;
+            guarded_reply: string;
+            guard_reason: string;
+            guard_hit: boolean;
+            latency_ms: number;
+            warnings: string[];
+            /** @description 试跑未经过的生产环节 */
+            not_run: string[];
         };
         AIControlRequest: {
             account_id: string;
@@ -10127,6 +10168,66 @@ export interface operations {
             };
             /** @description 统一错误响应 */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postApiV1ChatAiSimulate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AISimulateRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISimulateResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 模型调用失败 */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

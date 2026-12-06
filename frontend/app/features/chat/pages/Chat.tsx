@@ -9,6 +9,7 @@ import { AudioMessage } from '../components/AudioMessage';
 import BrowserNotificationToggle from '../components/BrowserNotificationToggle';
 import { ChatItemPickerDialog } from '../components/ChatItemPickerDialog';
 import AIDiagnosisPanel from '../components/AIDiagnosisPanel';
+import AISimulatePanel from '../components/AISimulatePanel';
 import ChatMetadataFeature from '../components/ChatMetadataFeature';
 import { ConversationListItem } from '../components/ConversationListItem';
 import { DeleteConversationDialog } from '../components/DeleteConversationDialog';
@@ -54,7 +55,7 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
   // agentPanelOpen 控制右侧客服抽屉的展开状态；页面卸载后恢复默认收起。
   const [agentPanelOpen, setAgentPanelOpen] = React.useState(false);
   // agentPanelTab 是抽屉当前页签：诊断或配置。
-  const [agentPanelTab, setAgentPanelTab] = React.useState<'diagnosis' | 'config'>('diagnosis');
+  const [agentPanelTab, setAgentPanelTab] = React.useState<'diagnosis' | 'config' | 'simulate'>('diagnosis');
   // itemPickerOpen 控制当前会话的居中商品选择弹窗。
   const [itemPickerOpen, setItemPickerOpen] = React.useState(false);
 	// deleteTarget 保存等待用户确认清空的会话，空值表示确认框关闭。
@@ -318,11 +319,15 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${agentPanelTab === 'diagnosis' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>诊断</button>
             <button type="button" role="tab" aria-selected={agentPanelTab === 'config'} onClick={/* 切换到配置页签。 */ () => setAgentPanelTab('config')} disabled={!customerAgentConfig}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'config' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>配置</button>
+            <button type="button" role="tab" aria-selected={agentPanelTab === 'simulate'} onClick={/* 切换到试跑页签。 */ () => setAgentPanelTab('simulate')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${agentPanelTab === 'simulate' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>试跑</button>
           </div>
-          {agentPanelTab === 'diagnosis' || !customerAgentConfig ? (
-            <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
-          ) : (
+          {agentPanelTab === 'simulate' ? (
+            <AISimulatePanel accountID={activeAccountID} chatID={activeChatID} itemID={selectedSession.item_id ?? ''} />
+          ) : agentPanelTab === 'config' && customerAgentConfig ? (
             <div className="p-4">{customerAgentConfig}</div>
+          ) : (
+            <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
           )}
         </aside>
       )}

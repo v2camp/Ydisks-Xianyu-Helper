@@ -40,6 +40,11 @@ func (r *diagnosisFakeRepository) ListAIDecisions(context.Context, int64, string
 	return r.decisions, nil
 }
 
+// SimulateReply 返回空试跑结果，测试不触达模型。
+func (r *diagnosisFakeRepository) SimulateReply(context.Context, string, string, string, string) (SimulationOutcome, error) {
+	return SimulationOutcome{}, nil
+}
+
 // SetChatAIPause 返回未命中，诊断用例不写暂停状态。
 func (r *diagnosisFakeRepository) SetChatAIPause(context.Context, int64, string, string, int64) (bool, error) {
 	return false, nil

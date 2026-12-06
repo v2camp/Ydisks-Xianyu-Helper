@@ -905,6 +905,11 @@ func (contractChatPort) SetAIControl(context.Context, int64, chatapp.AIControlIn
 	return 0, chatapp.ErrChatSessionNotFound
 }
 
+// Simulate 返回空试跑结果，契约测试不触达模型。
+func (contractChatPort) Simulate(context.Context, chatapp.SimulationInput) (chatapp.SimulationOutcome, error) {
+	return chatapp.SimulationOutcome{}, nil
+}
+
 // SaveBuyerNote 返回逻辑空备注，避免发送契约测试依赖真实备注持久化。
 func (contractChatPort) SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error) {
 	return chatapp.BuyerNote{}, nil

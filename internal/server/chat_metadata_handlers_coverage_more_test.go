@@ -63,6 +63,11 @@ func (port *chatMetadataHandlerCoveragePort) SetAIControl(context.Context, int64
 	return 0, chatapp.ErrChatSessionNotFound
 }
 
+// Simulate 返回空试跑结果，契约测试不触达模型。
+func (port *chatMetadataHandlerCoveragePort) Simulate(context.Context, chatapp.SimulationInput) (chatapp.SimulationOutcome, error) {
+	return chatapp.SimulationOutcome{}, nil
+}
+
 // SaveBuyerNote 返回测试配置的买家备注或错误。
 func (port *chatMetadataHandlerCoveragePort) SaveBuyerNote(context.Context, int64, string, string, string) (chatapp.BuyerNote, error) {
 	return port.buyerNote, port.saveNoteErr

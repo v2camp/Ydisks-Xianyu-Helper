@@ -251,6 +251,8 @@ type ChatPort interface {
 	ListAIDiagnosis(context.Context, int64, string, string, int) (chatapp.AIDiagnosis, error)
 	// SetAIControl 暂停或恢复指定会话的 AI 回复，返回写入后的暂停截止时间。
 	SetAIControl(context.Context, int64, chatapp.AIControlInput) (int64, error)
+	// Simulate 用当前生效配置试跑一条假设消息，只读且不投递。
+	Simulate(context.Context, chatapp.SimulationInput) (chatapp.SimulationOutcome, error)
 }
 
 // AnalyticsPort 定义仪表盘和订单分析能力。
