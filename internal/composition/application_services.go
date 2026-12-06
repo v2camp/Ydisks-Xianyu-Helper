@@ -207,6 +207,8 @@ type Dependencies struct {
 	OpsThreads *db.OpsThreadStore
 	// OpsAgentRunner 是运营后台只读 Agent 回合执行端口；nil 表示不执行 Agent 回合。
 	OpsAgentRunner opschatapp.TurnRunner
+	// OpsActionExecutor 是运营写动作执行端口；nil 表示不执行写动作。
+	OpsActionExecutor opschatapp.ToolExecutor
 }
 
 // settingsRuntimeTransport 将账号运行时控制投影给设置用例，并确保启用或 Cookie 重启永远使用进程生命周期 Context。
@@ -614,41 +616,6 @@ func New(dependencies Dependencies) (*Services, error) {
 	}
 	services.authentication = authentication
 	return services, nil
-}
-
-// buildOpsRuntime 装配运营对话与后台线程应用服务及其实时事件 Hub。
-// 仓储缺失时返回 nil 服务，由 HTTP Port 校验在启动期暴露。
-func buildOpsRuntime(dependencies Dependencies) (*opschatapp.Service, *opschatapp.ThreadService, *realtime.Hub[opschatapp.ThreadEvent]) {
-	// opsChatService 是运营对话应用服务；仓储缺失时为 nil。
-	opsChatService := buildOpsChatService(dependencies)
-	// opsThreadEvents 是运营线程实时事件 Hub，供 WS provider 订阅。
-	opsThreadEvents := realtime.NewHub[opschatapp.ThreadEvent]()
-	// opsThreadsService 是运营后台线程应用服务；仓储缺失时为 nil。
-	opsThreadsService := buildOpsThreadService(dependencies, opsThreadEvents)
-	return opsChatService, opsThreadsService, opsThreadEvents
-}
-
-// buildOpsChatService 装配运营对话应用服务；仓储缺失时返回 nil，由 HTTP Port 校验在启动期暴露。
-func buildOpsChatService(dependencies Dependencies) *opschatapp.Service {
-	// repository 是运营对话仓储适配器，未装配数据库时为 nil。
-	repository := newOpsChatRepository(dependencies.OpsChat)
-	if repository == nil {
-		return nil
-	}
-	return opschatapp.NewService(repository, dependencies.OpsChatSender)
-}
-
-// buildOpsThreadService 装配运营后台线程应用服务；仓储缺失时返回 nil。
-func buildOpsThreadService(dependencies Dependencies, publisher opschatapp.ThreadPublisher) *opschatapp.ThreadService {
-	// repository 是运营线程仓储适配器，未装配数据库时为 nil。
-	repository := newOpsThreadRepository(dependencies.OpsThreads)
-	if repository == nil {
-		return nil
-	}
-	if dependencies.OpsAgentRunner != nil && dependencies.LifecycleContext != nil {
-		return opschatapp.NewThreadServiceWithTurns(repository, publisher, dependencies.LifecycleContext(), opschatapp.ThreadServiceOptions{Runner: dependencies.OpsAgentRunner})
-	}
-	return opschatapp.NewThreadService(repository, publisher)
 }
 
 // buildOrderServices 构造订单用例集合及其刷新 worker 门面，并把后台诊断限制在组合根。

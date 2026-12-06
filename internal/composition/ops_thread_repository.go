@@ -8,10 +8,11 @@ import (
 	"errors"
 
 	opschatapp "xianyu-go/internal/application/opschat"
+	"xianyu-go/internal/capability"
 	"xianyu-go/internal/db"
 )
 
-// opsThreadRepository 是 opschatapp.ThreadRepository 的数据库实现。
+// opsThreadRepository 是线程与待确认动作应用端口的数据库实现。
 type opsThreadRepository struct {
 	// store 是线程持久化仓储。
 	store *db.OpsThreadStore
@@ -20,12 +21,15 @@ type opsThreadRepository struct {
 // 编译期断言：线程仓储适配器覆盖应用端口。
 var _ opschatapp.ThreadRepository = opsThreadRepository{}
 
-// newOpsThreadRepository 构造线程仓储适配器；store 为空时返回 nil。
-func newOpsThreadRepository(store *db.OpsThreadStore) opschatapp.ThreadRepository {
+// 编译期断言：动作仓储适配器覆盖应用端口。
+var _ opschatapp.ActionRepository = (*opsThreadRepository)(nil)
+
+// newOpsThreadRepository 构造线程与动作仓储适配器；store 为空时返回 nil。
+func newOpsThreadRepository(store *db.OpsThreadStore) *opsThreadRepository {
 	if store == nil {
 		return nil
 	}
-	return opsThreadRepository{store: store}
+	return &opsThreadRepository{store: store}
 }
 
 // GetOrCreateThread 取或建线程并映射为应用模型。
@@ -118,6 +122,123 @@ func threadRepositoryError(err error) error {
 		return opschatapp.ErrThreadNotFound
 	}
 	return err
+}
+
+// CreatePendingAction 创建待确认动作并映射为应用模型。
+func (r opsThreadRepository) CreatePendingAction(ctx context.Context, action opschatapp.PendingAction, at int64) (opschatapp.PendingAction, error) {
+	// stored、err 分别是数据库写入后的动作快照与错误。
+	stored, err := r.store.CreatePendingAction(ctx, opsPendingActionToDatabase(action), at)
+	if err != nil {
+		return opschatapp.PendingAction{}, actionRepositoryError(err)
+	}
+	return opsPendingActionFromDatabase(stored), nil
+}
+
+// GetPendingAction 读取待确认动作；跨用户由仓储返回不存在。
+func (r opsThreadRepository) GetPendingAction(ctx context.Context, userID, id int64) (opschatapp.PendingAction, error) {
+	// action、err 分别是数据库返回的动作快照与读取错误。
+	action, err := r.store.GetPendingAction(ctx, userID, id)
+	if err != nil {
+		return opschatapp.PendingAction{}, actionRepositoryError(err)
+	}
+	return opsPendingActionFromDatabase(action), nil
+}
+
+// ListPendingActions 返回线程内最近的待确认动作。
+func (r opsThreadRepository) ListPendingActions(ctx context.Context, userID, threadID int64, limit int) ([]opschatapp.PendingAction, error) {
+	// rows、err 分别是数据库动作行与查询错误。
+	rows, err := r.store.ListPendingActions(ctx, userID, threadID, limit)
+	if err != nil {
+		return nil, actionRepositoryError(err)
+	}
+	// result 是转换后的应用动作列表。
+	result := make([]opschatapp.PendingAction, 0, len(rows))
+	// row 是当前数据库动作行。
+	for _, row := range rows {
+		result = append(result, opsPendingActionFromDatabase(row))
+	}
+	return result, nil
+}
+
+// ClaimPendingAction 原子抢占待确认动作；过期与已处理映射为应用错误。
+func (r opsThreadRepository) ClaimPendingAction(ctx context.Context, userID, id, at int64) (opschatapp.PendingAction, error) {
+	// action、err 分别是抢占后的动作快照与错误。
+	action, err := r.store.ClaimPendingAction(ctx, userID, id, at)
+	if err != nil {
+		return opschatapp.PendingAction{}, actionRepositoryError(err)
+	}
+	return opsPendingActionFromDatabase(action), nil
+}
+
+// FinishPendingAction 写入动作终态与结果摘要。
+func (r opsThreadRepository) FinishPendingAction(ctx context.Context, id int64, status, resultSummary string, at int64) error {
+	// err 是终态写入错误。
+	if err := r.store.FinishPendingAction(ctx, id, status, resultSummary, at); err != nil {
+		return actionRepositoryError(err)
+	}
+	return nil
+}
+
+// CancelPendingAction 原子取消待确认动作；过期与已处理映射为应用错误。
+func (r opsThreadRepository) CancelPendingAction(ctx context.Context, userID, id, at int64) (opschatapp.PendingAction, error) {
+	// action、err 分别是取消后的动作快照与错误。
+	action, err := r.store.CancelPendingAction(ctx, userID, id, at)
+	if err != nil {
+		return opschatapp.PendingAction{}, actionRepositoryError(err)
+	}
+	return opsPendingActionFromDatabase(action), nil
+}
+
+// AppendActionAudit 写入一条动作审计。
+func (r opsThreadRepository) AppendActionAudit(ctx context.Context, audit opschatapp.ActionAudit, at int64) error {
+	// err 是审计写入错误。
+	if err := r.store.AppendActionAudit(ctx, opsActionAuditToDatabase(audit), at); err != nil {
+		return actionRepositoryError(err)
+	}
+	return nil
+}
+
+// actionRepositoryError 把数据库动作错误映射为应用错误。
+func actionRepositoryError(err error) error {
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		return opschatapp.ErrPendingActionNotFound
+	case errors.Is(err, db.ErrPendingActionExpired):
+		return opschatapp.ErrPendingActionExpired
+	case errors.Is(err, db.ErrPendingActionNotPending):
+		return opschatapp.ErrPendingActionResolved
+	default:
+		return err
+	}
+}
+
+// opsPendingActionFromDatabase 把数据库动作转换为应用模型。
+func opsPendingActionFromDatabase(row db.OpsPendingAction) opschatapp.PendingAction {
+	return opschatapp.PendingAction{
+		ID: row.ID, UserID: row.UserID, ThreadID: row.ThreadID, ToolName: row.ToolName,
+		ArgumentsJSON: row.ArgumentsJSON, Summary: row.Summary, Risk: capability.Risk(row.Risk),
+		Status: row.Status, ResultSummary: row.ResultSummary,
+		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, ResolvedAt: row.ResolvedAt,
+	}
+}
+
+// opsPendingActionToDatabase 把应用动作转换为数据库模型。
+func opsPendingActionToDatabase(action opschatapp.PendingAction) db.OpsPendingAction {
+	return db.OpsPendingAction{
+		ID: action.ID, UserID: action.UserID, ThreadID: action.ThreadID, ToolName: action.ToolName,
+		ArgumentsJSON: action.ArgumentsJSON, Summary: action.Summary, Risk: string(action.Risk),
+		Status: action.Status, ResultSummary: action.ResultSummary,
+		CreatedAt: action.CreatedAt, ExpiresAt: action.ExpiresAt, ResolvedAt: action.ResolvedAt,
+	}
+}
+
+// opsActionAuditToDatabase 把应用审计转换为数据库模型。
+func opsActionAuditToDatabase(audit opschatapp.ActionAudit) db.OpsActionAudit {
+	return db.OpsActionAudit{
+		UserID: audit.UserID, ThreadID: audit.ThreadID, PendingActionID: audit.PendingActionID,
+		ToolName: audit.ToolName, ArgumentsJSON: audit.ArgumentsJSON, Risk: string(audit.Risk),
+		Decision: audit.Decision, Result: audit.Result, ErrorKind: audit.ErrorKind,
+	}
 }
 
 // opsThreadFromDatabase 把数据库线程转换为应用模型。
