@@ -1,5 +1,5 @@
 import { toOpsPendingActionView, toOpsThreadMessageView } from './models';
-import type { OpsPendingActionDTO, OpsPendingActionView, OpsThreadMessageDTO, OpsThreadMessageView } from './models';
+import type { OpsPendingActionDTO, OpsPendingActionView, OpsThreadMessageDTO, OpsThreadMessageView, OpsThreadView } from './models';
 
 /** mergeThreadMessages 按消息主键去重并按主键升序排列；后到的同主键消息覆盖先到内容。 */
 export const mergeThreadMessages = (current: OpsThreadMessageView[], incoming: OpsThreadMessageView[]): OpsThreadMessageView[] => {
@@ -21,6 +21,17 @@ export const upsertPendingAction = (current: OpsPendingActionView[], incoming: O
 
 /** isHistoricalThread 判断线程是否为历史只读；日期缺失或与本地今日不一致都视为只读。 */
 export const isHistoricalThread = (threadDate: string, today: string): boolean => threadDate !== today;
+
+/**
+ * ensureTodayThread 在列表缺少今日线程时插入 id=0 的今日占位线程。
+ * 占位线程让管理员在当天还没有任何消息时也能开始第一轮对话；发送成功后由真实线程替换。
+ */
+export const ensureTodayThread = (threads: OpsThreadView[], today: string): OpsThreadView[] => {
+  // hasToday 表示列表是否已经包含今日的真实线程。
+  const hasToday = threads.some(/* thread 是当前比较的线程项。 */ thread => thread.threadDate === today);
+  if (hasToday) return threads;
+  return [{ id: 0, threadDate: today, lastMessageAt: 0, lastMessagePreview: '' }, ...threads];
+};
 
 /** agentStatusLabel 把 Agent 运行状态映射为界面文案；未知状态返回空串表示不展示。 */
 export const agentStatusLabel = (status: string): string => {

@@ -1,7 +1,7 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { cancelOpsPendingAction,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,isOpsTurnConflict,sendOpsThreadMessage,setOpsAutoApprove } from './api';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from './models';
-import { isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction } from './state';
+import { ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction } from './state';
 import { useUserEventsByPrefix } from '../../../shared/realtime/userEvents';
 
 /** OPS_THREAD_PAGE_LIMIT 是线程列表默认读取条数。 */
@@ -176,6 +176,7 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
     setAgentStatus('');
     setError('');
     setNotice('');
+    if (thread.id <= 0) return;
     loadMessages(thread.id, undefined, false);
     loadPendingActions(thread.id);
   }, [loadMessages, loadPendingActions]);
@@ -194,15 +195,19 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
     void getOpsThreads(OPS_THREAD_PAGE_LIMIT, { signal: controller.signal })
       .then(/* list 是归一后的线程列表，按服务端日期倒序。 */ list => {
         if (sequence !== threadsSequence.current || controller.signal.aborted) return;
-        setThreads(list);
+        // today 是浏览器本地今日日期，用于补齐今日占位线程与自动选中。
+        const today = localDateLabel();
+        // ensured 是补齐今日占位线程后的展示列表；当天没有消息时也能开始第一轮对话。
+        const ensured = ensureTodayThread(list, today);
+        setThreads(ensured);
         // currentID 是刷新前选中的线程主键，用于保留用户正在阅读的线程。
         const currentID = selectedThreadRef.current?.id;
-        // preserved 是刷新后仍存在的原选中线程。
-        const preserved = preserveSelection ? list.find(/* thread 是当前比较的线程项。 */ thread => thread.id === currentID) : undefined;
-        // today 是浏览器本地今日日期，用于自动选中今日线程。
-        const today = localDateLabel();
+        // preserved 是刷新后仍存在的原选中线程；今日占位线程按日期保留。
+        const preserved = preserveSelection
+          ? ensured.find(/* thread 是当前比较的线程项。 */ thread => thread.id === currentID || (currentID === 0 && thread.threadDate === today))
+          : undefined;
         // target 是本次应选中的线程：优先原选中，其次今日，最后列表首条。
-        const target = preserved ?? list.find(/* thread 是当前比较的线程项。 */ thread => thread.threadDate === today) ?? list[0];
+        const target = preserved ?? ensured.find(/* thread 是当前比较的线程项。 */ thread => thread.threadDate === today) ?? ensured[0];
         if (target) {
           selectThread(target);
           return;
@@ -227,7 +232,7 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
 
   /** loadOlderMessages 以当前首条消息主键为游标加载更早一页。 */
   const loadOlderMessages = useCallback(/* 当前回调按首条消息主键分页加载更早消息。 */ () => {
-    if (!selectedThread || messages.length === 0 || messagesLoading) return;
+    if (!selectedThread || selectedThread.id <= 0 || messages.length === 0 || messagesLoading) return;
     loadMessages(selectedThread.id, messages[0].id, true);
   }, [loadMessages, messages, messagesLoading, selectedThread]);
 
@@ -238,7 +243,9 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
     // target 是发送开始时的线程快照，响应到达时用于判断是否仍停留在原线程。
     const target = selectedThreadRef.current;
     if (!target || sending || trimmed === '') return false;
-    if (isHistoricalThread(target.threadDate, localDateLabel())) {
+    // placeholderThread 表示当前选中的是今日占位线程，发送成功后由真实线程替换。
+    const placeholderThread = target.id <= 0;
+    if (!placeholderThread && isHistoricalThread(target.threadDate, localDateLabel())) {
       setError('历史会话只读，无法发送');
       return false;
     }
@@ -253,16 +260,19 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
       // result 是发送成功后服务端返回的管理员消息与线程摘要。
       const result = await sendOpsThreadMessage(trimmed, { signal: controller.signal });
       if (controller.signal.aborted) return false;
-      // 仍停留在原线程时才把消息并入当前消息流，避免串到已切换的线程。
-      if (selectedThreadRef.current?.id === result.thread.id) {
+      // 仍停留在原线程或今日占位线程时才把消息并入当前消息流，避免串到已切换的线程。
+      if (selectedThreadRef.current?.id === target.id) {
         setMessages(/* updater 合并返回消息并按主键去重，抵消 WS 回显重复。 */ current => mergeThreadMessages(current, [result.message]));
-        setSelectedThread(/* updater 用返回线程刷新当前选中项。 */ current => (current && current.id === result.thread.id ? result.thread : current));
+        setSelectedThread(/* 今日占位线程在发送成功后替换为服务端返回的真实线程。 */ result.thread);
       }
-      setThreads(/* updater 用返回线程替换列表项，缺失时插入首位。 */ current => (
-        current.some(/* thread 是当前比较的线程项。 */ thread => thread.id === result.thread.id)
-          ? current.map(/* thread 是当前列表项，命中时替换为最新摘要。 */ thread => (thread.id === result.thread.id ? result.thread : thread))
-          : [result.thread, ...current]
-      ));
+      setThreads(/* updater 用返回线程替换列表项，缺失时插入首位。 */ current => {
+        // withoutPlaceholder 是移除今日占位线程后的列表副本。
+        const withoutPlaceholder = current.filter(/* thread 是当前列表项。 */ thread => thread.id > 0);
+        if (withoutPlaceholder.some(/* thread 是当前比较的线程项。 */ thread => thread.id === result.thread.id)) {
+          return withoutPlaceholder.map(/* thread 是当前列表项，命中时替换为最新摘要。 */ thread => (thread.id === result.thread.id ? result.thread : thread));
+        }
+        return [result.thread, ...withoutPlaceholder];
+      });
       setDraft(/* updater 仅在草稿仍是本次发送文本时清空。 */ current => (current.trim() === trimmed ? '' : current));
       return true;
     } catch (/* reason 是发送失败或取消原因；取消不提示。 */ reason) {

@@ -106,6 +106,27 @@ beforeEach(/* 当前回调重置替身与实时处理函数，并设置默认成
 });
 
 describe('useOpsThreads', /* 当前测试组验证线程加载、发送、实时更新、历史只读与动作处置。 */ () => {
+  test('当天没有线程时创建今日占位线程并允许首条发送', /* 当前测试验证空列表也能开始第一轮对话并由真实线程替换占位。 */ async () => {
+    threadsMock.mockResolvedValue([]);
+    messagesMock.mockResolvedValue({ messages: [], hasMore: false });
+    actionsMock.mockResolvedValue([]);
+    // realThread 是首条消息发送成功后服务端返回的真实今日线程。
+    const realThread: OpsThreadView = { ...todayThread, lastMessageAt: adminMessage.createdAt, lastMessagePreview: '收到' };
+    sendMock.mockResolvedValue({ message: adminMessage, thread: realThread });
+    // hook 是空线程列表下的运营数据层。
+    const hook = renderHook(/* 当前工厂挂载空线程列表场景。 */ () => useOpsThreads());
+    await waitFor(/* 等待今日占位线程被自动选中。 */ () => expect(hook.result.current.selectedThread?.id).toBe(0));
+    expect(hook.result.current.selectedThread?.threadDate).toBe(todayDate);
+    expect(messagesMock).not.toHaveBeenCalled();
+    await act(/* 首条发送回调触发真实线程创建。 */ async () => { await hook.result.current.send('你好'); });
+    expect(sendMock).toHaveBeenCalledWith('你好', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    await waitFor(/* 等待占位线程被真实线程替换。 */ () => expect(hook.result.current.selectedThread?.id).toBe(realThread.id));
+    expect(hook.result.current.messages).toEqual([adminMessage]);
+    expect(hook.result.current.threads.some(/* thread 是当前列表项。 */ thread => thread.id === 0)).toBe(false);
+    hook.unmount();
+  });
+
+
   test('初始加载线程并自动选中今日线程', /* 当前测试验证今日线程选择与消息、动作并行读取。 */ async () => {
     // hook 是运营数据层的渲染结果。
     const hook = renderHook(/* 当前工厂挂载运营数据层 Hook。 */ () => useOpsThreads());

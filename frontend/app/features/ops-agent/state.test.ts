@@ -1,6 +1,6 @@
 import { describe,expect,test } from 'vitest';
 import type { OpsPendingActionView,OpsThreadMessageView } from './models';
-import { agentStatusLabel,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction } from './state';
+import { agentStatusLabel,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction } from './state';
 
 /** messageOf 构造指定主键与正文的线程消息，正文用于区分合并前后内容。 */
 const messageOf = (id: number, content: string): OpsThreadMessageView => ({
@@ -37,6 +37,17 @@ describe('ops agent state', /* 当前测试组验证运营数据层的纯函数�
     expect(isHistoricalThread('2026-12-06', '2026-12-06')).toBe(false);
     expect(isHistoricalThread('2026-12-05', '2026-12-06')).toBe(true);
     expect(isHistoricalThread('', '2026-12-06')).toBe(true);
+  });
+
+  test('ensureTodayThread 在缺少今日线程时插入 id=0 占位', /* 当前测试验证当天首条消息前仍可开始对话。 */ () => {
+    // history 是仅有历史线程的列表。
+    const history = [{ id: 2, threadDate: '2026-12-05', lastMessageAt: 1, lastMessagePreview: '旧' }];
+    // ensured 是补齐今日占位后的列表。
+    const ensured = ensureTodayThread(history, '2026-12-06');
+    expect(ensured).toHaveLength(2);
+    expect(ensured[0]).toEqual({ id: 0, threadDate: '2026-12-06', lastMessageAt: 0, lastMessagePreview: '' });
+    // already 是已含今日线程的列表，不应重复插入。
+    expect(ensureTodayThread([{ id: 3, threadDate: '2026-12-06', lastMessageAt: 2, lastMessagePreview: '新' }], '2026-12-06')).toHaveLength(1);
   });
 
   test('agentStatusLabel 映射运行中、完成与失败', /* 当前测试验证运行状态文案。 */ () => {
