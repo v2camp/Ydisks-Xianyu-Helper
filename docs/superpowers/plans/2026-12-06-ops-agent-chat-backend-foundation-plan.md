@@ -1624,7 +1624,7 @@ git commit -m "refactor(server): 统一用户 WebSocket 事件流"
 在 `docs/architecture/dependency-rules.md` 的 `3.7 internal/mcp` 允许列表中加入 `internal/toolkit`，并新增两节：
 
 ```markdown
-### 3.10 `internal/toolkit`（协议无关工具目录）
+### 3.11 `internal/toolkit`（协议无关工具目录）
 
 `internal/toolkit` 定义工具声明、入参视图与注册表，供 `internal/mcp` 与运营 Agent 共用。
 
@@ -1638,7 +1638,7 @@ git commit -m "refactor(server): 统一用户 WebSocket 事件流"
 - 导入任何传输层、`internal/db`、`internal/xianyu`、`internal/browser`、`internal/automation`、`internal/engine`、`internal/adapter`、`internal/composition`；
 - 在包内执行工具或直接触达业务数据。
 
-### 3.11 `internal/realtime`（按用户事件 Hub）
+### 3.12 `internal/realtime`（按用户事件 Hub）
 
 `internal/realtime` 只提供进程内按用户隔离的事件订阅与发布，不定义业务事件。
 
