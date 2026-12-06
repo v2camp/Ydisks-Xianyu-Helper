@@ -106,6 +106,9 @@ func (s *Server) mountVersionedOpsThreadRoutes(r chi.Router) {
 		r.Get("/api/v1/agent/ops/threads/{id}/messages", s.opsThreadMessages)
 		r.Post("/api/v1/agent/ops/threads/today/messages", s.sendOpsThreadMessage)
 		r.Get("/api/v1/agent/ops/channels", s.opsChannels)
+		r.Post("/api/v1/agent/ops/pending-actions/{id}/confirm", s.confirmOpsPendingAction)
+		r.Post("/api/v1/agent/ops/pending-actions/{id}/cancel", s.cancelOpsPendingAction)
+		r.Get("/api/v1/agent/ops/threads/{id}/pending-actions", s.opsPendingActions)
 	})
 }
 
@@ -209,6 +212,16 @@ func writeOpsThreadError(w http.ResponseWriter, err error, fallback string) {
 		writeErr(w, http.StatusNotFound, "运营线程不存在")
 	case errors.Is(err, opschatapp.ErrTurnInProgress):
 		writeErr(w, http.StatusConflict, "运营 Agent 正在处理上一条消息")
+	case errors.Is(err, opschatapp.ErrPendingActionNotFound):
+		writeErr(w, http.StatusNotFound, "待确认动作不存在")
+	case errors.Is(err, opschatapp.ErrPendingActionExpired):
+		writeErr(w, http.StatusConflict, "待确认动作已过期，请重新发起")
+	case errors.Is(err, opschatapp.ErrPendingActionResolved):
+		writeErr(w, http.StatusConflict, "待确认动作已处理")
+	case errors.Is(err, opschatapp.ErrActionNotAllowed), errors.Is(err, opschatapp.ErrInvalidActionArguments):
+		writeErr(w, http.StatusBadRequest, "待确认动作参数无效")
+	case errors.Is(err, opschatapp.ErrActionUnavailable):
+		writeErr(w, http.StatusServiceUnavailable, "动作执行未装配")
 	default:
 		writeErr(w, http.StatusInternalServerError, fallback)
 	}

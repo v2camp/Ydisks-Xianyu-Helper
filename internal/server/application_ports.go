@@ -404,19 +404,6 @@ type OpsAgentPort interface {
 	Send(context.Context, opschatapp.SendInput) (opschatapp.Message, opschatapp.Conversation, error)
 }
 
-// OpsThreadPort 定义运营后台线程接口消费的最小用例能力。
-// 它不暴露数据库模型、实时 Hub 或平台通道实现。
-type OpsThreadPort interface {
-	// Threads 返回当前用户最近线程。
-	Threads(ctx context.Context, userID int64, limit int) ([]opschatapp.Thread, error)
-	// Messages 读取线程消息页。
-	Messages(ctx context.Context, userID, threadID, beforeID int64, limit int) (opschatapp.ThreadMessagePage, error)
-	// SendAdminMessage 向今日线程发送管理员消息。
-	SendAdminMessage(ctx context.Context, userID int64, content string) (opschatapp.ThreadMessage, opschatapp.Thread, error)
-	// Channels 返回通道选择器状态。
-	Channels(ctx context.Context, userID int64) ([]opschatapp.ChannelStatus, error)
-}
-
 // ApplicationPorts 是构造期注入 HTTP transport 的不可变应用 Port 集合。
 // 它不包含 adapter、数据库、平台 client、账号 Manager 或 worker 生命周期拥有权。
 type ApplicationPorts struct {

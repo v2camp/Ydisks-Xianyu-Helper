@@ -81,6 +81,9 @@ func newOpsThreadEventFrame(event opschatapp.ThreadEvent) map[string]any {
 	if event.Message != nil {
 		frame["message"] = newOpsThreadMessageDTO(*event.Message)
 	}
+	if event.PendingAction != nil {
+		frame["pending_action"] = newOpsPendingActionDTO(*event.PendingAction)
+	}
 	return frame
 }
 

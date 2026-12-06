@@ -29,6 +29,12 @@ type opsThreadPortStub struct {
 	thread opschatapp.Thread
 	// channels 是预设通道状态列表。
 	channels []opschatapp.ChannelStatus
+	// pendingAction 是确认/取消返回的预设动作。
+	pendingAction opschatapp.PendingAction
+	// pendingActions 是动作列表预设。
+	pendingActions []opschatapp.PendingAction
+	// confirmErr、cancelErr、pendingErr 是动作接口预设错误。
+	confirmErr, cancelErr, pendingErr error
 	// err 是全部用例共用的预设失败原因。
 	err error
 }
@@ -56,6 +62,21 @@ func (s opsThreadPortStub) Channels(context.Context, int64) ([]opschatapp.Channe
 	return []opschatapp.ChannelStatus{{Channel: "web", Label: "Web（内置）", Available: true, Status: "ready"}}, s.err
 }
 
+// ConfirmPendingAction 返回预设动作。
+func (s opsThreadPortStub) ConfirmPendingAction(context.Context, int64, int64) (opschatapp.PendingAction, error) {
+	return s.pendingAction, s.confirmErr
+}
+
+// CancelPendingAction 返回预设动作。
+func (s opsThreadPortStub) CancelPendingAction(context.Context, int64, int64) (opschatapp.PendingAction, error) {
+	return s.pendingAction, s.cancelErr
+}
+
+// PendingActions 返回预设动作列表。
+func (s opsThreadPortStub) PendingActions(context.Context, int64, int64, int) ([]opschatapp.PendingAction, error) {
+	return s.pendingActions, s.pendingErr
+}
+
 // newOpsThreadStubRouter 构造只含线程路由的测试路由器，并注入管理员会话。
 func newOpsThreadStubRouter(port opsThreadPortStub) http.Handler {
 	// server 是只持有线程应用端口的最小 Server。
@@ -73,6 +94,9 @@ func newOpsThreadStubRouter(port opsThreadPortStub) http.Handler {
 	router.Get("/api/v1/agent/ops/threads/{id}/messages", server.opsThreadMessages)
 	router.Post("/api/v1/agent/ops/threads/today/messages", server.sendOpsThreadMessage)
 	router.Get("/api/v1/agent/ops/channels", server.opsChannels)
+	router.Post("/api/v1/agent/ops/pending-actions/{id}/confirm", server.confirmOpsPendingAction)
+	router.Post("/api/v1/agent/ops/pending-actions/{id}/cancel", server.cancelOpsPendingAction)
+	router.Get("/api/v1/agent/ops/threads/{id}/pending-actions", server.opsPendingActions)
 	return router
 }
 
