@@ -4213,6 +4213,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/chat/ai-simulate":
+    post:
+      operationId: postApiV1ChatAiSimulate
+      summary: postApiV1ChatAiSimulate
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AISimulateRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AISimulateResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 模型调用失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/chat/ai-control":
     put:
       operationId: putApiV1ChatAiControl
@@ -10117,6 +10159,30 @@ components:
         last_message_at: {type: integer}
         unread_count: {type: integer}
         ai_paused_until: {type: integer, description: 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒}
+    AISimulateRequest:
+      type: object
+      required: [account_id, message]
+      properties:
+        account_id: {type: string}
+        chat_id: {type: string, description: 用于取对话历史与商品上下文}
+        item_id: {type: string, description: 试跑绑定的商品；为空时准入层直接跳过}
+        message: {type: string, description: 假设的买家问题}
+    AISimulateResponse:
+      type: object
+      required: [takeover, hit_intents, intent, model, system_prompt, reply, guarded_reply, guard_reason, guard_hit, latency_ms, warnings, not_run]
+      properties:
+        takeover: {type: boolean}
+        hit_intents: {type: array, items: {type: string}}
+        intent: {type: string}
+        model: {type: string}
+        system_prompt: {type: string}
+        reply: {type: string}
+        guarded_reply: {type: string}
+        guard_reason: {type: string}
+        guard_hit: {type: boolean}
+        latency_ms: {type: integer}
+        warnings: {type: array, items: {type: string}}
+        not_run: {type: array, items: {type: string}, description: 试跑未经过的生产环节}
     AIControlRequest:
       type: object
       required: [account_id, chat_id, paused]

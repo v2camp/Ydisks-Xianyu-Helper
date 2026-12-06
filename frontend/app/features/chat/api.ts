@@ -1,6 +1,8 @@
 import {
 AIControlCommand,
 AIDiagnosis,
+AISimulateCommand,
+AISimulateResult,
 AccountDetail,
 ChatBuyerNote,
 ChatItem,
@@ -249,3 +251,10 @@ export const setChatAIControl = async (input: AIControlCommand, options?: Reques
 	}), options);
 	return response.ai_paused_until;
 };
+
+/** simulateChatReply 试跑一条假设的买家问题；只读，不发送。 */
+export const simulateChatReply = async (input: AISimulateCommand, options?: RequestControlOptions): Promise<AISimulateResult> =>
+	runContractRequest(/* signal 是本次试跑请求的超时与取消控制信号。 */ signal => contractClient.POST('/api/v1/chat/ai-simulate', {
+		body: { account_id: input.accountId, chat_id: input.chatId, item_id: input.itemId, message: input.message },
+		signal,
+	}), options);

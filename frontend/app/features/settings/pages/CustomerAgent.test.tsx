@@ -149,3 +149,12 @@ describe('CustomerAgent', /* 当前测试组验证客服 Agent 页头、能力�
     expect(await screen.findByText('买家小明')).toBeTruthy();
   });
 });
+
+describe('CustomerAgent 内嵌形态', /* 用例组验证抽屉内嵌时去掉页头与接管历史。 */ () => {
+  test('内嵌时不渲染页头与对话历史', /* 验证 embedded 只保留配置区。 */ async () => {
+    render(<CustomerAgent embedded />);
+    expect(await screen.findByText('AI 总闸')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '客服 Agent' })).toBeNull();
+    expect(screen.queryByText('对话历史')).toBeNull();
+  });
+});

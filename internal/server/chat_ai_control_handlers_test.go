@@ -72,3 +72,63 @@ func TestSetChatAIControlHandler(t *testing.T) {
 		})
 	}
 }
+
+// simulateHandlerPort 是试跑接口测试用的最小聊天端口替身。
+type simulateHandlerPort struct {
+	ChatPort
+	// owned 表示账号是否归属当前用户。
+	owned bool
+	// outcome 是预置的试跑结果。
+	outcome chatapp.SimulationOutcome
+	// simulateErr 是预置的试跑错误。
+	simulateErr error
+}
+
+// OwnsAccount 返回预置的归属结论。
+func (p *simulateHandlerPort) OwnsAccount(context.Context, int64, string) (bool, error) {
+	return p.owned, nil
+}
+
+// Simulate 返回预置的试跑结果与错误。
+func (p *simulateHandlerPort) Simulate(context.Context, chatapp.SimulationInput) (chatapp.SimulationOutcome, error) {
+	return p.outcome, p.simulateErr
+}
+
+// TestSimulateChatReplyHandler 覆盖空消息、无权与成功三种分支。
+func TestSimulateChatReplyHandler(t *testing.T) {
+	// cases 是试跑接口的状态码分支。
+	cases := []struct {
+		name     string
+		body     string
+		port     *simulateHandlerPort
+		wantCode int
+	}{
+		{"参数无效", `{"account_id":"acc"}`, &simulateHandlerPort{owned: true, simulateErr: chatapp.ErrInvalidInput}, http.StatusBadRequest},
+		{"无权访问", `{"account_id":"acc","message":"能便宜点吗"}`, &simulateHandlerPort{owned: false}, http.StatusForbidden},
+		{"成功", `{"account_id":"acc","chat_id":"chat","item_id":"item-1","message":"能便宜点吗"}`,
+			&simulateHandlerPort{owned: true, outcome: chatapp.SimulationOutcome{Takeover: true, Model: "gpt-test", Reply: "可以，给您让 10 元"}}, http.StatusOK},
+	}
+	// c 是当前待校验的分支。
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// server 注入当前分支的聊天端口替身。
+			server := &Server{applications: &ApplicationPorts{chat: c.port}}
+			// request 是带认证会话与请求体的试跑请求。
+			request := diagnosisRequestWithBody(http.MethodPost, "/api/v1/chat/ai-simulate", c.body)
+			// recorder 保存 handler 写入的响应。
+			recorder := httptest.NewRecorder()
+			server.simulateChatReply(recorder, request)
+			if c.wantCode != http.StatusOK {
+				if recorder.Code != c.wantCode {
+					t.Fatalf("status=%d want %d body=%s", recorder.Code, c.wantCode, recorder.Body.String())
+				}
+				return
+			}
+			// 成功分支同时登记 OpenAPI 成功响应覆盖。
+			assertOpenAPISuccessResponse(t, request, recorder)
+			if !strings.Contains(recorder.Body.String(), `"not_run"`) {
+				t.Fatalf("响应缺少未跑环境提示: %s", recorder.Body.String())
+			}
+		})
+	}
+}

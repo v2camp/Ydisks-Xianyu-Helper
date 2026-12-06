@@ -21,11 +21,13 @@ import { SettingsDisclosure } from '../components/SettingsDisclosure';
 export interface CustomerAgentProps {
   /** onNavigate 由外层提供时，模型与凭据依赖行可跳转到连接器页。 */
   onNavigate?: (tab: string) => void;
+  /** embedded 为真时去掉页壳与接管历史，供聊天抽屉内嵌使用。 */
+  embedded?: boolean;
 }
 
 // CustomerAgent 汇总客服 Agent 的 AI 总闸、接管范围、出站 MCP 工具、能力档位与接管历史；
 // 页级保存只提交 AI 行为字段，能力档位走自己的区块级保存条。模型与密钥在连接器页维护。
-const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate }) => {
+const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = false }) => {
   // featureState 是 Settings Hook 提供的状态与动作集合，scope=ai 只保存 AI 行为字段。
   const {
     settings, loading, loadError, saveError,
@@ -84,34 +86,47 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate }) => {
     );
   }
 
-  return (
-    <PageShell>
-      <PageHeader
-        icon={Bot}
-        title="客服 Agent"
-        subtitle="AI 引擎与接管范围；被规则通道与运营 Agent 共用"
-        actions={(
-          <button
-            type="button"
-            onClick={refreshAll}
-            className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl font-bold text-gray-700 flex items-center gap-2 transition-colors"
-          >
-            <RefreshCw className="w-4 h-4" />
-            刷新
-          </button>
-        )}
-      />
-
-      {/* 会话区是页面主体：左会话列表、右只读消息，优先占据第一屏。 */}
-      <section className="space-y-4">
-        <SectionHeader
-          icon={Sparkles}
-          tone="indigo"
-          title="对话历史"
-          description="AI 接管过的会话与消息只读回放；接管次数为 AI 生成过回复的近似值"
+  // shell 是页面外壳：独立页面保留页头，抽屉内嵌时只留内容并去掉接管历史。
+  const shell = (content: React.ReactNode): React.ReactNode => {
+    if (embedded) {
+      return <div className="space-y-3">{content}</div>;
+    }
+    return (
+      <PageShell>
+        <PageHeader
+          icon={Bot}
+          title="客服 Agent"
+          subtitle="AI 引擎与接管范围；被规则通道与运营 Agent 共用"
+          actions={(
+            <button
+              type="button"
+              onClick={refreshAll}
+              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl font-bold text-gray-700 flex items-center gap-2 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+              刷新
+            </button>
+          )}
         />
-        <AgentTakeoverHistory />
-      </section>
+        {content}
+      </PageShell>
+    );
+  };
+
+  return shell(
+    <>
+      {/* 会话区是页面主体：左会话列表、右只读消息，优先占据第一屏；内嵌时由抽屉自己的诊断页承担。 */}
+      {!embedded && (
+        <section className="space-y-4">
+          <SectionHeader
+            icon={Sparkles}
+            tone="indigo"
+            title="对话历史"
+            description="AI 接管过的会话与消息只读回放；接管次数为 AI 生成过回复的近似值"
+          />
+          <AgentTakeoverHistory />
+        </section>
+      )}
 
       {/* 设置区是附属配件：全部默认收起，展开后才占用空间。 */}
       <div className="space-y-3">
@@ -241,10 +256,10 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate }) => {
         label="保存 AI 配置"
         errorMessage={/* 使用 Hook 捕获的具体失败原因，未取到时回落到保存条默认文案。 */ saveError || undefined}
         successMessage="AI 配置已保存"
-        sticky
+        sticky={!embedded}
         onSettled={settleSaveBar}
       />
-    </PageShell>
+    </>,
   );
 };
 

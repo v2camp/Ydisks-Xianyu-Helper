@@ -50,6 +50,7 @@ func TestOpenAPISuccessContractCoverage(t *testing.T) {
 		{name: "versioned-remaining", run: TestVersionedRemainingRoutesPreserveLegacyContracts},
 		{name: "chat-ai-diagnosis", run: TestGetChatAIDiagnosisHandler},
 		{name: "chat-ai-control", run: TestSetChatAIControlHandler},
+		{name: "chat-ai-simulate", run: TestSimulateChatReplyHandler},
 		{name: "named-success", run: TestNamedSuccessResponseContracts},
 		{name: "remaining-success", run: TestRemainingSuccessResponseContracts},
 		{name: "settings-cards-notifications-batch", run: TestSettingsCardsNotificationsBatchContracts},

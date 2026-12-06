@@ -264,3 +264,43 @@ export interface AIControlCommand {
 	/** durationMinutes 是暂停时长：负数=一直暂停，0=默认 120 分钟，正数=分钟数。 */
 	durationMinutes?: number;
 }
+
+/** 试跑结果：判定链、模型原稿与守卫后文本；只读，不投递。 */
+export interface AISimulateResult {
+	/** takeover 表示该消息是否会被 AI 接管。 */
+	takeover: boolean;
+	/** hit_intents 是命中的意图名。 */
+	hit_intents: string[];
+	/** intent 是意图标签。 */
+	intent: string;
+	/** model 是实际调用的模型名。 */
+	model: string;
+	/** system_prompt 是按生产链路拼装的系统提示全文。 */
+	system_prompt: string;
+	/** reply 是模型原稿。 */
+	reply: string;
+	/** guarded_reply 是过守卫后的文本。 */
+	guarded_reply: string;
+	/** guard_reason 是守卫改写原因。 */
+	guard_reason: string;
+	/** guard_hit 表示回复被守卫改写。 */
+	guard_hit: boolean;
+	/** latency_ms 是模型调用耗时毫秒。 */
+	latency_ms: number;
+	/** warnings 是配置读取降级说明。 */
+	warnings: string[];
+	/** not_run 是本次试跑没有经过的生产环节。 */
+	not_run: string[];
+}
+
+/** 试跑请求参数；由特性适配器转成请求体。 */
+export interface AISimulateCommand {
+	/** accountId 是会话所属账号标识。 */
+	accountId: string;
+	/** chatId 是当前会话标识，用于取历史与商品上下文。 */
+	chatId: string;
+	/** itemId 是试跑绑定的商品标识；为空时准入层直接跳过。 */
+	itemId: string;
+	/** message 是假设的买家问题。 */
+	message: string;
+}

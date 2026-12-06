@@ -118,7 +118,15 @@ export const AppContent: React.FC<AppContentProps> = ({
     switch (activeTab) {
       case 'dashboard': return <Dashboard />;
       case 'accounts': return <AccountList />;
-      case 'chat': return <Chat />;
+      case 'chat': return (
+        <Chat
+          customerAgentConfig={isAdmin ? (
+            <Suspense fallback={<div className="py-6 text-center text-xs text-slate-400" role="status">客服配置加载中…</div>}>
+              <CustomerAgent embedded onNavigate={onNavigate} />
+            </Suspense>
+          ) : undefined}
+        />
+      );
       case 'orders': return <OrderList isAdmin={isAdmin} />;
       case 'cards': return <CardList />;
       case 'items': return <ItemList onConfigureDelivery={handleConfigureDelivery} publishSpecsEditor={PublishSpecsEditor} publishImagesEditor={PublishImagesEditor} />;

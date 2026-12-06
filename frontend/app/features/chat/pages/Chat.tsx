@@ -9,6 +9,7 @@ import { AudioMessage } from '../components/AudioMessage';
 import BrowserNotificationToggle from '../components/BrowserNotificationToggle';
 import { ChatItemPickerDialog } from '../components/ChatItemPickerDialog';
 import AIDiagnosisPanel from '../components/AIDiagnosisPanel';
+import AISimulatePanel from '../components/AISimulatePanel';
 import ChatMetadataFeature from '../components/ChatMetadataFeature';
 import { ConversationListItem } from '../components/ConversationListItem';
 import { DeleteConversationDialog } from '../components/DeleteConversationDialog';
@@ -20,8 +21,14 @@ import { CHIP_TONE_STYLES } from '../../../../shared/ui/tokens';
 import { ChatShell } from '../../../../shared/chat/ChatShell';
 import { MessageBubble } from '../../../../shared/chat/MessageBubble';
 
+/** ChatProps 描述聊天页可选的跨 feature 注入内容。 */
+export interface ChatProps {
+  /** customerAgentConfig 是应用壳注入的客服配置面板节点，聊天页不感知其实现。 */
+  customerAgentConfig?: React.ReactNode;
+}
+
 // Chat 展示实时会话、消息分页和消息发送界面。
-const Chat: React.FC = () => {
+const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
   // chatState 是 Chat feature Hook 提供的状态、引用和交互动作。
   const {
     accounts, activeAccountID, activeChatID, activeAccount, selectedSession, filteredSessions,
@@ -47,6 +54,8 @@ const Chat: React.FC = () => {
   const [quickReplyPanelOpen, setQuickReplyPanelOpen] = React.useState(false);
   // agentPanelOpen 控制右侧客服抽屉的展开状态；页面卸载后恢复默认收起。
   const [agentPanelOpen, setAgentPanelOpen] = React.useState(false);
+  // agentPanelTab 是抽屉当前页签：诊断或配置。
+  const [agentPanelTab, setAgentPanelTab] = React.useState<'diagnosis' | 'config' | 'simulate'>('diagnosis');
   // itemPickerOpen 控制当前会话的居中商品选择弹窗。
   const [itemPickerOpen, setItemPickerOpen] = React.useState(false);
 	// deleteTarget 保存等待用户确认清空的会话，空值表示确认框关闭。
@@ -305,7 +314,21 @@ const Chat: React.FC = () => {
             </div>
             <button type="button" onClick={/* 当前回调关闭客服抽屉。 */ () => setAgentPanelOpen(false)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭客服面板"><X className="h-5 w-5" /></button>
           </div>
-          <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
+          <div className="flex gap-1 border-b border-slate-200 px-3 py-2" role="tablist">
+            <button type="button" role="tab" aria-selected={agentPanelTab === 'diagnosis'} onClick={/* 切换到诊断页签。 */ () => setAgentPanelTab('diagnosis')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${agentPanelTab === 'diagnosis' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>诊断</button>
+            <button type="button" role="tab" aria-selected={agentPanelTab === 'config'} onClick={/* 切换到配置页签。 */ () => setAgentPanelTab('config')} disabled={!customerAgentConfig}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'config' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>配置</button>
+            <button type="button" role="tab" aria-selected={agentPanelTab === 'simulate'} onClick={/* 切换到试跑页签。 */ () => setAgentPanelTab('simulate')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${agentPanelTab === 'simulate' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>试跑</button>
+          </div>
+          {agentPanelTab === 'simulate' ? (
+            <AISimulatePanel accountID={activeAccountID} chatID={activeChatID} itemID={selectedSession.item_id ?? ''} />
+          ) : agentPanelTab === 'config' && customerAgentConfig ? (
+            <div className="p-4">{customerAgentConfig}</div>
+          ) : (
+            <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
+          )}
         </aside>
       )}
 
