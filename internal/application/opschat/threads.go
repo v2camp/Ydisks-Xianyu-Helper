@@ -1,0 +1,240 @@
+// threads.go 提供运营 Agent 后台对话的线程用例：按日线程、消息读写、通道状态与实时事件。
+//
+// 本文件不依赖 HTTP、数据库模型或模型 SDK；持久化与推送由消费方注入的窄端口完成。
+package opschat
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+var (
+	// ErrInvalidThreadContent 表示线程消息正文为空或超过上限。
+	ErrInvalidThreadContent = errors.New("运营线程消息内容无效")
+	// ErrThreadNotFound 表示线程不存在或不属于当前用户。
+	ErrThreadNotFound = errors.New("运营线程不存在")
+)
+
+const (
+	// maxThreadMessageRunes 是单条后台消息的字符上限。
+	maxThreadMessageRunes = 4000
+	// defaultThreadListLimit 是线程列表默认条数。
+	defaultThreadListLimit = 30
+	// previewThreadRunes 是线程摘要保留的字符数。
+	previewThreadRunes = 60
+)
+
+// Thread 是运营后台对话的按日线程应用模型。
+type Thread struct {
+	// ID 是线程主键。
+	ID int64
+	// UserID 是线程所属用户。
+	UserID int64
+	// ThreadDate 是线程日期，格式 YYYY-MM-DD。
+	ThreadDate string
+	// Title 是线程标题。
+	Title string
+	// LastMessageAt 是最近消息的 Unix 毫秒时间。
+	LastMessageAt int64
+	// LastMessagePreview 是最近消息的截断预览。
+	LastMessagePreview string
+}
+
+// ThreadMessage 是线程消息应用模型。
+type ThreadMessage struct {
+	// ID 是消息主键。
+	ID int64
+	// ThreadID 是所属线程主键。
+	ThreadID int64
+	// Actor 是发言方：admin、agent 或 system。
+	Actor string
+	// SourceChannel 是消息来源通道。
+	SourceChannel string
+	// Direction 是消息方向。
+	Direction string
+	// Content 是消息正文。
+	Content string
+	// Status 是消息状态。
+	Status string
+	// PendingActionID 是关联的待确认动作主键。
+	PendingActionID int64
+	// CreatedAt 是消息写入时间（Unix 毫秒）。
+	CreatedAt int64
+}
+
+// ThreadMessagePage 是线程消息游标页。
+type ThreadMessagePage struct {
+	// Messages 是按时间正序排列的当前页消息。
+	Messages []ThreadMessage
+	// HasMore 表示是否还有更早消息。
+	HasMore bool
+}
+
+// ChannelEndpoint 是用户配置的外部通道端点应用模型。
+type ChannelEndpoint struct {
+	// ID 是端点主键。
+	ID int64
+	// Channel 是通道标识。
+	Channel string
+	// Target 是通道目标。
+	Target string
+	// Label 是展示名称。
+	Label string
+	// Enabled 表示端点是否启用。
+	Enabled bool
+	// Status 是端点状态。
+	Status string
+}
+
+// ChannelStatus 是通道选择器展示的可用状态。
+type ChannelStatus struct {
+	// Channel 是通道标识。
+	Channel string
+	// Label 是展示名称。
+	Label string
+	// Available 表示当前是否可用于投递。
+	Available bool
+	// Status 是 ready、unconfigured 或 error。
+	Status string
+}
+
+// ThreadEvent 是线程实时事件。
+type ThreadEvent struct {
+	// Type 是事件类型，例如 ops.message。
+	Type string
+	// ThreadID 是关联线程主键。
+	ThreadID int64
+	// Message 是关联消息；非消息事件可为空。
+	Message *ThreadMessage
+}
+
+// ThreadRepository 定义线程用例需要的最小持久化能力。
+type ThreadRepository interface {
+	// GetOrCreateThread 按用户与日期取或建线程。
+	GetOrCreateThread(ctx context.Context, userID int64, date string, at int64) (Thread, error)
+	// AppendMessage 追加消息并推进线程摘要。
+	AppendMessage(ctx context.Context, userID int64, message ThreadMessage, at int64) (ThreadMessage, Thread, error)
+	// ListThreads 返回用户最近线程。
+	ListThreads(ctx context.Context, userID int64, limit int) ([]Thread, error)
+	// GetThread 按用户与主键读取线程。
+	GetThread(ctx context.Context, userID, threadID int64) (Thread, error)
+	// ListMessages 读取线程消息页。
+	ListMessages(ctx context.Context, userID, threadID, beforeID int64, limit int) (ThreadMessagePage, error)
+	// ListChannelEndpoints 返回外部通道端点。
+	ListChannelEndpoints(ctx context.Context, userID int64) ([]ChannelEndpoint, error)
+}
+
+// ThreadPublisher 定义线程事件推送能力；nil 表示不推送。
+type ThreadPublisher interface {
+	// Publish 向指定用户投递线程事件。
+	Publish(userID int64, event ThreadEvent)
+}
+
+// ThreadService 编排运营后台线程用例。
+type ThreadService struct {
+	// repository 是线程持久化端口。
+	repository ThreadRepository
+	// publisher 是实时事件端口；nil 时只落库不推送。
+	publisher ThreadPublisher
+	// clock 返回当前时刻；nil 时使用系统时间。
+	clock func() time.Time
+}
+
+// NewThreadService 构造线程应用服务。
+func NewThreadService(repository ThreadRepository, publisher ThreadPublisher) *ThreadService {
+	return &ThreadService{repository: repository, publisher: publisher}
+}
+
+// SetClock 注入测试用时间源。
+func (s *ThreadService) SetClock(clock func() time.Time) {
+	if s != nil {
+		s.clock = clock
+	}
+}
+
+// now 返回服务当前时间。
+func (s *ThreadService) now() time.Time {
+	if s != nil && s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
+}
+
+// Threads 返回当前用户的最近线程。
+func (s *ThreadService) Threads(ctx context.Context, userID int64, limit int) ([]Thread, error) {
+	if s == nil || s.repository == nil || userID <= 0 {
+		return nil, ErrThreadNotFound
+	}
+	if limit <= 0 {
+		limit = defaultThreadListLimit
+	}
+	return s.repository.ListThreads(ctx, userID, limit)
+}
+
+// Messages 读取指定线程的消息页；线程不属于当前用户时返回 ErrThreadNotFound。
+func (s *ThreadService) Messages(ctx context.Context, userID, threadID, beforeID int64, limit int) (ThreadMessagePage, error) {
+	if s == nil || s.repository == nil || userID <= 0 || threadID <= 0 {
+		return ThreadMessagePage{}, ErrThreadNotFound
+	}
+	// 线程归属校验：读取失败统一按不存在处理，避免泄露他人线程。
+	if _, err := s.repository.GetThread(ctx, userID, threadID); err != nil {
+		return ThreadMessagePage{}, ErrThreadNotFound
+	}
+	return s.repository.ListMessages(ctx, userID, threadID, beforeID, limit)
+}
+
+// SendAdminMessage 向今日线程追加一条管理员消息并发布事件。
+func (s *ThreadService) SendAdminMessage(ctx context.Context, userID int64, content string) (ThreadMessage, Thread, error) {
+	if s == nil || s.repository == nil || userID <= 0 {
+		return ThreadMessage{}, Thread{}, ErrThreadNotFound
+	}
+	// text 是去除首尾空白后的正文。
+	text := strings.TrimSpace(content)
+	if text == "" || utf8.RuneCountInString(text) > maxThreadMessageRunes {
+		return ThreadMessage{}, Thread{}, ErrInvalidThreadContent
+	}
+	// now 是本次写入时刻；线程日期使用服务器本地日期。
+	now := s.now()
+	// at 是本次写入使用的 Unix 毫秒时间。
+	at := now.UnixMilli()
+	// thread、err 是今日线程快照及取建错误。
+	thread, err := s.repository.GetOrCreateThread(ctx, userID, now.Format("2006-01-02"), at)
+	if err != nil {
+		return ThreadMessage{}, Thread{}, err
+	}
+	// message、updated 是落库后的消息与线程快照；err 是写入错误。
+	message, updated, err := s.repository.AppendMessage(ctx, userID, ThreadMessage{
+		ThreadID: thread.ID, Actor: "admin", SourceChannel: "web", Direction: "inbound", Content: text, Status: "sent",
+	}, at)
+	if err != nil {
+		return ThreadMessage{}, Thread{}, err
+	}
+	if s.publisher != nil {
+		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: thread.ID, Message: &message})
+	}
+	return message, updated, nil
+}
+
+// Channels 返回通道选择器状态；Web 始终可用，外部通道按端点状态展示。
+func (s *ThreadService) Channels(ctx context.Context, userID int64) ([]ChannelStatus, error) {
+	if s == nil || s.repository == nil || userID <= 0 {
+		return nil, ErrThreadNotFound
+	}
+	// statuses 是通道状态列表，首个为始终可用的 Web 通道。
+	statuses := []ChannelStatus{{Channel: "web", Label: "Web（内置）", Available: true, Status: "ready"}}
+	// endpoints、err 是外部通道端点及读取错误。
+	endpoints, err := s.repository.ListChannelEndpoints(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	// endpoint 是待转换为通道状态的外部端点。
+	for _, endpoint := range endpoints {
+		statuses = append(statuses, ChannelStatus{
+			Channel: endpoint.Channel, Label: endpoint.Label, Available: endpoint.Enabled && endpoint.Status == "ready", Status: endpoint.Status,
+		})
+	}
+	return statuses, nil
+}
