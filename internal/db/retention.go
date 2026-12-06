@@ -45,6 +45,10 @@ type RetentionReport struct {
 	OpsMessages int64
 	// OpsConversations 是本次删除的无消息超期运营会话行数。
 	OpsConversations int64
+	// OpsThreadMessages 是本次删除的超期运营线程消息行数。
+	OpsThreadMessages int64
+	// OpsThreads 是本次删除的无消息超期运营线程行数。
+	OpsThreads int64
 }
 
 // Total 返回本次清理删除的总行数。
@@ -52,7 +56,7 @@ func (r RetentionReport) Total() int64 {
 	return r.ChatMessages + r.ChatSessions + r.WSMessages + r.AccountLoginLogs +
 		r.RiskControlLogs + r.SecurityAuditLogs + r.MCPCallAudit + r.RenewalLogs +
 		r.AIDecisionLog + r.AIGenerationLog + r.AutomationRunSteps +
-		r.OpsMessages + r.OpsConversations
+		r.OpsMessages + r.OpsConversations + r.OpsThreadMessages + r.OpsThreads
 }
 
 // CleanupRetention 按保留天数清理消息与全部日志表，返回逐表删除行数。
@@ -177,6 +181,22 @@ func (s *Store) CleanupRetention(ctx context.Context, retentionDays int) (Retent
 		return report, err
 	}
 	report.OpsConversations = opsConversations
+
+	// 运营后台线程消息按毫秒列删除；先删消息再删空线程，保证「无消息」判定读到删除后的真实消息集。
+	threadMessages, err := s.deleteBefore(ctx, `DELETE FROM ops_thread_messages WHERE created_at < ?`, cutoffMillis)
+	if err != nil {
+		return report, err
+	}
+	report.OpsThreadMessages = threadMessages
+	// 只删除「已无任何消息」且最后消息时间超期的运营线程，避免误删仍可回看的线程。
+	threadsDeleted, err := s.deleteBefore(ctx, `DELETE FROM ops_threads
+ WHERE last_message_at > 0 AND last_message_at < ?
+   AND NOT EXISTS (SELECT 1 FROM ops_thread_messages m
+                    WHERE m.thread_id = ops_threads.id)`, cutoffMillis)
+	if err != nil {
+		return report, err
+	}
+	report.OpsThreads = threadsDeleted
 	return report, nil
 }
 

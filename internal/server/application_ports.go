@@ -785,16 +785,6 @@ func (server *Server) opsAgentApplication() OpsAgentPort {
 	return server.applicationServiceSet().opsAgent
 }
 
-// opsThreadApplication 返回运营后台线程用例。
-func (server *Server) opsThreadApplication() OpsThreadPort {
-	return server.applicationServiceSet().opsThreads
-}
-
-// opsThreadEvents 返回运营线程实时事件 Hub；未装配时返回 nil。
-func (server *Server) opsThreadEvents() *realtime.Hub[opschatapp.ThreadEvent] {
-	return server.applicationServiceSet().opsThreadEvents
-}
-
 // applicationServiceSet 返回构造期注入的不可变 Port 快照；零值 Server 不会隐式装配业务服务。
 func (server *Server) applicationServiceSet() *ApplicationPorts {
 	if server == nil || server.applications == nil {

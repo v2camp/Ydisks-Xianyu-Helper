@@ -224,3 +224,8 @@ func newOpsThreadMessageDTO(message opschatapp.ThreadMessage) opsThreadMessageDT
 		SourceChannel: message.SourceChannel, Direction: message.Direction, Content: message.Content,
 		Status: message.Status, PendingActionID: message.PendingActionID, CreatedAt: message.CreatedAt}
 }
+
+// opsThreadApplication 返回运营后台线程用例。
+func (server *Server) opsThreadApplication() OpsThreadPort {
+	return server.applicationServiceSet().opsThreads
+}

@@ -16,8 +16,8 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	defer cleanup()
 	// ctx 是本测试数据库调用共用的上下文。
 	ctx := context.Background()
-	// _, cid 是测试账号的用户标识与账号标识；账号用于满足各表外键。
-	_, cid := seedAccount(t, s)
+	// uid、cid 是测试账号的用户标识与账号标识；账号用于满足各表外键。
+	uid, cid := seedAccount(t, s)
 	// expired 是超出 30 天保留期的历史时间点。
 	expired := time.Now().AddDate(0, 0, -40)
 	// fresh 是保留期内的近期时间点。
@@ -67,6 +67,16 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	exec(`INSERT INTO scheduled_cookies_refresh_log (cookie_id,status,created_at) VALUES (?,?,?)`, cid, "success", expired)
 	exec(`INSERT INTO scheduled_cookies_refresh_log (cookie_id,status,created_at) VALUES (?,?,?)`, cid, "success", fresh)
 
+	// —— 运营后台线程：消息按毫秒删除，随后再删无消息的空线程 ——
+	exec(`INSERT INTO ops_threads (user_id,thread_date,last_message_at,created_at,updated_at) VALUES (?,?,?,?,?)`,
+		uid, "2025-10-01", expiredMillis, expiredMillis, expiredMillis)
+	exec(`INSERT INTO ops_thread_messages (thread_id,actor,direction,content,created_at) VALUES ((SELECT id FROM ops_threads WHERE user_id=? AND thread_date=?),?,?,?,?)`,
+		uid, "2025-10-01", "admin", "inbound", "超期线程消息", expiredMillis)
+	exec(`INSERT INTO ops_threads (user_id,thread_date,last_message_at,created_at,updated_at) VALUES (?,?,?,?,?)`,
+		uid, "2026-12-05", freshMillis, freshMillis, freshMillis)
+	exec(`INSERT INTO ops_thread_messages (thread_id,actor,direction,content,created_at) VALUES ((SELECT id FROM ops_threads WHERE user_id=? AND thread_date=?),?,?,?,?)`,
+		uid, "2026-12-05", "admin", "inbound", "近期线程消息", freshMillis)
+
 	// report、err 是本次清理的逐表删除行数与失败原因。
 	report, err := s.CleanupRetention(ctx, 30)
 	if err != nil {
@@ -81,8 +91,12 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 		report.SecurityAuditLogs != 1 || report.MCPCallAudit != 1 || report.RenewalLogs != 1 {
 		t.Fatalf("日志表删除行数异常: %+v", report)
 	}
-	if report.Total() != 9 {
-		t.Fatalf("总删除行数=%d want 9", report.Total())
+	if report.Total() != 11 {
+		t.Fatalf("总删除行数=%d want 11", report.Total())
+	}
+	// 运营线程：删除一条超期消息与随后变空的超期线程。
+	if report.OpsThreadMessages != 1 || report.OpsThreads != 1 {
+		t.Fatalf("运营线程删除行数异常: %+v", report)
 	}
 
 	// 保留期内数据与仍可回看的会话必须原样保留。
@@ -96,6 +110,9 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	countRows(t, s, `SELECT COUNT(*) FROM security_audit_logs`, 1, "仅保留一条近期敏感访问审计")
 	countRows(t, s, `SELECT COUNT(*) FROM mcp_call_audit`, 1, "仅保留一条近期 MCP 调用审计")
 	countRows(t, s, `SELECT COUNT(*) FROM scheduled_cookies_refresh_log`, 1, "仅保留一条近期续期日志")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_thread_messages`, 1, "仅保留一条近期线程消息")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_threads WHERE thread_date='2026-12-05'`, 1, "近期运营线程应保留")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_threads WHERE thread_date='2025-10-01'`, 0, "超期空运营线程应删除")
 }
 
 // TestCleanupRetentionSkipsWhenDisabled 验证非正保留天数整体跳过，不做任何删除。
@@ -105,8 +122,8 @@ func TestCleanupRetentionSkipsWhenDisabled(t *testing.T) {
 	defer cleanup()
 	// ctx 是本测试数据库调用共用的上下文。
 	ctx := context.Background()
-	// _, cid 是测试账号的用户标识与账号标识。
-	_, cid := seedAccount(t, s)
+	// uid、cid 是测试账号的用户标识与账号标识。
+	uid, cid := seedAccount(t, s)
 	// oldMillis 是必然超期的时间戳，用于确认保留期设为 0 时不会被清理。
 	oldMillis := time.Now().AddDate(0, 0, -400).UnixMilli()
 	// err 表示夹具会话插入失败的原因；会话用于满足消息表的外键约束。
@@ -121,6 +138,18 @@ func TestCleanupRetentionSkipsWhenDisabled(t *testing.T) {
 		cid, "s-disabled", "m-old", "incoming", oldMillis, oldMillis); err != nil {
 		t.Fatalf("插入夹具消息: %v", err)
 	}
+	// 超期运营线程用于确认禁用态下不会被清理；err 表示插入失败的原因。
+	if _, err := s.DB.ExecContext(ctx,
+		`INSERT INTO ops_threads (user_id,thread_date,last_message_at,created_at,updated_at) VALUES (?,?,?,?,?)`,
+		uid, "2024-01-01", oldMillis, oldMillis, oldMillis); err != nil {
+		t.Fatalf("插入夹具运营线程: %v", err)
+	}
+	// err 表示超期运营线程消息插入失败的原因。
+	if _, err := s.DB.ExecContext(ctx,
+		`INSERT INTO ops_thread_messages (thread_id,actor,direction,content,created_at) VALUES ((SELECT id FROM ops_threads WHERE user_id=? AND thread_date=?),?,?,?,?)`,
+		uid, "2024-01-01", "admin", "inbound", "超期线程消息", oldMillis); err != nil {
+		t.Fatalf("插入夹具运营线程消息: %v", err)
+	}
 	// report、err 是禁用态下的清理结果，应为空报告且无错误。
 	report, err := s.CleanupRetention(ctx, 0)
 	if err != nil {
@@ -130,6 +159,8 @@ func TestCleanupRetentionSkipsWhenDisabled(t *testing.T) {
 		t.Fatalf("保留期为 0 时不应删除任何行: %+v", report)
 	}
 	countRows(t, s, `SELECT COUNT(*) FROM chat_messages`, 1, "禁用态下消息应保留")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_thread_messages`, 1, "禁用态下线程消息应保留")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_threads`, 1, "禁用态下运营线程应保留")
 }
 
 // countRows 断言查询返回的计数等于期望值，不等则终止当前测试。

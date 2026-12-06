@@ -83,3 +83,8 @@ func newOpsThreadEventFrame(event opschatapp.ThreadEvent) map[string]any {
 	}
 	return frame
 }
+
+// opsThreadEvents 返回运营线程实时事件 Hub；未装配时返回 nil。
+func (server *Server) opsThreadEvents() *realtime.Hub[opschatapp.ThreadEvent] {
+	return server.applicationServiceSet().opsThreadEvents
+}

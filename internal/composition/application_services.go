@@ -534,12 +534,8 @@ func New(dependencies Dependencies) (*Services, error) {
 	if catalogServicesErr != nil {
 		return nil, catalogServicesErr
 	}
-	// opsChatService 是运营对话应用服务；仓储缺失时保持 nil，由 port 校验在启动期暴露。
-	opsChatService := buildOpsChatService(dependencies)
-	// opsThreadEvents 是运营线程实时事件 Hub，供 WS provider 订阅。
-	opsThreadEvents := realtime.NewHub[opschatapp.ThreadEvent]()
-	// opsThreadsService 是运营后台线程应用服务；仓储缺失时保持 nil。
-	opsThreadsService := buildOpsThreadService(dependencies, opsThreadEvents)
+	// opsChatService、opsThreadsService、opsThreadEvents 是运营对话与后台线程的运行期依赖。
+	opsChatService, opsThreadsService, opsThreadEvents := buildOpsRuntime(dependencies)
 	// services 是完成构造后只读注入 Server 的应用服务集合。
 	services := &Services{
 		lifecycleContext:            dependencies.LifecycleContext,
@@ -603,6 +599,18 @@ func New(dependencies Dependencies) (*Services, error) {
 	}
 	services.authentication = authentication
 	return services, nil
+}
+
+// buildOpsRuntime 装配运营对话与后台线程应用服务及其实时事件 Hub。
+// 仓储缺失时返回 nil 服务，由 HTTP Port 校验在启动期暴露。
+func buildOpsRuntime(dependencies Dependencies) (*opschatapp.Service, *opschatapp.ThreadService, *realtime.Hub[opschatapp.ThreadEvent]) {
+	// opsChatService 是运营对话应用服务；仓储缺失时为 nil。
+	opsChatService := buildOpsChatService(dependencies)
+	// opsThreadEvents 是运营线程实时事件 Hub，供 WS provider 订阅。
+	opsThreadEvents := realtime.NewHub[opschatapp.ThreadEvent]()
+	// opsThreadsService 是运营后台线程应用服务；仓储缺失时为 nil。
+	opsThreadsService := buildOpsThreadService(dependencies, opsThreadEvents)
+	return opsChatService, opsThreadsService, opsThreadEvents
 }
 
 // buildOpsChatService 装配运营对话应用服务；仓储缺失时返回 nil，由 HTTP Port 校验在启动期暴露。

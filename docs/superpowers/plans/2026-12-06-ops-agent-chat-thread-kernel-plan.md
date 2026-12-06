@@ -2032,7 +2032,10 @@ git commit -m "feat(api): 登记运营后台线程 OpenAPI 契约"
 		return report, err
 	}
 	report.OpsThreadMessages = threadMessages
-	threadsDeleted, err := s.deleteBefore(ctx, `DELETE FROM ops_threads WHERE last_message_at < ? AND id NOT IN (SELECT DISTINCT thread_id FROM ops_thread_messages)`, cutoffMillis)
+	threadsDeleted, err := s.deleteBefore(ctx, `DELETE FROM ops_threads
+ WHERE last_message_at > 0 AND last_message_at < ?
+   AND NOT EXISTS (SELECT 1 FROM ops_thread_messages m
+                    WHERE m.thread_id = ops_threads.id)`, cutoffMillis)
 	if err != nil {
 		return report, err
 	}
