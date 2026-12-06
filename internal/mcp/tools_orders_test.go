@@ -143,7 +143,7 @@ func newOrderToolEndpoint(t *testing.T) (*Endpoint, *fakeOrderPorts, *fakeIssueP
 	issues := &fakeIssuePorts{runResolutions: map[int64]string{}, deferredResolutions: map[int64]string{}}
 	endpoint.RegisterOrderTools(orders, fakeAnalyticsPorts{}, issues)
 	// ctx 是携带管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	return endpoint, orders, issues, ctx
 }
 

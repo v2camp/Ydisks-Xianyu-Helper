@@ -106,14 +106,6 @@ const (
 	AuditCategoryPrompt = "prompt"
 )
 
-// CallIdentity 是鉴权成功后注入请求上下文的调用者身份视图。
-type CallIdentity struct {
-	// UserID 是固定管理员本地用户标识，所有工具用例都以该身份执行。
-	UserID int64
-	// Source 是本次请求使用的令牌来源。
-	Source TokenSource
-}
-
 // identityContextKey 是调用身份在 context 中的键类型，避免与其他包冲突。
 type identityContextKey struct{}
 

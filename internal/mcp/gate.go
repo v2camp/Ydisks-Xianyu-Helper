@@ -144,7 +144,7 @@ func (g *Guard) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		// identity 是注入下游协议处理器的调用身份指针。
-		identity := &CallIdentity{UserID: userID, Source: tokenSource}
+		identity := &CallIdentity{UserID: userID, Source: string(tokenSource)}
 		next.ServeHTTP(w, r.WithContext(withIdentity(r.Context(), identity)))
 	})
 }

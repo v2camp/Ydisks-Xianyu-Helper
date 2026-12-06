@@ -168,7 +168,7 @@ func newFullDomainEndpoint(t *testing.T, fixture secretFixture) (*Endpoint, *fak
 	endpoint.RegisterResources(newSecretResourcePorts(fixture))
 	endpoint.RegisterPrompts()
 	// ctx 是携带固定管理员身份的调用上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	return endpoint, audit, ctx
 }
 

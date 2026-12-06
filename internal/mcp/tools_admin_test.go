@@ -63,7 +63,7 @@ func newAdminToolEndpoint(t *testing.T, fake *fakeAdminPorts) (*Endpoint, contex
 	endpoint, _ := newProtocolEndpoint(t)
 	endpoint.RegisterAdminTools(fake)
 	// ctx 是携带固定管理员身份（用户 1、持久化令牌）的调用上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	return endpoint, ctx
 }
 
@@ -242,7 +242,7 @@ func TestAdminAndOwnedViewBoundary(t *testing.T) {
 	endpoint.RegisterItemTools(accounts, &fakeItemPorts{})
 	endpoint.RegisterAdminTools(admin)
 	// ctx 是携带固定管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	// owned 是当前管理员归属的账号列表。
 	owned := invoke(endpoint, ctx, "account_list", nil)
 	if owned.IsError {

@@ -159,7 +159,7 @@ func newItemToolEndpoint(t *testing.T) (*Endpoint, *fakeItemPorts, context.Conte
 	accounts := &fakeAccountPorts{}
 	endpoint.RegisterItemTools(accounts, items)
 	// ctx 是携带管理员身份的上下文。
-	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: SourcePersisted})
+	ctx := withIdentity(context.Background(), &CallIdentity{UserID: 1, Source: string(SourcePersisted)})
 	return endpoint, items, ctx
 }
 
