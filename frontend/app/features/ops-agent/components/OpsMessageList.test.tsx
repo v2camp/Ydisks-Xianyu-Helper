@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { cleanup,fireEvent,render,screen } from '@testing-library/react';
+import { afterEach,describe,expect,test,vi } from 'vitest';
+import { OpsMessageList } from './OpsMessageList';
+import type { OpsPendingActionView,OpsThreadMessageView } from '../models';
+
+// adminMessage 是管理员发出的消息，应展示在右侧。
+const adminMessage: OpsThreadMessageView = { id: 3, threadId: 1, actor: 'admin', content: '帮我发货', status: 'sent', pendingActionId: 0, createdAt: 1_700_000_300_000 };
+// agentMessage 是 Agent 回复的消息，应展示在左侧。
+const agentMessage: OpsThreadMessageView = { id: 2, threadId: 1, actor: 'agent', content: '请确认发货', status: 'sent', pendingActionId: 5, createdAt: 1_700_000_200_000 };
+// systemMessage 是系统提示，应居中展示。
+const systemMessage: OpsThreadMessageView = { id: 1, threadId: 1, actor: 'system', content: '线程已创建', status: 'sent', pendingActionId: 0, createdAt: 1_700_000_100_000 };
+// pendingAction 是与 Agent 消息关联的待确认动作。
+const pendingAction: OpsPendingActionView = {
+  id: 5, threadId: 1, toolName: 'confirm_shipment', summary: '订单 123 发货', risk: 'medium',
+  status: 'pending', resultSummary: '', createdAt: 1_700_000_200_000, expiresAt: 0, resolvedAt: 0,
+};
+
+afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
+
+describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片关联与加载更早消息。 */ () => {
+  test('管理员右、Agent 左、系统居中并渲染关联确认卡片', /* 当前测试验证消息对齐与卡片挂载。 */ () => {
+    // onConfirm 是确认回调替身。
+    const onConfirm = vi.fn();
+    render(
+      <OpsMessageList
+        messages={[systemMessage, agentMessage, adminMessage]}
+        pendingActions={[pendingAction]}
+        hasMore={false}
+        onLoadOlder={vi.fn()}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('ops-message-admin').className).toContain('justify-end');
+    expect(screen.getByTestId('ops-message-agent').className).toContain('justify-start');
+    expect(screen.getByTestId('ops-message-system').className).toContain('justify-center');
+    expect(screen.getByTestId('pending-action-card')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+    expect(onConfirm).toHaveBeenCalledWith(5);
+  });
+
+  test('有待加载历史时展示加载更早入口', /* 当前测试验证分页入口。 */ () => {
+    // onLoadOlder 是加载更早消息回调替身。
+    const onLoadOlder = vi.fn();
+    render(
+      <OpsMessageList
+        messages={[adminMessage]}
+        pendingActions={[]}
+        hasMore
+        onLoadOlder={onLoadOlder}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '加载更早' }));
+    expect(onLoadOlder).toHaveBeenCalledTimes(1);
+  });
+
+  test('空消息展示空态', /* 当前测试验证无消息时的提示。 */ () => {
+    render(<OpsMessageList messages={[]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByText('暂无消息')).toBeTruthy();
+  });
+});

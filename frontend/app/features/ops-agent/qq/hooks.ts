@@ -1,12 +1,17 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { getOpsConversations,getOpsMessages,sendOpsMessage } from './api';
 import type { OpsConversation,OpsMessage } from './models';
-import { isSettingsAbortError,settingsErrorMessage } from './state';
 
 /** CONVERSATION_PAGE_SIZE 是运营会话列表单页条数。 */
 const CONVERSATION_PAGE_SIZE = 20;
 /** MESSAGE_PAGE_SIZE 是单个运营会话消息单页条数。 */
 const MESSAGE_PAGE_SIZE = 30;
+
+/** isOpsAbortError 判断错误是否来自主动取消，取消不向页面展示。 */
+const isOpsAbortError = (error: unknown): boolean => error instanceof Error && error.message === '请求已取消';
+
+/** opsErrorMessage 提取用户可见错误文本；非 Error 使用回退文案。 */
+const opsErrorMessage = (error: unknown, fallback: string): string => (error instanceof Error && error.message ? error.message : fallback);
 
 /** 运营 Agent 对话区的 Hook 返回值。 */
 export interface UseOpsConversationsResult {
@@ -127,8 +132,8 @@ export const useOpsConversations = (): UseOpsConversationsResult => {
         setConversationsHasMore(response.totalPages > response.page);
       })
       .catch(/* error 是会话列表读取失败或取消原因；取消不提示。 */ error => {
-        if (sequence !== conversationsSequence.current || isSettingsAbortError(error)) return;
-        setConversationsError(settingsErrorMessage(error, '读取运营会话失败'));
+        if (sequence !== conversationsSequence.current || isOpsAbortError(error)) return;
+        setConversationsError(opsErrorMessage(error, '读取运营会话失败'));
       })
       .finally(/* 当前回调在会话列表读取结束后收敛加载标记。 */ () => {
         if (sequence === conversationsSequence.current) setConversationsLoading(false);
@@ -162,8 +167,8 @@ export const useOpsConversations = (): UseOpsConversationsResult => {
         setMessagesHasMore(response.hasMore);
       })
       .catch(/* error 是消息读取失败或取消原因；取消不提示。 */ error => {
-        if (sequence !== messagesSequence.current || isSettingsAbortError(error)) return;
-        setMessagesError(settingsErrorMessage(error, '读取运营消息失败'));
+        if (sequence !== messagesSequence.current || isOpsAbortError(error)) return;
+        setMessagesError(opsErrorMessage(error, '读取运营消息失败'));
       })
       .finally(/* 当前回调在消息读取结束后收敛加载标记。 */ () => {
         if (sequence === messagesSequence.current) setMessagesLoading(false);
@@ -232,8 +237,8 @@ export const useOpsConversations = (): UseOpsConversationsResult => {
       }
       return true;
     } catch (/* error 是发送失败或取消原因；取消不提示，真实失败留在页面上供重试。 */ error) {
-      if (controller.signal.aborted || isSettingsAbortError(error)) return false;
-      setSendError(settingsErrorMessage(error, '发送消息失败'));
+      if (controller.signal.aborted || isOpsAbortError(error)) return false;
+      setSendError(opsErrorMessage(error, '发送消息失败'));
       return false;
     } finally {
       if (!controller.signal.aborted) setSending(false);

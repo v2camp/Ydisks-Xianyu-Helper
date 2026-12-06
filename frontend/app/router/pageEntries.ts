@@ -13,6 +13,7 @@ export const pageEntryFiles: readonly string[] = [
   'app/features/connectors/pages/Connectors.tsx',
   'app/features/connectors/pages/NotificationCenter.tsx',
   'app/features/connectors/pages/SystemAlerts.tsx',
+  'app/features/ops-agent/pages/OpsAgent.tsx',
   'app/features/orders/pages/OrderList.tsx',
   'app/features/rules/pages/Rules.tsx',
   'app/features/session/pages/SessionGate.tsx',

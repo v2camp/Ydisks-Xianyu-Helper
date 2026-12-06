@@ -4,10 +4,8 @@ import { DependencyRow } from '../../../../shared/ui/DependencyRow';
 import { PageHeader } from '../../../../shared/ui/PageHeader';
 import { PageShell } from '../../../../shared/ui/PageShell';
 import { SaveBar } from '../../../../shared/ui/SaveBar';
-import { SectionHeader } from '../../../../shared/ui/SectionHeader';
 import { isQQConnectorReady } from '../api';
 import { useUserIntegrations } from '../../../../shared/async/useUserIntegrations';
-import { OpsConversationPanel } from '../components/OpsConversationPanel';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 
 /** OpsAgentProps 描述运营 Agent 页可选的跨页跳转能力。 */
@@ -73,18 +71,7 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate }) => {
         )}
       />
 
-      {/* 会话区是页面主体：左会话列表、右消息与人工发送，优先占据第一屏。 */}
-      <section className="space-y-4">
-        <SectionHeader
-          icon={Radio}
-          tone="violet"
-          title="QQ 会话"
-          description="手动刷新，不轮询；发送成功后才落库，失败会保留输入原文"
-        />
-        <OpsConversationPanel credentialsReady={credentialsReady} />
-      </section>
-
-      {/* 设置区是附属配件：默认收起，展开后才占用空间。 */}
+      {/* 设置区是页面主体：QQ 会话已迁入运营 Agent 页，本页只保留入站命令配置。 */}
       <SettingsDisclosure
         icon={ShieldCheck}
         tone="violet"

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
-import { OpsConversationPanel } from './OpsConversationPanel';
-import { getOpsConversations,getOpsMessages,sendOpsMessage } from '../api';
-import type { OpsConversation,OpsMessage } from '../models';
+import { QQConversationPanel } from './QQConversationPanel';
+import { getOpsConversations,getOpsMessages,sendOpsMessage } from '../qq/api';
+import type { OpsConversation,OpsMessage } from '../qq/models';
 
-vi.mock('../api', /* opsPanelApiMockFactory 提供运营对话面板的确定性 API 替身。 */ () => ({
+vi.mock('../qq/api', /* opsPanelApiMockFactory 提供运营对话面板的确定性 API 替身。 */ () => ({
   getOpsConversations: vi.fn(),
   getOpsMessages: vi.fn(),
   sendOpsMessage: vi.fn(),
@@ -50,9 +50,9 @@ beforeEach(/* 当前回调重置运营面板 API 替身的默认成功响应。 
 
 afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
 
-describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息方向、来源标注与人工输入限制。 */ () => {
+describe('QQConversationPanel', /* 当前测试组验证会话列表、消息方向、来源标注与人工输入限制。 */ () => {
   test('会话项按群聊/单聊展示 openid 前缀，消息标注来源', /* 当前测试验证列表标签与出站来源文案。 */ async () => {
-    render(<OpsConversationPanel credentialsReady />);
+    render(<QQConversationPanel credentialsReady />);
     expect(await screen.findByText('群 · GROUP-OP')).toBeTruthy();
     expect(screen.getByText('用户 · USER-OPE')).toBeTruthy();
     fireEvent.click(screen.getByText('群 · GROUP-OP'));
@@ -64,7 +64,7 @@ describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息�
   });
 
   test('凭据未就绪时禁用输入并提示先配置 QQ 机器人', /* 当前测试验证凭据依赖被显式阻断。 */ async () => {
-    render(<OpsConversationPanel credentialsReady={false} />);
+    render(<QQConversationPanel credentialsReady={false} />);
     fireEvent.click(await screen.findByText('群 · GROUP-OP'));
     expect(await screen.findByText('先在连接器页配置 QQ 机器人')).toBeTruthy();
     // input 是人工消息输入框，凭据未就绪时必须禁用。
@@ -74,7 +74,7 @@ describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息�
   });
 
   test('Enter 发送成功并清空输入', /* 当前测试验证快捷键发送与成功清空。 */ async () => {
-    render(<OpsConversationPanel credentialsReady />);
+    render(<QQConversationPanel credentialsReady />);
     fireEvent.click(await screen.findByText('群 · GROUP-OP'));
     // input 是人工消息输入框。
     const input = await screen.findByLabelText('发送运营消息') as HTMLTextAreaElement;
@@ -85,7 +85,7 @@ describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息�
   });
 
   test('Shift+Enter 只换行不发送', /* 当前测试验证组合键不会误触发发送。 */ async () => {
-    render(<OpsConversationPanel credentialsReady />);
+    render(<QQConversationPanel credentialsReady />);
     fireEvent.click(await screen.findByText('群 · GROUP-OP'));
     // input 是人工消息输入框。
     const input = await screen.findByLabelText('发送运营消息') as HTMLTextAreaElement;
@@ -96,7 +96,7 @@ describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息�
   });
 
   test('输入长度受 1500 字符上限约束并显示计数', /* 当前测试验证超长输入被截断且计数同步。 */ async () => {
-    render(<OpsConversationPanel credentialsReady />);
+    render(<QQConversationPanel credentialsReady />);
     fireEvent.click(await screen.findByText('群 · GROUP-OP'));
     // input 是人工消息输入框。
     const input = await screen.findByLabelText('发送运营消息') as HTMLTextAreaElement;
@@ -109,7 +109,7 @@ describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息�
 
   test('发送失败保留输入原文并展示错误', /* 当前测试验证失败不清空用户已输入的内容。 */ async () => {
     sendMock.mockRejectedValueOnce(new Error('发送失败了'));
-    render(<OpsConversationPanel credentialsReady />);
+    render(<QQConversationPanel credentialsReady />);
     fireEvent.click(await screen.findByText('群 · GROUP-OP'));
     // input 是人工消息输入框。
     const input = await screen.findByLabelText('发送运营消息') as HTMLTextAreaElement;
@@ -121,7 +121,7 @@ describe('OpsConversationPanel', /* 当前测试组验证会话列表、消息�
 
   test('空列表与空消息展示可解释空态', /* 当前测试验证没有数据时不渲染空白区域。 */ async () => {
     conversationsMock.mockResolvedValue({ conversations: [], total: 0, page: 1, pageSize: 20, totalPages: 0 });
-    render(<OpsConversationPanel credentialsReady />);
+    render(<QQConversationPanel credentialsReady />);
     expect(await screen.findByText('暂无会话')).toBeTruthy();
     expect(screen.getByText('选择左侧会话查看消息')).toBeTruthy();
   });

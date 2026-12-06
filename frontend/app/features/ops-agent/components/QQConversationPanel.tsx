@@ -1,14 +1,14 @@
 import { Loader2,MessageSquare,RefreshCw,Send } from 'lucide-react';
 import React,{ useCallback,useState } from 'react';
 import { formatLocalDateTime } from '../../../../dateTime';
-import { useOpsConversations } from '../opsHooks';
-import type { OpsConversation,OpsMessage } from '../models';
+import { useOpsConversations } from '../qq/hooks';
+import type { OpsConversation,OpsMessage } from '../qq/models';
 
 /** MAX_MESSAGE_LENGTH 是与服务端一致的单条人工消息字符上限。 */
 export const MAX_MESSAGE_LENGTH = 1500;
 
-/** OpsConversationPanelProps 描述运营对话区的外部依赖状态。 */
-export interface OpsConversationPanelProps {
+/** QQConversationPanelProps 描述 QQ 运营对话区的外部依赖状态。 */
+export interface QQConversationPanelProps {
   /** credentialsReady 表示 QQ 机器人凭据是否就绪；未就绪时禁用发送并提示去连接器页配置。 */
   credentialsReady: boolean;
 }
@@ -23,8 +23,8 @@ const conversationLabel = (conversation: OpsConversation): string => {
 /** outboundSourceLabel 把出站消息来源归一为「命令回复」或「人工」。 */
 const outboundSourceLabel = (message: OpsMessage): string => (message.source === 'operator' ? '人工' : '命令回复');
 
-/** OpsConversationPanel 渲染运营 Agent 的会话列表、消息流与 Web 人工发送入口；手动刷新，不做轮询。 */
-export const OpsConversationPanel: React.FC<OpsConversationPanelProps> = ({ credentialsReady }) => {
+/** QQConversationPanel 渲染运营 Agent 的 QQ 会话列表、消息流与 Web 人工发送入口；手动刷新，不做轮询。 */
+export const QQConversationPanel: React.FC<QQConversationPanelProps> = ({ credentialsReady }) => {
   // ops 是运营对话区的会话分页、消息分页与人工发送状态。
   const {
     conversations, conversationsLoading, conversationsError, conversationsHasMore,
@@ -229,4 +229,4 @@ export const OpsConversationPanel: React.FC<OpsConversationPanelProps> = ({ cred
   );
 };
 
-export default OpsConversationPanel;
+export default QQConversationPanel;
