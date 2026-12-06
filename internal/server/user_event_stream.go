@@ -80,7 +80,12 @@ func (s *Server) serveUserEventStream(w http.ResponseWriter, r *http.Request, pr
 			for _, stop := range unsubscribes { // stop 是已建立订阅的幂等取消函数。
 				stop()
 			}
-			writeErr(w, http.StatusServiceUnavailable, "实时事件服务未启用")
+			// 订阅不可用按 503 处理，其余仓储或实现错误按 500 处理，保持既有聊天 WS 语义。
+			if errors.Is(err, chatapp.ErrSubscriptionUnavailable) {
+				writeErr(w, http.StatusServiceUnavailable, "实时事件服务未启用")
+			} else {
+				writeErr(w, http.StatusInternalServerError, "订阅实时事件失败")
+			}
 			return
 		}
 		subscriptions = append(subscriptions, frames)
