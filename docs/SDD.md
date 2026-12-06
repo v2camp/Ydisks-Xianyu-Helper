@@ -148,8 +148,8 @@
 | G1 | 聊天内 AI 来源标记：`chat_messages.source`、引擎来源传播、内联 AI 徽标 | `在树` | 工作树 `feat/customer-agent-p1`，迁移 `00072`；来源缺失落 `unknown`，人工发送在 `CreateOutgoingMedia` 写 `manual`。AI 图片回复仍为 `unknown`（AI 不产图，关键词图片未覆盖） |
 | G2 | 聊天内 AI 诊断：三态结论 + 决策/生成记录只读查询 | `在树` | 工作树 `feat/customer-agent-p1`；`GET /api/v1/chat/ai-diagnosis`，受 `retention.go` 30 天清理约束 |
 | G3 | 会话级暂停 AI 回复 | `在树` | 工作树 `feat/customer-agent-p2`，迁移 `00073` 加 `chat_sessions.ai_paused_until`（0/‑1/正数三值）；闸门在 `canAutoReply` 商品归属之后，不写 `ai_decision_log`；`PUT /api/v1/chat/ai-control`；受影响核心链路文件覆盖率均 100% |
-| G4 | 客服配置抽屉由应用壳注入 | 未开始 | Plan 3；受 `featureArchitecture.test.ts` 与分片预算约束 |
-| G5 | 试跑沙箱（模拟器） | 未开始 | Plan 4；须走 `ApplyReplyGuardsForEval`，全程只读不写归因表 |
+| G4 | 客服配置抽屉由应用壳注入 | `在树` | 工作树 `feat/customer-agent-p3`；`CustomerAgent` 新增 `embedded` 形态，壳以 prop 注入并 `Suspense` 懒加载；`Chat` 分片 31.91 kB，预算未破 |
+| G5 | 试跑沙箱（模拟器） | `在树` | 工作树 `feat/customer-agent-p3`；`POST /api/v1/chat/ai-simulate`，复用 `ExportPromptSnapshot` + `ApplyReplyGuardsForEval`，全程只读；未接管时不调用模型。**偏离设计文档两处**：路由放 chat 组（归属校验）而非 `agent/support`，未加管理员门 |
 
 ## 2. 索引：方案与设计文档
 
