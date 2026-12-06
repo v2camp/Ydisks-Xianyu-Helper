@@ -45,3 +45,22 @@ func TestAccountToolsRegisterIntoSharedRegistry(t *testing.T) {
 		}
 	}
 }
+
+// TestOrderToolsRegisterIntoSharedRegistry 验证订单、分析与异常域工具可共享注册。
+func TestOrderToolsRegisterIntoSharedRegistry(t *testing.T) {
+	// registry 是共享工具注册表。
+	registry := toolkit.NewRegistry()
+	// orders、analytics、issues 是零值可用的订单、分析与异常域假端口。
+	orders, analytics, issues := &fakeOrderPorts{}, &fakeAnalyticsPorts{}, &fakeIssuePorts{}
+	RegisterOrderTools(registry, orders, analytics, issues)
+	// required 是运营 Agent 依赖的订单、分析与异常工具名。
+	required := []string{"order_list", "order_get", "order_refresh_single", "analytics_dashboard", "issue_list"}
+	// name 是当前要核对的工具名。
+	for _, name := range required {
+		// present 表示当前工具是否已登记。
+		_, present := registry.Lookup(name)
+		if !present {
+			t.Fatalf("共享注册表缺少订单工具 %s，现有=%v", name, registry.Names())
+		}
+	}
+}
