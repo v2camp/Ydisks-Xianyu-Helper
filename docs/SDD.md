@@ -160,6 +160,7 @@
 | `docs/architecture/agent-console-split-plan.md` | Agent 控制台拆分与运营 Agent 对话模块设计 | 已落地（v1.0.42-local-20261120） |
 | `docs/superpowers/specs/2026-12-06-ops-agent-chat-design.md` | 运营 Agent 后台对话、按日会话、多通道与写操作确认设计 | 方案态（规格已确认） |
 | `docs/superpowers/plans/2026-12-06-ops-agent-chat-backend-foundation-plan.md` | 运营 Agent Plan 1：工具目录、实时 Hub 与 WS 多路复用 | 方案态（工作树 `feat/ops-agent-chat` 执行完成，未合并） |
+| `docs/superpowers/plans/2026-12-06-ops-agent-chat-thread-kernel-plan.md` | 运营 Agent Plan 2A：按日会话内核与 Web API | 方案态（待执行） |
 | `docs/architecture/tenant-integration-assets-plan.md` | 租户级集成资产归属与迁移方案 | `在树`（实现 `106da63b`，合并 `0ff3e566`；运行镜像未部署） |
 | `docs/architecture/system-notification-isolation-plan.md` | 系统通知隔离与站内通知中心方案 | `在树`（合并 `403db339`；运行镜像未部署） |
 | `docs/slider-captcha-frozen-spec.md` | 滑块验证码冻结规范 | 长期冻结，禁止改动 |
