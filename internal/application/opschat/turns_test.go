@@ -1,0 +1,70 @@
+package opschat
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeTurnRunner 是可控的 Agent 回合替身。
+type fakeTurnRunner struct {
+	// started 在 Run 开始时关闭，便于测试等待回合启动。
+	started chan struct{}
+	// release 关闭后 Run 才返回。
+	release chan struct{}
+	// reply 是 Run 的回复正文。
+	reply string
+	// err 是 Run 的错误。
+	err error
+	// once 保证 started 只关闭一次。
+	once sync.Once
+}
+
+// Run 阻塞到 release 关闭后返回预置结果。
+func (r *fakeTurnRunner) Run(context.Context, TurnInput) (string, error) {
+	r.once.Do(func() { close(r.started) })
+	<-r.release
+	return r.reply, r.err
+}
+
+// TestThreadServiceTurnSingleFlight 验证回合运行期间的第二次发送被拒绝，完成后写入 Agent 回复。
+func TestThreadServiceTurnSingleFlight(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// publisher 是记录事件的测试发布器。
+	publisher := &fakeThreadPublisher{}
+	// runner 是受控的 Agent 回合替身。
+	runner := &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{}), reply: "完成"}
+	// service 是装配回合运行时的线程服务。
+	service := NewThreadServiceWithTurns(repository, publisher, runner, context.Background())
+	service.SetClock(func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local) })
+	defer service.Close()
+	// 首次发送应成功并启动回合。
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "查一下销量"); err != nil {
+		t.Fatalf("首次发送失败: %v", err)
+	}
+	select {
+	case <-runner.started:
+	case <-time.After(time.Second):
+		t.Fatalf("回合未启动")
+	}
+	// 运行中发送应返回单飞冲突。
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "第二条"); !errors.Is(err, ErrTurnInProgress) {
+		t.Fatalf("运行中发送应 409 语义，实际=%v", err)
+	}
+	close(runner.release)
+	// 等待 Agent 回复落库与状态事件。
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		// message 是待检查发言方与正文的线程消息。
+		for _, message := range repository.messages {
+			if message.Actor == "agent" && message.Content == "完成" {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("未写入 Agent 回复: %+v", repository.messages)
+}

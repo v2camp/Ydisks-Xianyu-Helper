@@ -532,10 +532,15 @@ func (s *ThreadService) appendSystemMessage(ctx context.Context, threadID, userI
 修改 `SendAdminMessage`，在取/建线程后、落库前检查单飞，并在落库后启动回合：
 
 ```go
-	// turnCtx、started 是本次回合上下文与单飞结果。
-	turnCtx, started := s.startTurn(thread.ID)
-	if !started {
-		return ThreadMessage{}, Thread{}, ErrTurnInProgress
+	// turnCtx 是本次回合上下文；未装配回合运行时时保持 Plan 2A 的纯落库行为。
+	var turnCtx context.Context
+	if s.turns != nil {
+		// started 表示本次是否成功占用线程单飞槽。
+		var started bool
+		turnCtx, started = s.startTurn(thread.ID)
+		if !started {
+			return ThreadMessage{}, Thread{}, ErrTurnInProgress
+		}
 	}
 ```
 

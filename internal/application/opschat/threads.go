@@ -109,6 +109,8 @@ type ThreadEvent struct {
 	ThreadID int64
 	// Message 是关联消息；非消息事件可为空。
 	Message *ThreadMessage
+	// Status 是运行状态：running、completed 或 failed；仅 ops.agent_status 事件使用。
+	Status string
 }
 
 // ThreadRepository 定义线程用例需要的最小持久化能力。
@@ -141,6 +143,8 @@ type ThreadService struct {
 	publisher ThreadPublisher
 	// clock 返回当前时刻；nil 时使用系统时间。
 	clock func() time.Time
+	// turns 是回合运行时；nil 表示当前服务不执行 Agent。
+	turns *turnRuntime
 }
 
 // NewThreadService 构造线程应用服务。
@@ -205,15 +209,35 @@ func (s *ThreadService) SendAdminMessage(ctx context.Context, userID int64, cont
 	if err != nil {
 		return ThreadMessage{}, Thread{}, err
 	}
+	// turnCtx 是本次回合上下文；未装配回合运行时时保持 Plan 2A 的纯落库行为。
+	var turnCtx context.Context
+	if s.turns != nil {
+		// started 表示本次是否成功占用线程单飞槽。
+		var started bool
+		turnCtx, started = s.startTurn(thread.ID)
+		if !started {
+			return ThreadMessage{}, Thread{}, ErrTurnInProgress
+		}
+	}
 	// message、updated 是落库后的消息与线程快照；err 是写入错误。
 	message, updated, err := s.repository.AppendMessage(ctx, userID, ThreadMessage{
 		ThreadID: thread.ID, Actor: "admin", SourceChannel: "web", Direction: "inbound", Content: text, Status: "sent",
 	}, at)
 	if err != nil {
+		// 已占用单飞槽时释放，避免线程永久卡在 ErrTurnInProgress。
+		if turnCtx != nil {
+			s.finishTurn(ctx, thread.ID, userID, "failed")
+		}
 		return ThreadMessage{}, Thread{}, err
 	}
 	if s.publisher != nil {
 		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: thread.ID, Message: &message})
+	}
+	if s.turns != nil {
+		if s.publisher != nil {
+			s.publisher.Publish(userID, ThreadEvent{Type: "ops.agent_status", ThreadID: thread.ID, Status: "running"})
+		}
+		go s.runTurn(turnCtx, thread.ID, userID)
 	}
 	return message, updated, nil
 }
