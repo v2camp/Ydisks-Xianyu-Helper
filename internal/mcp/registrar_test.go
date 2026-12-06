@@ -64,3 +64,22 @@ func TestOrderToolsRegisterIntoSharedRegistry(t *testing.T) {
 		}
 	}
 }
+
+// TestAIToolsRegisterIntoSharedRegistry 验证 AI 回复设置工具可共享注册。
+func TestAIToolsRegisterIntoSharedRegistry(t *testing.T) {
+	// registry 是共享工具注册表。
+	registry := toolkit.NewRegistry()
+	// ports 是零值可用的设置与 AI 域假端口。
+	ports := &fakeSettingsPorts{}
+	RegisterAITools(registry, ports)
+	// required 是运营 Agent 依赖的 AI 回复设置工具名。
+	required := []string{"ai_reply_list", "ai_reply_get", "ai_reply_set"}
+	// name 是当前要核对的 AI 工具名。
+	for _, name := range required {
+		// present 表示当前 AI 工具是否已登记。
+		_, present := registry.Lookup(name)
+		if !present {
+			t.Fatalf("共享注册表缺少 AI 工具 %s，现有=%v", name, registry.Names())
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	settingsapp "xianyu-go/internal/application/settings"
 
 	"xianyu-go/internal/capability"
+	"xianyu-go/internal/toolkit"
 )
 
 // aiReplySettingsDTO 是账号级 AI 回复设置摘要视图；不含模型地址、API 密钥等系统秘密。
@@ -63,12 +64,19 @@ type aiConnectionResult struct {
 	Note string `json:"note"`
 }
 
-// RegisterAITools 注册 AI 助手域全部工具。
+// RegisterAITools 保留 MCP 端点方法形态，转发到共享注册器实现。
+// p 是设置应用用例端口，nil 时跳过注册以支持部分能力装配。
 func (e *Endpoint) RegisterAITools(p capability.SettingsPorts) {
+	RegisterAITools(e, p)
+}
+
+// RegisterAITools 把 AI 助手域全部工具登记到任意注册器；MCP 与运营 Agent 共用。
+// r 是工具注册器，nil 时由具体实现自行忽略；p 是设置应用用例端口，nil 时跳过注册。
+func RegisterAITools(r toolkit.Registrar, p capability.SettingsPorts) {
 	if p == nil {
 		return
 	}
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name: "ai_reply_list",
 			Description: "列出全部账号的 AI 回复设置摘要（开关、折扣上限、砍价轮次与自定义提示词）。" +
