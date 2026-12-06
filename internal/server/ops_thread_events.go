@@ -84,6 +84,10 @@ func newOpsThreadEventFrame(event opschatapp.ThreadEvent) map[string]any {
 	if event.PendingAction != nil {
 		frame["pending_action"] = newOpsPendingActionDTO(*event.PendingAction)
 	}
+	// 运行状态事件必须携带 status，否则前端无法结束「Agent 正在处理」状态。
+	if event.Status != "" {
+		frame["status"] = event.Status
+	}
 	return frame
 }
 

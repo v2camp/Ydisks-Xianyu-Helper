@@ -39,6 +39,39 @@ func TestOpsThreadEventProviderEncodesMessages(t *testing.T) {
 	}
 }
 
+// TestOpsThreadEventProviderEncodesAgentStatus 验证运行状态事件被编码为带 status 的 ops.agent_status 帧。
+func TestOpsThreadEventProviderEncodesAgentStatus(t *testing.T) {
+	// hub 是测试事件 Hub，测试结束后统一关闭。
+	hub := realtime.NewHub[opschatapp.ThreadEvent]()
+	defer hub.Close()
+	// provider 是待测事件适配器。
+	provider := opsThreadEventProvider{hub: hub}
+	// frames、stop、err 是帧通道、停止函数与订阅错误。
+	frames, stop, err := provider.Subscribe(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("订阅失败: %v", err)
+	}
+	defer stop()
+	hub.Publish(7, opschatapp.ThreadEvent{Type: "ops.agent_status", ThreadID: 3, Status: "completed"})
+	select {
+	case frame := <-frames: // frame 是适配器编码后的原始 JSON 帧。
+		// decoded 是解析后的帧字段，用于断言事件类型、线程与运行状态。
+		var decoded map[string]any
+		// err 是 JSON 解析结果，同时用于断言帧格式合法。
+		if err := json.Unmarshal(frame, &decoded); err != nil || decoded["type"] != "ops.agent_status" {
+			t.Fatalf("状态帧编码错误: %s err=%v", frame, err)
+		}
+		if decoded["status"] != "completed" {
+			t.Fatalf("状态帧缺少 status: %s", frame)
+		}
+		if decoded["thread_id"] != float64(3) {
+			t.Fatalf("状态帧线程主键错误: %s", frame)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("未收到状态帧")
+	}
+}
+
 // TestOpsThreadEventProviderEncodesPendingAction 验证动作事件被编码为 ops.pending_action 帧。
 func TestOpsThreadEventProviderEncodesPendingAction(t *testing.T) {
 	// hub 是测试事件 Hub，测试结束后统一关闭。
