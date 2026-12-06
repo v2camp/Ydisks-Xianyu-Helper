@@ -77,6 +77,12 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	exec(`INSERT INTO ops_thread_messages (thread_id,actor,direction,content,created_at) VALUES ((SELECT id FROM ops_threads WHERE user_id=? AND thread_date=?),?,?,?,?)`,
 		uid, "2026-12-05", "admin", "inbound", "近期线程消息", freshMillis)
 
+	// —— 运营待确认动作与动作审计：按毫秒列清理，应先于线程消息删除 ——
+	exec(`INSERT INTO ops_pending_actions (user_id,thread_id,tool_name,arguments_json,summary,risk,status,result_summary,created_at,expires_at,resolved_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, uid, 1, "item_update", "{}", "旧动作", "write", "succeeded", "", expiredMillis, expiredMillis, expiredMillis)
+	exec(`INSERT INTO ops_action_audit (user_id,thread_id,pending_action_id,tool_name,arguments_json,risk,decision,result,error_kind,created_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`, uid, 1, 1, "item_update", "{}", "write", "confirmed", "succeeded", "", expiredMillis)
+
 	// report、err 是本次清理的逐表删除行数与失败原因。
 	report, err := s.CleanupRetention(ctx, 30)
 	if err != nil {
@@ -91,8 +97,12 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 		report.SecurityAuditLogs != 1 || report.MCPCallAudit != 1 || report.RenewalLogs != 1 {
 		t.Fatalf("日志表删除行数异常: %+v", report)
 	}
-	if report.Total() != 11 {
-		t.Fatalf("总删除行数=%d want 11", report.Total())
+	if report.Total() != 13 {
+		t.Fatalf("总删除行数=%d want 13", report.Total())
+	}
+	// 运营动作与审计各删一条超期行。
+	if report.OpsPendingActions != 1 || report.OpsActionAudits != 1 {
+		t.Fatalf("运营动作删除行数异常: %+v", report)
 	}
 	// 运营线程：删除一条超期消息与随后变空的超期线程。
 	if report.OpsThreadMessages != 1 || report.OpsThreads != 1 {
@@ -113,6 +123,8 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	countRows(t, s, `SELECT COUNT(*) FROM ops_thread_messages`, 1, "仅保留一条近期线程消息")
 	countRows(t, s, `SELECT COUNT(*) FROM ops_threads WHERE thread_date='2026-12-05'`, 1, "近期运营线程应保留")
 	countRows(t, s, `SELECT COUNT(*) FROM ops_threads WHERE thread_date='2025-10-01'`, 0, "超期空运营线程应删除")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_pending_actions`, 0, "超期运营待确认动作应删除")
+	countRows(t, s, `SELECT COUNT(*) FROM ops_action_audit`, 0, "超期运营动作审计应删除")
 }
 
 // TestCleanupRetentionSkipsWhenDisabled 验证非正保留天数整体跳过，不做任何删除。

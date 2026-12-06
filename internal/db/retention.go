@@ -49,6 +49,10 @@ type RetentionReport struct {
 	OpsThreadMessages int64
 	// OpsThreads 是本次删除的无消息超期运营线程行数。
 	OpsThreads int64
+	// OpsPendingActions 是本次删除的超期运营待确认动作行数。
+	OpsPendingActions int64
+	// OpsActionAudits 是本次删除的超期运营动作审计行数。
+	OpsActionAudits int64
 }
 
 // Total 返回本次清理删除的总行数。
@@ -56,7 +60,8 @@ func (r RetentionReport) Total() int64 {
 	return r.ChatMessages + r.ChatSessions + r.WSMessages + r.AccountLoginLogs +
 		r.RiskControlLogs + r.SecurityAuditLogs + r.MCPCallAudit + r.RenewalLogs +
 		r.AIDecisionLog + r.AIGenerationLog + r.AutomationRunSteps +
-		r.OpsMessages + r.OpsConversations + r.OpsThreadMessages + r.OpsThreads
+		r.OpsMessages + r.OpsConversations + r.OpsThreadMessages + r.OpsThreads +
+		r.OpsPendingActions + r.OpsActionAudits
 }
 
 // CleanupRetention 按保留天数清理消息与全部日志表，返回逐表删除行数。
@@ -181,6 +186,19 @@ func (s *Store) CleanupRetention(ctx context.Context, retentionDays int) (Retent
 		return report, err
 	}
 	report.OpsConversations = opsConversations
+
+	// 动作审计与待确认动作按毫秒列清理；先于线程消息删除，避免留下无来源的动作行。
+	actionAudits, err := s.deleteBefore(ctx, `DELETE FROM ops_action_audit WHERE created_at < ?`, cutoffMillis)
+	if err != nil {
+		return report, err
+	}
+	report.OpsActionAudits = actionAudits
+	// pendingActions、err 是待确认动作删除行数与失败原因。
+	pendingActions, err := s.deleteBefore(ctx, `DELETE FROM ops_pending_actions WHERE created_at < ?`, cutoffMillis)
+	if err != nil {
+		return report, err
+	}
+	report.OpsPendingActions = pendingActions
 
 	// 运营后台线程消息按毫秒列删除；先删消息再删空线程，保证「无消息」判定读到删除后的真实消息集。
 	threadMessages, err := s.deleteBefore(ctx, `DELETE FROM ops_thread_messages WHERE created_at < ?`, cutoffMillis)
