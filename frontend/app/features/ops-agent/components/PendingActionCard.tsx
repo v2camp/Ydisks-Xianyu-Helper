@@ -43,10 +43,10 @@ export const PendingActionCard: React.FC<PendingActionCardProps> = ({ action, on
   const actionable = action.status === 'pending' && !expired;
 
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4" data-testid="pending-action-card">
+    <div className="rounded-xl border border-warning-200 bg-warning-50 p-4" data-testid="pending-action-card">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
           <div>
             <div className="text-sm font-bold text-slate-900">{action.toolName || '未命名工具'}</div>
             <div className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-slate-600">{action.summary || '无参数摘要'}</div>
@@ -67,7 +67,7 @@ export const PendingActionCard: React.FC<PendingActionCardProps> = ({ action, on
           type="button"
           onClick={/* 点击确认执行该动作并把主键交给页面。 */ () => onConfirm(action.id)}
           disabled={!actionable}
-          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          className="inline-flex items-center gap-1 rounded-lg bg-success-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-success-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <Check className="h-3 w-3" />
           确认执行

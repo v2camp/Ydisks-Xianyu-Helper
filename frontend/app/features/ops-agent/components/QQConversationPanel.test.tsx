@@ -2,10 +2,10 @@
 import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import { QQConversationPanel } from './QQConversationPanel';
-import { getOpsConversations,getOpsMessages,sendOpsMessage } from '../qq/api';
+import { getOpsConversations,getOpsMessages,sendOpsMessage } from '../api';
 import type { OpsConversation,OpsMessage } from '../qq/models';
 
-vi.mock('../qq/api', /* opsPanelApiMockFactory 提供运营对话面板的确定性 API 替身。 */ () => ({
+vi.mock('../api', /* opsPanelApiMockFactory 提供运营对话面板的确定性 API 替身。 */ () => ({
   getOpsConversations: vi.fn(),
   getOpsMessages: vi.fn(),
   sendOpsMessage: vi.fn(),

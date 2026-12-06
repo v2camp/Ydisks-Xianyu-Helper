@@ -2,6 +2,7 @@
 import { cleanup,fireEvent,render,screen } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import OpsAgent from './OpsAgent';
+import QQCommandChannelSection from '../components/QQCommandChannelSection';
 import { useOpsAutoApprove,useOpsChannels,useOpsThreads } from '../hooks';
 import type { UseOpsAutoApproveResult,UseOpsChannelsResult,UseOpsThreadsResult } from '../hooks';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from '../models';
@@ -128,6 +129,14 @@ const buildIntegrationsState = (overrides: Partial<UserIntegrationsState> = {}):
   ...overrides,
 });
 
+/** renderOpsAgent 渲染运营页并注入真实旧 QQ 通道区，覆盖折叠后按需渲染入口。 */
+const renderOpsAgent = (): ReturnType<typeof render> => render(<OpsAgent QQCommandChannel={QQCommandChannelSection} />);
+
+/** expandQQSection 展开旧 QQ 命令通道折叠区，触发按需组件渲染。 */
+const expandQQSection = (): void => {
+  fireEvent.click(screen.getByText('QQ 命令通道（现有）'));
+};
+
 afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
 
 beforeEach(/* 当前回调重置各 Hook 替身的默认返回值。 */ () => {
@@ -140,7 +149,7 @@ beforeEach(/* 当前回调重置各 Hook 替身的默认返回值。 */ () => {
 
 describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、运行中禁用、确认卡片与通道状态。 */ () => {
   test('渲染今日线程、消息、输入框、通道选择器与免授权开关', /* 当前测试验证页面主体结构。 */ () => {
-    render(<OpsAgent />);
+    renderOpsAgent();
     expect(screen.getByText(todayLabel)).toBeTruthy();
     expect(screen.getByText('管理员消息')).toBeTruthy();
     expect(screen.getByPlaceholderText('输入消息，Enter 发送')).toBeTruthy();
@@ -150,7 +159,7 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
 
   test('选中历史线程时输入框禁用并显示历史只读提示', /* 当前测试验证历史线程只读。 */ () => {
     threadsHook.mockReturnValue(buildThreadsState({ selectedThread: historicalThread, messages: [], pendingActions: [] }));
-    render(<OpsAgent />);
+    renderOpsAgent();
     // input 是历史线程下的输入框，必须禁用并给出只读提示。
     const input = screen.getByPlaceholderText('历史会话只读') as HTMLTextAreaElement;
     expect(input.disabled).toBe(true);
@@ -158,7 +167,7 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
 
   test('Agent 运行中显示处理提示并禁用发送', /* 当前测试验证运行中互斥。 */ () => {
     threadsHook.mockReturnValue(buildThreadsState({ agentStatus: 'running' }));
-    render(<OpsAgent />);
+    renderOpsAgent();
     expect(screen.getByText('Agent 正在处理')).toBeTruthy();
     expect((screen.getByPlaceholderText('输入消息，Enter 发送') as HTMLTextAreaElement).disabled).toBe(true);
   });
@@ -167,7 +176,7 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     // confirmAction 是确认回调替身，用于断言动作主键。
     const confirmAction = vi.fn();
     threadsHook.mockReturnValue(buildThreadsState({ confirmAction }));
-    render(<OpsAgent />);
+    renderOpsAgent();
     expect(screen.getByText(/风险 · high/)).toBeTruthy();
     expect(screen.getByText('订单 123 发货')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
@@ -176,24 +185,25 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
 
   test('免授权开启时展示红色常驻提示', /* 当前测试验证免授权开启态提示。 */ () => {
     autoApproveHook.mockReturnValue(buildAutoApproveState({ enabled: true }));
-    render(<OpsAgent />);
+    renderOpsAgent();
     expect(screen.getAllByText('免授权已开启：所有风险动作将直接执行并写入审计').length).toBeGreaterThan(0);
   });
 
   test('通道选择器显示 Web 可用与后续接入通道', /* 当前测试验证通道状态展示。 */ () => {
-    render(<OpsAgent />);
+    renderOpsAgent();
     expect(screen.getByTestId('channel-web').textContent).toContain('可用');
     expect(screen.getByTestId('channel-qq').textContent).toContain('后续接入');
     expect(screen.getByTestId('channel-wecom').textContent).toContain('后续接入');
   });
 
-  test('保留旧 QQ 命令通道折叠区', /* 当前测试验证旧 QQ 会话与配置仍在页面内。 */ () => {
-    render(<OpsAgent />);
+  test('保留旧 QQ 命令通道折叠区', /* 当前测试验证旧 QQ 会话与配置仍在页面内。 */ async () => {
+    renderOpsAgent();
     expect(screen.getByText('QQ 命令通道（现有）')).toBeTruthy();
+    await expandQQSection();
     expect(screen.getByTestId('qq-panel')).toBeTruthy();
   });
 
-  test('保存只提交 QQ 入站开关与白名单两个键', /* 当前测试验证运营页保存范围隔离。 */ () => {
+  test('保存只提交 QQ 入站开关与白名单两个键', /* 当前测试验证运营页保存范围隔离。 */ async () => {
     // save 是用户集成配置保存替身，用于检查提交载荷。
     const save = vi.fn();
     // settings 是已开启入站命令并配置白名单的集成配置快照。
@@ -204,13 +214,14 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
       'qqbot.command_openids': 'openid-a',
     };
     integrationsHook.mockReturnValue(buildIntegrationsState({ settings, save }));
-    render(<OpsAgent />);
+    renderOpsAgent();
+    await expandQQSection();
     fireEvent.click(screen.getByRole('button', { name: '保存运营配置' }));
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({ 'qqbot.commands_enabled': true, 'qqbot.command_openids': 'openid-a' });
   });
 
-  test('切换入站开关与白名单只更新各自配置键', /* 当前测试验证配置草稿按单键合并。 */ () => {
+  test('切换入站开关与白名单只更新各自配置键', /* 当前测试验证配置草稿按单键合并。 */ async () => {
     // setSettings 是集成配置草稿更新替身，用于检查局部合并语义。
     const setSettings = vi.fn();
     // settings 是待编辑的集成配置快照，保留无关键以便验证不被覆盖。
@@ -221,7 +232,8 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
       'qqbot.command_openids': '',
     };
     integrationsHook.mockReturnValue(buildIntegrationsState({ settings, setSettings }));
-    render(<OpsAgent />);
+    renderOpsAgent();
+    await expandQQSection();
     fireEvent.click(screen.getByLabelText('启用运营 Agent（QQ 入站）'));
     // toggleUpdater 是开关变更提交的草稿合并函数。
     const toggleUpdater = setSettings.mock.calls[0][0] as (previous: UserIntegrationSettings) => UserIntegrationSettings;
@@ -232,19 +244,21 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     expect(allowlistUpdater(settings)).toEqual({ ...settings, 'qqbot.command_openids': 'openid-b' });
   });
 
-  test('QQ 凭据就绪时依赖行显示已配置', /* 当前测试验证凭据状态来自用户集成配置快照。 */ () => {
-    render(<OpsAgent />);
+  test('QQ 凭据就绪时依赖行显示已配置', /* 当前测试验证凭据状态来自用户集成配置快照。 */ async () => {
+    renderOpsAgent();
+    await expandQQSection();
     expect(screen.getByTestId('dependency-qq-connector').textContent).toContain('已配置');
   });
 
-  test('QQ 凭据未就绪时依赖行显示未配置', /* 当前测试验证凭据缺失时页面给出明确依赖状态。 */ () => {
+  test('QQ 凭据未就绪时依赖行显示未配置', /* 当前测试验证凭据缺失时页面给出明确依赖状态。 */ async () => {
     integrationsHook.mockReturnValue(buildIntegrationsState({
       settings: {
         'qqbot.commands_enabled': false,
         'qqbot.command_openids': '',
       },
     }));
-    render(<OpsAgent />);
+    renderOpsAgent();
+    await expandQQSection();
     expect(screen.getByTestId('dependency-qq-connector').textContent).toContain('未配置');
   });
 });

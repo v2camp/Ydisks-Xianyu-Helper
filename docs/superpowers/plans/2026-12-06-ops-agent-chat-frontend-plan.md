@@ -87,7 +87,7 @@ docs/SDD.md                                            登记 Plan 3
 - Modify: `frontend/app/features/chat/titleNotification.ts`
 - Modify: `frontend/app/features/chat/titleNotification.test.tsx`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `userEvents.test.tsx` 覆盖：
 
@@ -103,7 +103,7 @@ docs/SDD.md                                            登记 Plan 3
 - 服务端帧改为 `{ "type": "message.created", "message": incomingMessageFixture }`。
 - 新增：`{ "type": "ops.message", "message": {...} }` 不触发标题提醒与 `publishChatLiveMessage`。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 npm --prefix frontend run test -- shared/realtime/userEvents.test.tsx app/features/chat/titleNotification.test.tsx
@@ -111,7 +111,7 @@ npm --prefix frontend run test -- shared/realtime/userEvents.test.tsx app/featur
 
 Expected: FAIL，模块或导出不存在。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `frontend/shared/realtime/userEvents.ts`：
 
@@ -246,7 +246,7 @@ export const useUserEventsByPrefix = (prefixes: readonly string[], handler: User
   - 订阅 `subscribeUserEvents`：忽略 `frame.type.startsWith('ops.')` 与 `frame.type === 'ready'`；当 `frame.message` 存在时按 `ChatMessage` 处理，调用 `notifyIncomingMessage` 与 `publishChatLiveMessage`。
 - 保持 `useChatTitleNotifier` 的标题与红点逻辑不变。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```bash
 npm --prefix frontend run test -- shared/realtime/userEvents.test.tsx app/features/chat/titleNotification.test.tsx
@@ -254,7 +254,7 @@ npm --prefix frontend run test -- shared/realtime/userEvents.test.tsx app/featur
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/shared/realtime frontend/app/features/chat/titleNotification.ts frontend/app/features/chat/titleNotification.test.tsx
@@ -273,7 +273,7 @@ git commit -m "feat(webui): 新增统一实时事件总线"
 - Tests: 对应 `*.test.tsx`
 - Modify: `frontend/app/features/chat/pages/Chat.tsx`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `ChatShell.test.tsx`：渲染标题、副标题、header actions、tabs、sidebar、children；`loading` 时只渲染加载态。
 `MessageBubble.test.tsx`：
@@ -290,7 +290,7 @@ git commit -m "feat(webui): 新增统一实时事件总线"
 - 用户上滚后内容变化不强制滚动；
 - `preserveOnPrepend` 在插入更早消息时保持视口位置。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 ```bash
 npm --prefix frontend run test -- shared/chat
@@ -298,7 +298,7 @@ npm --prefix frontend run test -- shared/chat
 
 Expected: FAIL，模块不存在。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `ChatShell`：
 
@@ -416,7 +416,7 @@ export const useAutoScroll = (/** dependency 是触发贴底判断的消息依�
 - 文本与系统消息使用 `MessageBubble`；图片/视频/音频/商品卡继续走现有分支并传 `bare`。
 - Composer 区域可保持现有 JSX（表情/图片/商品按钮与图片预览逻辑过多），本任务只要求布局与气泡复用；Composer 供运营页使用。
 
-- [ ] **Step 4: 运行测试与类型检查**
+- [x] **Step 4: 运行测试与类型检查**
 
 ```bash
 npm --prefix frontend run test -- shared/chat app/features/chat
@@ -425,7 +425,7 @@ npm --prefix frontend run typecheck
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/shared/chat frontend/app/features/chat/pages/Chat.tsx
@@ -444,7 +444,7 @@ git commit -m "refactor(webui): 抽取共享聊天布局与气泡"
 - Create: `frontend/app/features/ops-agent/hooks.ts`
 - Tests: `state.test.ts`、`hooks.test.tsx`
 
-- [ ] **Step 1: 重新生成 API 类型**
+- [x] **Step 1: 重新生成 API 类型**
 
 ```bash
 npm --prefix frontend run api:generate
@@ -452,7 +452,7 @@ npm --prefix frontend run api:generate
 
 Expected: `schema.ts` 增加 `OpsPendingAction` 与三个新 operation；`npm --prefix frontend run api:check` 通过。
 
-- [ ] **Step 2: 写失败测试**
+- [x] **Step 2: 写失败测试**
 
 `state.test.ts`：
 - `mergeThreadMessages` 按 id 去重并升序；
@@ -469,7 +469,7 @@ Expected: `schema.ts` 增加 `OpsPendingAction` 与三个新 operation；`npm --
 - 确认与取消动作后更新状态；
 - 通道列表加载。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `models.ts`：
 
@@ -573,7 +573,7 @@ export const setOpsAutoApprove = async (enabled: boolean, options?: RequestContr
   - 所有异步请求带 AbortController 与代次保护，切换线程丢弃旧响应。
 - `useOpsAutoApprove` 可拆为独立 Hook，或在 `useOpsThreads` 内返回；计划要求拆成 `useOpsAutoApprove()` 与 `useOpsChannels()` 两个小 Hook，页面组合使用，便于测试。
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 ```bash
 npm --prefix frontend run test -- app/features/ops-agent
@@ -582,7 +582,7 @@ npm --prefix frontend run typecheck
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/app/features/ops-agent frontend/shared/api-contract/generated/schema.ts
@@ -603,7 +603,7 @@ git commit -m "feat(webui): 新增运营 Agent 数据层"
 - Test: `frontend/app/features/ops-agent/pages/OpsAgent.test.tsx`
 - Tests: 组件测试
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `OpsAgent.test.tsx`（mock `../hooks` 与 QQ 面板）：
 - 渲染今日线程、消息、输入框、通道选择器与免授权开关；
@@ -619,7 +619,7 @@ git commit -m "feat(webui): 新增运营 Agent 数据层"
 `ThreadDateList.test.tsx`：按日期倒序；选中态；历史标记。
 `OpsMessageList.test.tsx`：管理员右、Agent 左、系统居中；`pendingActionId` 命中时渲染卡片；点击「加载更早」。
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 `OpsAgent.tsx` 结构：
 
@@ -660,7 +660,7 @@ git commit -m "feat(webui): 新增运营 Agent 数据层"
 - 通道选择器：`channels` 非空；Web 禁用展示；非 Web 显示 status 与「后续接入」。
 - 旧 QQ 配置：从原 `settings/pages/OpsAgent.tsx` 迁移开关与白名单逻辑，使用 `useUserIntegrations` 与 `isQQConnectorReady`（`shared/api-contract/settings`）。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 ```bash
 npm --prefix frontend run test -- app/features/ops-agent
@@ -669,7 +669,7 @@ npm --prefix frontend run typecheck
 
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add frontend/app/features/ops-agent
@@ -693,14 +693,14 @@ git commit -m "feat(webui): 新增运营 Agent 后台对话页"
 - Modify: `frontend/shared/ui/Sidebar.tsx`、`Sidebar.test.tsx`
 - Modify: `frontend/app/router/AppRouter.tsx`（adminOnlyRoutes 增加 `ops-agent`）
 
-- [ ] **Step 1: 迁移旧 QQ 代码**
+- [x] **Step 1: 迁移旧 QQ 代码**
 
 - 把 `OpsConversationPanel` 的 import 改为新 feature 内部 `../qq/hooks`、`../qq/models`，组件名可保留 `OpsConversationPanel` 或改 `QQConversationPanel`；测试同步。
 - 把 `settings/api.ts` 的 `getOpsConversations`、`getOpsMessages`、`sendOpsMessage` 与 `toOpsConversation`/`toOpsMessage` 迁入 `ops-agent/qq/api.ts`；`settings/models.ts` 的 `OpsConversation`、`OpsMessage`、`OpsConversationPage`、`OpsMessagePage`、`OpsSendMessageResult` 迁入 `ops-agent/qq/models.ts`。
 - 删除 settings 中旧运营 API/模型与 `opsHooks`。
 - 运营页的 QQ 配置区使用 `useUserIntegrations` 与 `isQQConnectorReady`，不再依赖 settings feature。
 
-- [ ] **Step 2: 路由与权限**
+- [x] **Step 2: 路由与权限**
 
 - `AuthenticatedShell.tsx` 的懒加载路径改为 `../features/ops-agent/pages/OpsAgent`。
 - `case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} /> : <Dashboard />;`
@@ -708,7 +708,7 @@ git commit -m "feat(webui): 新增运营 Agent 后台对话页"
 - `pageEntries.ts` 的 `pageEntryFiles` 把 `'app/features/settings/pages/OpsAgent.tsx'` 改为 `'app/features/ops-agent/pages/OpsAgent.tsx'`；`lazyPageNames` 保持 `OpsAgent`。
 - `Sidebar.tsx` 把 `{ id: 'ops-agent', ... }` 从公共菜单移到 `isAdmin` 分组。
 
-- [ ] **Step 3: 更新测试**
+- [x] **Step 3: 更新测试**
 
 - `AuthenticatedShell.test.tsx` mock 路径改为 `../features/ops-agent/pages/OpsAgent`。
 - 「非管理员访问运营 Agent 页」改为期望 Dashboard，而不是运营页。
@@ -722,7 +722,7 @@ grep -rn "features/settings/pages/OpsAgent\|settings/components/OpsConversationP
 
 Expected: 无输出。
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 ```bash
 npm --prefix frontend run test -- app/shell app/router shared/ui/Sidebar.test.tsx app/features/ops-agent app/features/settings
@@ -732,7 +732,7 @@ npm --prefix frontend run comments:check
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/app frontend/shared/ui/Sidebar.tsx frontend/shared/ui/Sidebar.test.tsx
@@ -749,7 +749,7 @@ git commit -m "refactor(webui): 运营页迁出设置并复用聊天框架"
 - Modify: `docs/SDD.md`
 - Update checkboxes in this plan file
 
-- [ ] **Step 1: 运行完整前端门禁**
+- [x] **Step 1: 运行完整前端门禁**
 
 ```bash
 npm --prefix frontend run typecheck
@@ -760,7 +760,7 @@ npm --prefix frontend run build
 
 Expected: 全部通过；`build` 更新 `internal/webui/static`。
 
-- [ ] **Step 2: 运行 Go 侧受影响门禁**
+- [x] **Step 2: 运行 Go 侧受影响门禁**
 
 ```bash
 go build ./...
@@ -770,13 +770,13 @@ go run ./tools/architecturecheck
 
 Expected: PASS。
 
-- [ ] **Step 3: 删除临时依赖软链**
+- [x] **Step 3: 删除临时依赖软链**
 
 ```bash
 rm -f frontend/node_modules
 ```
 
-- [ ] **Step 4: SDD 与计划状态**
+- [x] **Step 4: SDD 与计划状态**
 
 在 `docs/SDD.md` 的 Plan 2C 行之后增加：
 
@@ -786,7 +786,7 @@ rm -f frontend/node_modules
 
 把本文件全部 `- [ ]` 改为 `- [x]`。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend internal/webui/static docs/SDD.md docs/superpowers/plans/2026-12-06-ops-agent-chat-frontend-plan.md
@@ -797,13 +797,13 @@ git commit -m "feat(webui): 完成运营 Agent 后台对话页与构建产物"
 
 ## 验证清单
 
-- [ ] `npm --prefix frontend run typecheck`
-- [ ] `npm --prefix frontend run test`
-- [ ] `npm --prefix frontend run comments:check`
-- [ ] `npm --prefix frontend run build`
-- [ ] `go build ./...`
-- [ ] `go test ./internal/server -run 'TestOps|TestOpenAPIRoutesMatchRouter' -count=1`
-- [ ] `go run ./tools/architecturecheck`
+- [x] `npm --prefix frontend run typecheck`
+- [x] `npm --prefix frontend run test`
+- [x] `npm --prefix frontend run comments:check`
+- [x] `npm --prefix frontend run build`
+- [x] `go build ./...`
+- [x] `go test ./internal/server -run 'TestOps|TestOpenAPIRoutesMatchRouter' -count=1`
+- [x] `go run ./tools/architecturecheck`
 
 ## 不变量
 

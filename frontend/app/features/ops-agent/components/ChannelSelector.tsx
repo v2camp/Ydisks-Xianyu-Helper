@@ -36,7 +36,7 @@ export const ChannelSelector: React.FC<ChannelSelectorProps> = ({ channels, load
         <span
           key={channel.channel}
           data-testid={`channel-${channel.channel}`}
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${isWeb && channel.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${isWeb && channel.available ? 'bg-success-100 text-success-700' : 'bg-slate-100 text-slate-500'}`}
         >
           {isWeb ? <Globe className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
           {channel.label || channel.channel}

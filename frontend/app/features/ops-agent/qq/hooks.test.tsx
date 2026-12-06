@@ -2,10 +2,10 @@
 import { act,renderHook,waitFor } from '@testing-library/react';
 import { beforeEach,describe,expect,test,vi } from 'vitest';
 import type { OpsConversation,OpsMessage,OpsMessagePage } from './models';
-import { getOpsConversations,getOpsMessages,sendOpsMessage } from './api';
+import { getOpsConversations,getOpsMessages,sendOpsMessage } from '../api';
 import { useOpsConversations } from './hooks';
 
-vi.mock('./api', /* opsApiMockFactory 提供运营对话 Hook 的确定性 API 替身。 */ () => ({
+vi.mock('../api', /* opsApiMockFactory 提供运营对话 Hook 的确定性 API 替身。 */ () => ({
   getOpsConversations: vi.fn(),
   getOpsMessages: vi.fn(),
   sendOpsMessage: vi.fn(),

@@ -1,26 +1,23 @@
 import { Radio,RefreshCw,ShieldCheck } from 'lucide-react';
-import React from 'react';
-import { DependencyRow } from '../../../../shared/ui/DependencyRow';
+import React,{ Suspense } from 'react';
 import { PageHeader } from '../../../../shared/ui/PageHeader';
 import { PageShell } from '../../../../shared/ui/PageShell';
-import { SaveBar } from '../../../../shared/ui/SaveBar';
 import { ChatShell } from '../../../../shared/chat/ChatShell';
 import { Composer } from '../../../../shared/chat/Composer';
 import { useAutoScroll } from '../../../../shared/chat/useAutoScroll';
-import { useUserIntegrations } from '../../../../shared/async/useUserIntegrations';
-import { isQQConnectorReady } from '../../../../shared/api-contract/settings';
 import { useOpsAutoApprove,useOpsChannels,useOpsThreads } from '../hooks';
 import { isHistoricalThread } from '../state';
 import { AutoApproveToggle } from '../components/AutoApproveToggle';
 import { ChannelSelector } from '../components/ChannelSelector';
 import { OpsMessageList } from '../components/OpsMessageList';
-import { QQConversationPanel } from '../components/QQConversationPanel';
 import { ThreadDateList } from '../components/ThreadDateList';
 
-/** OpsAgentProps 描述运营 Agent 页可选的跨页跳转能力。 */
+/** OpsAgentProps 描述运营 Agent 页可选的跨页跳转能力与按需注入的旧 QQ 通道区。 */
 export interface OpsAgentProps {
   /** onNavigate 由外层提供时，凭据依赖行可跳转到连接器页；缺省时只展示就绪状态。 */
   onNavigate?: (tab: string) => void;
+  /** QQCommandChannel 是应用壳按需注入的旧 QQ 会话与入站配置组件，保持路由级动态导入边界。 */
+  QQCommandChannel?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
 }
 
 /** localDateLabel 把浏览器本地日期格式化为 YYYY-MM-DD，用于判断今日线程与历史线程。 */
@@ -33,19 +30,17 @@ const localDateLabel = (date: Date = new Date()): string => {
 };
 
 /** OpsAgent 是运营 Agent 后台对话页：左侧按日期线程，右侧消息流、确认卡片与输入框，旧 QQ 会话折叠保留。 */
-const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate }) => {
+const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => {
   // threadsState 管理线程列表、消息分页、发送、动作确认与运营实时事件。
   const threadsState = useOpsThreads();
   // autoApproveState 管理用户级免授权开关。
   const autoApproveState = useOpsAutoApprove();
   // channelsState 管理 Web 与后续接入通道的状态。
   const channelsState = useOpsChannels();
-  // integrations 提供当前用户的集成配置草稿，用于旧 QQ 入站命令开关与白名单。
-  const integrations = useUserIntegrations();
-  // settings 是当前用户的集成配置草稿。
-  const settings = integrations.settings;
   // autoScroll 维护消息区贴底状态与自动滚动引用。
   const autoScroll = useAutoScroll(threadsState.messages.length);
+  // qqExpanded 表示旧 QQ 命令通道折叠区是否已展开，展开后才加载对应分片。
+  const [qqExpanded, setQqExpanded] = React.useState(false);
 
   // today 是浏览器本地今日日期，用于区分今日线程与历史只读线程。
   const today = localDateLabel();
@@ -58,30 +53,10 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate }) => {
   // placeholder 根据历史态与空闲态给出输入提示。
   const placeholder = historical ? '历史会话只读' : '输入消息，Enter 发送';
 
-  // commandsEnabled 表示 QQ 入站命令开关是否已打开；未配置按关闭处理。
-  const commandsEnabled = settings['qqbot.commands_enabled'] === true;
-  // openidAllowlist 是命令发送者白名单的草稿原文，支持换行或逗号分隔。
-  const openidAllowlist = String(settings['qqbot.command_openids'] ?? '');
-  // credentialsReady 表示 QQ 机器人凭据是否就绪，决定旧 QQ 会话区能否发送人工消息。
-  const credentialsReady = isQQConnectorReady(settings);
-
   /** handleSend 把输入框草稿提交到今日线程；历史或运行中直接忽略。 */
   const handleSend = (): void => {
     if (composerDisabled) return;
     void threadsState.send(threadsState.draft);
-  };
-
-  /** handlePageSave 只提交 QQ 入站命令开关与白名单两个键，避免回写其他集成配置。 */
-  const handlePageSave = (): void => {
-    void integrations.save({
-      'qqbot.commands_enabled': commandsEnabled,
-      'qqbot.command_openids': openidAllowlist,
-    });
-  };
-
-  /** applyIntegrationPatch 把单个集成配置键值合并进当前用户草稿。 */
-  const applyIntegrationPatch = (key: string, value: string | boolean): void => {
-    integrations.setSettings(/* previous 是当前集成配置草稿。 */ previous => ({ ...previous, [key]: value }));
   };
 
   return (
@@ -123,7 +98,7 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate }) => {
           <div className="mx-4 mt-3 rounded-lg border border-danger-100 bg-danger-50 px-3 py-2 text-xs text-danger-700" role="alert">{threadsState.error}</div>
         ) : null}
         {threadsState.notice ? (
-          <div className="mx-4 mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-700" role="status">{threadsState.notice}</div>
+          <div className="mx-4 mt-3 rounded-lg border border-success-100 bg-success-50 px-3 py-2 text-xs text-success-700" role="status">{threadsState.notice}</div>
         ) : null}
         {agentRunning ? (
           <div className="mx-4 mt-3 rounded-lg bg-warning-50 px-3 py-2 text-xs font-bold text-warning-800" role="status">Agent 正在处理</div>
@@ -155,57 +130,17 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate }) => {
       </ChatShell>
 
       <details className="rounded-2xl border border-slate-200 bg-white p-4">
-        <summary className="cursor-pointer select-none text-sm font-bold text-slate-700">QQ 命令通道（现有）</summary>
-        <div className="mt-4 space-y-5">
-          <QQConversationPanel credentialsReady={credentialsReady} />
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4">
-            <input
-              type="checkbox"
-              className="mt-1"
-              aria-label="启用运营 Agent（QQ 入站）"
-              checked={commandsEnabled}
-              onChange={/* 输入变化更新 QQ 入站命令开关草稿。 */ event => applyIntegrationPatch('qqbot.commands_enabled', event.target.checked)}
-            />
-            <span>
-              <span className="block text-sm font-bold text-brand-900">启用运营 Agent（QQ 入站）</span>
-              <span className="mt-1 block text-xs leading-5 text-brand-800">关闭时不产生任何对外连接；开启前提是连接器页的 QQ 机器人凭据已配置完成。</span>
-            </span>
-          </label>
-
-          <div className="space-y-3">
-            <label className="block text-sm font-bold text-gray-800" htmlFor="ops-command-openids">命令发送者白名单（openid）</label>
-            <textarea
-              id="ops-command-openids"
-              aria-label="命令发送者白名单（openid）"
-              value={openidAllowlist}
-              onChange={/* 输入变化更新命令发送者白名单草稿原文。 */ event => applyIntegrationPatch('qqbot.command_openids', event.target.value)}
-              placeholder={'留空表示拒绝所有发送者。每行一个或用逗号分隔，例如：\n0A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P'}
-              className="ios-input h-28 w-full resize-y rounded-xl px-4 py-3 font-mono text-sm leading-6"
-            />
-            <p className="text-xs text-gray-500">机器人一旦上线，任何找到它的人都能发消息；只有白名单内的 openid 才能触发命令。</p>
-          </div>
-
-          <DependencyRow
-            testId="dependency-qq-connector"
-            label="QQ 机器人凭据"
-            state={credentialsReady ? 'ready' : 'missing'}
-            detail="AppID 与 AppSecret 在连接器页维护"
-            linkLabel="前往连接器页"
-            onNavigate={/* 跳转到连接器页补全 QQ 机器人凭据。 */ () => onNavigate?.('connectors')}
-          />
-
-          <SaveBar
-            state={integrations.saveState}
-            onSave={handlePageSave}
-            label="保存运营配置"
-            scopeLabel="保存运营 Agent 配置"
-            errorMessage={/* 使用 Hook 捕获的具体失败原因，未取到时回落到保存条默认文案。 */ integrations.saveError || undefined}
-            successMessage="运营 Agent 配置已保存"
-            sticky={false}
-            onSettled={integrations.resetSaveState}
-          />
-        </div>
+        <summary
+          className="cursor-pointer select-none text-sm font-bold text-slate-700"
+          onClick={/* 展开折叠区后才按需加载旧 QQ 分片，避免首屏下载 QQ 会话代码。 */ () => setQqExpanded(true)}
+        >
+          QQ 命令通道（现有）
+        </summary>
+        {qqExpanded && QQCommandChannel ? (
+          <Suspense fallback={<div className="mt-4 text-sm text-gray-500" role="status">QQ 命令通道加载中...</div>}>
+            <QQCommandChannel onNavigate={onNavigate} />
+          </Suspense>
+        ) : null}
       </details>
 
       <div className="flex items-center gap-2 px-1 text-xs text-slate-500">

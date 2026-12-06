@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { getOpsConversations,getOpsMessages,sendOpsMessage } from './api';
+import { getOpsConversations,getOpsMessages,sendOpsMessage } from '../api';
 import type { OpsConversation,OpsMessage } from './models';
 
 /** CONVERSATION_PAGE_SIZE 是运营会话列表单页条数。 */

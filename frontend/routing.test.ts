@@ -116,7 +116,7 @@ describe('frontend navigation routing', () => {
     expect(shell).toContain('isAdmin ? <Settings /> : <Dashboard />');
     expect(shell).toContain('isAdmin ? <CustomerAgent onNavigate={onNavigate} /> : <Dashboard />');
     // 运营 Agent 属于管理员页面，壳层按管理员身份分流。
-    expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} /> : <Dashboard />;");
+    expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQCommandChannel={QQCommandChannelSection} /> : <Dashboard />;");
     expect(sidebar).toContain('isAdmin = false');
     expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts'");
     expect(sidebar).toContain("{ id: 'settings', icon: Settings, label: '系统设置' }");
@@ -192,6 +192,7 @@ describe('frontend navigation routing', () => {
   test('QQ inbound commands are configured on the ops agent page instead of the connector', () => {
     const registry = readFrontendFile('app/features/connectors/registry.ts'); /* registry 表示连接器注册表源码。 */
     const opsAgent = readFrontendFile('app/features/ops-agent/pages/OpsAgent.tsx'); /* opsAgent 表示运营 Agent 页源码。 */
+    const opsAgentQQChannel = readFrontendFile('app/features/ops-agent/components/QQCommandChannelSection.tsx'); /* opsAgentQQChannel 表示运营 Agent 页按需加载的旧 QQ 命令通道区源码。 */
     const settingsConstants = readFrontendFile('app/features/settings/constants.ts'); /* settingsConstants 表示设置页字段白名单。 */
 
     expect(registry).not.toContain('启用入站命令');
@@ -200,9 +201,11 @@ describe('frontend navigation routing', () => {
     expect(settingsConstants).toContain('OPS_AGENT_SETTING_KEYS');
     expect(settingsConstants).toContain("'qqbot.commands_enabled'");
     expect(settingsConstants).toContain("'qqbot.command_openids'");
-    expect(opsAgent).toContain("'qqbot.commands_enabled'");
-    expect(opsAgent).toContain("'qqbot.command_openids'");
-    expect(opsAgent).toContain('启用运营 Agent（QQ 入站）');
+    // 入站命令配置随旧 QQ 折叠区拆到运营 feature 的按需分片，运营页仍负责挂载该折叠区。
+    expect(opsAgent).toContain('QQ 命令通道（现有）');
+    expect(opsAgentQQChannel).toContain("'qqbot.commands_enabled'");
+    expect(opsAgentQQChannel).toContain("'qqbot.command_openids'");
+    expect(opsAgentQQChannel).toContain('启用运营 Agent（QQ 入站）');
   } /* 测试回调断言 QQ 入站命令开关与白名单已从连接器迁到运营 Agent 页。 */);
 
   test('email notification config uses the current user integration SMTP', () => {
