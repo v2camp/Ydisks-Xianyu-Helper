@@ -273,6 +273,8 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
         }
         return [result.thread, ...withoutPlaceholder];
       });
+      // 发送成功后服务端已启动 Agent 回合；乐观置为运行中，避免首条消息场景错过 running 帧后重复发送。
+      setAgentStatus('running');
       setDraft(/* updater 仅在草稿仍是本次发送文本时清空。 */ current => (current.trim() === trimmed ? '' : current));
       return true;
     } catch (/* reason 是发送失败或取消原因；取消不提示。 */ reason) {
