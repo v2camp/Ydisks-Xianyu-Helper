@@ -101,6 +101,8 @@ export interface ChatSession {
 	last_message_at: number;
 	/** 未读消息数量。 */
 	unread_count: number;
+	/** 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒；旧响应缺失按未暂停处理。 */
+	ai_paused_until?: number;
 }
 
 /** 由当前 feature adapter 归一后的 ChatMessage UI 模型；不直接暴露 HTTP DTO。 */
@@ -249,4 +251,16 @@ export interface AIDiagnosis {
 	decisions: AIDiagnosisRecord[];
 	/** generations 是最近的生成记录。 */
 	generations: AIDiagnosisRecord[];
+}
+
+/** 会话级 AI 控制命令；由特性适配器转成请求体。 */
+export interface AIControlCommand {
+	/** accountId 是会话所属账号标识。 */
+	accountId: string;
+	/** chatId 是平台聊天会话标识。 */
+	chatId: string;
+	/** paused 为真表示暂停，为假表示恢复。 */
+	paused: boolean;
+	/** durationMinutes 是暂停时长：负数=一直暂停，0=默认 120 分钟，正数=分钟数。 */
+	durationMinutes?: number;
 }

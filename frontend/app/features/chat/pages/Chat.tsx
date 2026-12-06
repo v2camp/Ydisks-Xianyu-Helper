@@ -305,7 +305,7 @@ const Chat: React.FC = () => {
             </div>
             <button type="button" onClick={/* 当前回调关闭客服抽屉。 */ () => setAgentPanelOpen(false)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭客服面板"><X className="h-5 w-5" /></button>
           </div>
-          <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} />
+          <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
         </aside>
       )}
 

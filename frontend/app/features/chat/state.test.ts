@@ -1,6 +1,6 @@
 import { expect,test } from 'vitest';
 import type { ChatMessage,ChatSession } from './api';
-import { collectChatReadReceipts,filterChatSessions,formatClock,isAIMessage,isChatAbortError,isCurrentChatRequest,markOutgoingMessagesReadByIncoming,mergeLiveMessage,mergeOlderMessages,messageTime,shouldShowAIBadge,unreadBadgeClassName,unreadBadgeLabel } from './state';
+import { collectChatReadReceipts,filterChatSessions,formatClock,isAIMessage,isAIPaused,isChatAbortError,isCurrentChatRequest,markOutgoingMessagesReadByIncoming,mergeLiveMessage,mergeOlderMessages,messageTime,shouldShowAIBadge,unreadBadgeClassName,unreadBadgeLabel } from './state';
 
 // sessionFixture 是覆盖搜索、未读筛选和联系人隔离的最小会话数据。
 const sessionFixture: ChatSession[] = [
@@ -106,4 +106,18 @@ test('AI 徽标只在连续 AI 回合首条渲染',
     ];
     expect(messages.map(/* 逐个下标计算是否渲染徽标。 */ (_, index) => shouldShowAIBadge(messages, index))).toEqual([false, true, false, false, true, false]);
     expect(isAIMessage({ direction: 'incoming', source: 'ai' })).toBe(false);
+  });
+
+test('会话级暂停按三值语义判定生效',
+  // 暂停判定覆盖未暂停、已过期、未来与一直暂停。
+  () => {
+    // nowSeconds 是暂停列的 Unix 秒基准；nowMs 是浏览器毫秒基准。
+    const nowSeconds = 1_000_000_000;
+    // nowMs 是判定基准的毫秒时间。
+    const nowMs = nowSeconds * 1000;
+    expect(isAIPaused(undefined, nowMs)).toBe(false);
+    expect(isAIPaused(0, nowMs)).toBe(false);
+    expect(isAIPaused(nowSeconds - 1, nowMs)).toBe(false);
+    expect(isAIPaused(nowSeconds + 60, nowMs)).toBe(true);
+    expect(isAIPaused(-1, nowMs)).toBe(true);
   });
