@@ -77,6 +77,7 @@ func (s *OpsThreadStore) CreatePendingAction(ctx context.Context, action OpsPend
 	if action.UserID <= 0 || action.ThreadID <= 0 || action.ToolName == "" {
 		return OpsPendingAction{}, errors.New("待确认动作缺少用户、线程或工具")
 	}
+	// at 是写入时刻；未显式指定时回落到动作自带的 CreatedAt。
 	if at <= 0 {
 		at = action.CreatedAt
 	}
@@ -90,7 +91,7 @@ func (s *OpsThreadStore) CreatePendingAction(ctx context.Context, action OpsPend
 		// scanErr 是 RETURNING 回读主键错误。
 		if scanErr := s.DB.QueryRowContext(ctx, insertSQL+" RETURNING id",
 			action.UserID, action.ThreadID, action.ToolName, action.ArgumentsJSON, action.Summary,
-			action.Risk, action.Status, action.ResultSummary, action.CreatedAt, action.ExpiresAt, action.ResolvedAt,
+			action.Risk, action.Status, action.ResultSummary, at, action.ExpiresAt, action.ResolvedAt,
 		).Scan(&id); scanErr != nil {
 			return OpsPendingAction{}, fmt.Errorf("创建待确认动作失败: %w", scanErr)
 		}
@@ -98,7 +99,7 @@ func (s *OpsThreadStore) CreatePendingAction(ctx context.Context, action OpsPend
 		// result、execErr 是 SQLite 插入结果与错误。
 		result, execErr := s.DB.ExecContext(ctx, insertSQL,
 			action.UserID, action.ThreadID, action.ToolName, action.ArgumentsJSON, action.Summary,
-			action.Risk, action.Status, action.ResultSummary, action.CreatedAt, action.ExpiresAt, action.ResolvedAt,
+			action.Risk, action.Status, action.ResultSummary, at, action.ExpiresAt, action.ResolvedAt,
 		)
 		if execErr != nil {
 			return OpsPendingAction{}, fmt.Errorf("创建待确认动作失败: %w", execErr)
@@ -111,6 +112,8 @@ func (s *OpsThreadStore) CreatePendingAction(ctx context.Context, action OpsPend
 		}
 	}
 	action.ID = id
+	// 返回值必须与落库值一致：调用方可能只传 at 而不填 CreatedAt。
+	action.CreatedAt = at
 	return action, nil
 }
 

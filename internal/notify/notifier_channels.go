@@ -431,20 +431,6 @@ func parseConfigBool(raw string, fallback bool) bool {
 	}
 }
 
-// configOrSetting 封装配置Or设置业务协调。
-func (n *Notifier) configOrSetting(ctx context.Context, cfg map[string]any, key, fallbackValue string, userIDs ...int64) string {
-	if // v 用于本次流程后续判断的v
-	v := strings.TrimSpace(strOr(cfg, key, "")); v != "" {
-		return v
-	}
-	// value 表示渠道配置缺失时从系统设置解析出的最终候选值。
-	// value 是用户级设置读取结果。
-	if value := n.settingValue(ctx, key, userIDs...); value != "" {
-		return value
-	}
-	return fallbackValue
-}
-
 // settingValue 读取系统设置；存在渠道所有者时优先走带审计的用户作用域端口。
 func (n *Notifier) settingValue(ctx context.Context, key string, userIDs ...int64) string {
 	if n == nil || n.repository == nil {

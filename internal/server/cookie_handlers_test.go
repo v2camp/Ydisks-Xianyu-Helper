@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -550,9 +549,6 @@ func TestUpdateCookieSettingsClearsTokenButKeepsDeviceID(t *testing.T) {
 	}
 	requireCookieSnapshotCleared(t, store, "acc1")
 }
-
-// jsonInt 封装jsonInt业务协调。
-func jsonInt(value int64) string { return strconv.FormatInt(value, 10) }
 
 // TestGetCookieDetailsBadCookie 无权账号 403。
 func TestGetCookieDetailsBadCookie(t *testing.T) {

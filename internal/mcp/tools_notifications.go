@@ -345,29 +345,3 @@ func channelPatchFromArgs(args Arguments) notificationsapp.ChannelPatch {
 	}
 	return patch
 }
-
-// intArrayArg 读取整数数组入参；允许空数组，元素非整数时返回中文参数错误。
-func intArrayArg(args Arguments, name string) ([]int64, error) {
-	// raw、ok 是原始数组值及其存在性。
-	raw, ok := args[name]
-	if !ok {
-		return nil, InvalidArgument("缺少必填参数 " + name)
-	}
-	// array 是通用数组。
-	array, ok := raw.([]any)
-	if !ok {
-		return nil, InvalidArgument("参数 " + name + " 必须是整数数组")
-	}
-	// values 是类型化后的整数列表。
-	values := make([]int64, 0, len(array))
-	// element 是当前数组元素。
-	for _, element := range array {
-		// number、err 是元素的整数化结果。
-		number, err := asInt(name, element)
-		if err != nil {
-			return nil, err
-		}
-		values = append(values, int64(number))
-	}
-	return values, nil
-}

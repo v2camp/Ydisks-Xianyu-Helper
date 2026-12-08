@@ -589,7 +589,6 @@ func (l qqManagerListener) OnUserIntegrationChanged(ctx context.Context, _ int64
 	}
 }
 
-
 // qqUserConfigSource 从用户级设置读取所有应运行的 QQ 网关期望状态。
 type qqUserConfigSource struct {
 	// store 提供用户列表与用户级设置读取。

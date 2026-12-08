@@ -26,22 +26,6 @@ const (
 	auditCookieKeys = "account_id|cid|cookie_id"
 )
 
-// asInt 把 JSON 反序列化产生的数字值安全转换为整数。
-func asInt(name string, value any) (int, error) {
-	// number 是通用数字形态；JSON 数字经 encoding/json 到达时为 float64。
-	// number、ok 是 JSON 数字值及其类型断言结果。
-	number, ok := value.(float64)
-	if !ok {
-		return 0, InvalidArgument("参数 " + name + " 必须是整数")
-	}
-	// truncated 是取整后的整数。
-	truncated := int(number)
-	if float64(truncated) != number {
-		return 0, InvalidArgument("参数 " + name + " 必须是整数")
-	}
-	return truncated, nil
-}
-
 // RegisterTools 在协议服务器上批量注册工具，并把定义登记进清单供禁能力面对照测试。
 func (e *Endpoint) RegisterTools(defs ...ToolDef) {
 	// def 是当前注册的工具定义。
