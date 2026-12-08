@@ -1324,6 +1324,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/NotificationChannelResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 统一错误响应
           content:
@@ -2367,6 +2373,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OpsThreadListResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 统一错误响应
           content:
@@ -2504,6 +2516,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OpsChannelListResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 统一错误响应
           content:
@@ -4657,6 +4675,12 @@ paths:
       responses:
         '101':
           description: WebSocket 握手成功
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 统一错误响应
           content:
