@@ -91,8 +91,8 @@ func analyticsDateBoundary(raw string, endExclusive bool, location *time.Locatio
 // dashboardStatsResponseFromApplication 将应用摘要映射为 HTTP DTO。
 func dashboardStatsResponseFromApplication(result analyticsapp.DashboardStats) dashboardStatsResponse {
 	return dashboardStatsResponse{
-		TotalCookies: result.TotalCookies, ActiveCookies: result.ActiveCookies, TotalCards: result.TotalCards,
-		AvailableCardStock: result.AvailableCardStock, TotalKeywords: result.TotalKeywords, TotalOrders: result.TotalOrders,
+		TotalCookies: result.TotalCookies, ActiveCookies: result.ActiveCookies, TotalCardGroups: result.TotalCardGroups,
+		AvailableStockLines: result.AvailableStockLines, TotalKeywords: result.TotalKeywords, TotalOrders: result.TotalOrders,
 	}
 }
 

@@ -64,7 +64,7 @@ func (r *AdminRepository) Stats(ctx context.Context) (adminapp.Stats, error) {
 	if err != nil {
 		return adminapp.Stats{}, err
 	}
-	return adminapp.Stats{TotalUsers: stats.TotalUsers, TotalCookies: stats.TotalCookies, ActiveCookies: stats.ActiveCookies, TotalCards: stats.TotalCards, TotalKeywords: stats.TotalKeywords, TotalOrders: stats.TotalOrders}, nil
+	return adminapp.Stats{TotalUsers: stats.TotalUsers, TotalCookies: stats.TotalCookies, ActiveCookies: stats.ActiveCookies, TotalCardGroups: stats.TotalCardGroups, TotalKeywords: stats.TotalKeywords, TotalOrders: stats.TotalOrders}, nil
 }
 
 var _ adminapp.Repository = (*AdminRepository)(nil)

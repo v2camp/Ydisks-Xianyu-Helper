@@ -98,7 +98,7 @@ func newResourceFixture() *fakeResourcePorts {
 	// stock 是含两行明文卡密的库存正文夹具。
 	stock := resourceCardSecret + "\n第二行卡密\n"
 	return &fakeResourcePorts{
-		stats: analyticsapp.DashboardStats{TotalCookies: 2, ActiveCookies: 1, TotalCards: 3, AvailableCardStock: 7, TotalKeywords: 4, TotalOrders: 9},
+		stats: analyticsapp.DashboardStats{TotalCookies: 2, ActiveCookies: 1, TotalCardGroups: 3, AvailableStockLines: 7, TotalKeywords: 4, TotalOrders: 9},
 		accounts: []accountapp.AccountSummary{
 			{ID: "acc1", UserID: 1, Nickname: "一号店", Remark: "主号", AutoConfirm: true},
 		},
@@ -149,7 +149,7 @@ func TestResourceListAndRead(t *testing.T) {
 	// dashboardResult 是概览资源内容，键名必须与 analytics_dashboard 工具一致。
 	dashboardResult := readResource(t, endpoint, ctx, resourceURIDashboard)
 	// fragment 是概览资源中必须出现的计数片段。
-	for _, fragment := range []string{`"total_accounts":2`, `"active_accounts":1`, `"available_card_stock":7`, `"total_orders":9`} {
+	for _, fragment := range []string{`"total_accounts":2`, `"active_accounts":1`, `"total_card_groups":3`, `"available_stock_lines":7`, `"total_orders":9`} {
 		if !strings.Contains(dashboardResult, fragment) {
 			t.Fatalf("dashboard 资源缺少 %s: %s", fragment, dashboardResult)
 		}

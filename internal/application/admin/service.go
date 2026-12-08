@@ -42,8 +42,8 @@ type Stats struct {
 	TotalCookies int64
 	// ActiveCookies 是启用账号总数。
 	ActiveCookies int64
-	// TotalCards 是卡券组总数。
-	TotalCards int64
+	// TotalCardGroups 是卡券组（发货配置）总数。
+	TotalCardGroups int64
 	// TotalKeywords 是关键词规则总数。
 	TotalKeywords int64
 	// TotalOrders 是未删除订单总数。

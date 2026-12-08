@@ -102,11 +102,11 @@ func (svc *Service) DashboardStats(ctx context.Context, userID int64) (Dashboard
 		return DashboardStats{}, err
 	}
 	// stock 是基础设施按数据卡密组内容计算出的可用库存数量。
-	stock, err := svc.repository.AvailableCardStock(ctx, userID)
+	stock, err := svc.repository.AvailableStockLines(ctx, userID)
 	if err != nil {
 		return DashboardStats{}, err
 	}
-	stats.AvailableCardStock = stock
+	stats.AvailableStockLines = stock
 	return stats, nil
 }
 

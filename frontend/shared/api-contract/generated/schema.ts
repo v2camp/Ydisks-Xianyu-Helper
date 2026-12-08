@@ -3824,7 +3824,7 @@ export interface components {
             total_users: number;
             total_cookies: number;
             active_cookies: number;
-            total_cards: number;
+            total_card_groups: number;
             total_keywords: number;
             total_orders: number;
         };
@@ -3860,8 +3860,8 @@ export interface components {
         DashboardStatsResponse: {
             total_cookies: number;
             active_cookies: number;
-            total_cards: number;
-            available_card_stock: number;
+            total_card_groups: number;
+            available_stock_lines: number;
             total_keywords: number;
             total_orders: number;
         };

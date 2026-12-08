@@ -355,7 +355,7 @@ test('订单查询 API 转发外部取消信号', async () => {
 test('Dashboard 统计 API 转发外部取消信号', async () => {
   // fetchMock 验证 Dashboard 的概览、趋势和订单明细共用同一个取消信号。
   const fetchMock = vi.fn()
-    .mockResolvedValueOnce(jsonResponse({ total_cookies: 1, active_cookies: 1, available_card_stock: 2 }))
+    .mockResolvedValueOnce(jsonResponse({ total_cookies: 1, active_cookies: 1, available_stock_lines: 2 }))
     .mockResolvedValueOnce(jsonResponse([]))
     .mockResolvedValueOnce(jsonResponse({ revenue_stats: { total_amount: 1, total_orders: 1 }, daily_stats: [] }))
     .mockResolvedValueOnce(jsonResponse({ revenue_stats: { total_amount: 0, total_orders: 0 }, daily_stats: [] }))
@@ -1693,8 +1693,8 @@ test('keyword and default reply APIs use versioned compatibility routes', runVer
 const runVersionedAdminAnalyticsAPITest = async () => {
   // fetchMock 是管理员和统计分析请求的测试替身。
   const fetchMock = vi.fn()
-    .mockResolvedValueOnce(jsonResponse({ total_users: 1, total_cookies: 1, active_cookies: 1, total_cards: 0, total_keywords: 0, total_orders: 0 }))
-    .mockResolvedValueOnce(jsonResponse({ total_cookies: 1, active_cookies: 1, total_cards: 0, available_card_stock: 0, total_keywords: 0, total_orders: 0 }))
+    .mockResolvedValueOnce(jsonResponse({ total_users: 1, total_cookies: 1, active_cookies: 1, total_card_groups: 0, total_keywords: 0, total_orders: 0 }))
+    .mockResolvedValueOnce(jsonResponse({ total_cookies: 1, active_cookies: 1, total_card_groups: 0, available_stock_lines: 0, total_keywords: 0, total_orders: 0 }))
     .mockResolvedValueOnce(jsonResponse({ revenue_stats: {}, daily_stats: [], status_stats: [], city_stats: [], item_stats: [] }))
     .mockResolvedValueOnce(jsonResponse({ orders: [], total: 0, page: 1, page_size: 500, truncated: false }));
   stubContractFetch(fetchMock);

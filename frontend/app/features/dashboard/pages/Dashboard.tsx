@@ -208,7 +208,7 @@ const Dashboard: React.FC = () => {
         />
         <StatCard
           title="库存卡密余量"
-          value={stats.available_card_stock}
+          value={stats.available_stock_lines}
           icon={Package}
           colorClass="bg-accent-500"
           scopeHint="全局资源，不随筛选变化"

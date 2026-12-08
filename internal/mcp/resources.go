@@ -93,10 +93,10 @@ type dashboardResourceDTO struct {
 	TotalAccounts int64 `json:"total_accounts"`
 	// ActiveAccounts 是启用账号数。
 	ActiveAccounts int64 `json:"active_accounts"`
-	// TotalCards 是卡券组总数。
-	TotalCards int64 `json:"total_cards"`
-	// AvailableCardStock 是可用卡密库存数。
-	AvailableCardStock int64 `json:"available_card_stock"`
+	// TotalCardGroups 是卡券组（发货配置）总数，含 text/api/image/data 全部类型，不代表可售卡密行数。
+	TotalCardGroups int64 `json:"total_card_groups"`
+	// AvailableStockLines 是启用且 type=data 卡券组内的非空卡密行数；text/api/image 组不计入。
+	AvailableStockLines int64 `json:"available_stock_lines"`
 	// TotalKeywords 是关键词规则总数。
 	TotalKeywords int64 `json:"total_keywords"`
 	// TotalOrders 是订单总数。
@@ -156,7 +156,7 @@ func (e *Endpoint) registerStaticResources(p ResourcePorts) {
 		}, nil
 	})
 	e.addResource(mcpproto.NewResource(resourceURIDashboard, "dashboard",
-		mcpproto.WithResourceDescription("账号、卡密库存、关键词与订单的全局非敏感计数概览。"),
+		mcpproto.WithResourceDescription("账号、卡券组、可售卡密行数、关键词与订单的全局非敏感计数概览。total_card_groups 为卡券组（发货配置）总数，含全部类型；available_stock_lines 仅统计启用且 type=data 组的非空卡密行数，两者口径不同不可互推。"),
 		mcpproto.WithMIMEType(resourceMIMETypeJSON)), func(ctx context.Context, _ map[string]any) (any, error) {
 		// stats、statErr 是仪表盘计数。
 		stats, statErr := p.DashboardStats(ctx, resourceUserID(ctx))
@@ -165,7 +165,7 @@ func (e *Endpoint) registerStaticResources(p ResourcePorts) {
 		}
 		return dashboardResourceDTO{
 			TotalAccounts: stats.TotalCookies, ActiveAccounts: stats.ActiveCookies,
-			TotalCards: stats.TotalCards, AvailableCardStock: stats.AvailableCardStock,
+			TotalCardGroups: stats.TotalCardGroups, AvailableStockLines: stats.AvailableStockLines,
 			TotalKeywords: stats.TotalKeywords, TotalOrders: stats.TotalOrders,
 		}, nil
 	})

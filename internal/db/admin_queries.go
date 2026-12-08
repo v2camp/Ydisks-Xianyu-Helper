@@ -45,8 +45,8 @@ type AdminStats struct {
 	TotalCookies int64
 	// ActiveCookies 是启用账号总数。
 	ActiveCookies int64
-	// TotalCards 是卡密组总数。
-	TotalCards int64
+	// TotalCardGroups 是卡密组总数。
+	TotalCardGroups int64
 	// TotalKeywords 是关键词规则总数。
 	TotalKeywords int64
 	// TotalOrders 是未删除订单总数。
@@ -123,7 +123,7 @@ func (q *AdminQueries) Stats(ctx context.Context) (AdminStats, error) {
 	}{
 		{`SELECT COUNT(*) FROM users`, &stats.TotalUsers},
 		{`SELECT COUNT(*) FROM cookies`, &stats.TotalCookies},
-		{`SELECT COUNT(*) FROM cards`, &stats.TotalCards},
+		{`SELECT COUNT(*) FROM cards`, &stats.TotalCardGroups},
 		{`SELECT COUNT(*) FROM orders WHERE deleted_at IS NULL`, &stats.TotalOrders},
 		{`SELECT COUNT(*) FROM keywords`, &stats.TotalKeywords},
 	}

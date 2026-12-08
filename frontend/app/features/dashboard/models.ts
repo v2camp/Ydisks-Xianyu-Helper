@@ -96,8 +96,8 @@ export interface AdminStats {
   total_cookies: number;
   /** 启用账号数。 */
   active_cookies: number;
-  /** 卡券组总数。 */
-  total_cards: number;
+  /** 卡券组（发货配置）总数。 */
+  total_card_groups: number;
   /** 关键词规则总数。 */
   total_keywords: number;
   /** 订单总数。 */
@@ -110,14 +110,14 @@ export interface DashboardStats {
   total_cookies: number;
   /** 启用账号数。 */
   active_cookies: number;
-  /** 卡券组总数。 */
-  total_cards: number;
+  /** 卡券组（发货配置）总数。 */
+  total_card_groups: number;
   /** 关键词规则总数。 */
   total_keywords: number;
   /** 订单总数。 */
   total_orders: number;
-  /** 可用卡券库存量。 */
-  available_card_stock: number;
+  /** 可售卡密行数。 */
+  available_stock_lines: number;
 }
 
 /** 由当前 feature adapter 归一后的 OrderAnalytics UI 模型；不直接暴露 HTTP DTO。 */

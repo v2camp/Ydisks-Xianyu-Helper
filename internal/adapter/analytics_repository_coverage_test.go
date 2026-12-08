@@ -42,11 +42,11 @@ func TestAnalyticsRepositoryQueries(t *testing.T) {
 	repository := NewAnalyticsRepository(store)
 	// stats、statsErr 保存用户仪表盘统计和数据库错误。
 	stats, statsErr := repository.DashboardStats(ctx, owner.ID)
-	if statsErr != nil || stats.TotalCookies != 1 || stats.TotalCards != 1 || stats.TotalKeywords != 1 || stats.TotalOrders != 2 {
+	if statsErr != nil || stats.TotalCookies != 1 || stats.TotalCardGroups != 1 || stats.TotalKeywords != 1 || stats.TotalOrders != 2 {
 		t.Fatalf("dashboard stats=%+v err=%v", stats, statsErr)
 	}
 	// stock、stockErr 保存可用数据卡密库存和数据库错误。
-	stock, stockErr := repository.AvailableCardStock(ctx, owner.ID)
+	stock, stockErr := repository.AvailableStockLines(ctx, owner.ID)
 	if stockErr != nil || stock != 2 {
 		t.Fatalf("card stock=%d err=%v", stock, stockErr)
 	}

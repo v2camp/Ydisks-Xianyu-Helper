@@ -116,7 +116,7 @@ func (e *Endpoint) registerAdminReadTools(p capability.AdminPorts) {
 				}
 				return adminStatsDTO{
 					TotalUsers: stats.TotalUsers, TotalAccounts: stats.TotalCookies,
-					ActiveAccounts: stats.ActiveCookies, TotalCardGroups: stats.TotalCards,
+					ActiveAccounts: stats.ActiveCookies, TotalCardGroups: stats.TotalCardGroups,
 					TotalKeywords: stats.TotalKeywords, TotalOrders: stats.TotalOrders,
 				}, nil
 			},

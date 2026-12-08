@@ -471,8 +471,8 @@ type adminStatsResponse struct {
 	TotalCookies int64 `json:"total_cookies"`
 	// ActiveCookies 是活跃账号数。
 	ActiveCookies int64 `json:"active_cookies"`
-	// TotalCards 是卡券总数。
-	TotalCards int64 `json:"total_cards"`
+	// TotalCardGroups 是卡券组（发货配置）总数。
+	TotalCardGroups int64 `json:"total_card_groups"`
 	// TotalKeywords 是关键词规则总数。
 	TotalKeywords int64 `json:"total_keywords"`
 	// TotalOrders 是有效订单总数。
@@ -485,10 +485,10 @@ type dashboardStatsResponse struct {
 	TotalCookies int64 `json:"total_cookies"`
 	// ActiveCookies 是活跃账号数。
 	ActiveCookies int64 `json:"active_cookies"`
-	// TotalCards 是卡券总数。
-	TotalCards int64 `json:"total_cards"`
-	// AvailableCardStock 是可用卡券库存数量。
-	AvailableCardStock int64 `json:"available_card_stock"`
+	// TotalCardGroups 是卡券组（发货配置）总数。
+	TotalCardGroups int64 `json:"total_card_groups"`
+	// AvailableStockLines 是启用且 type=data 卡券组内的非空卡密行数。
+	AvailableStockLines int64 `json:"available_stock_lines"`
 	// TotalKeywords 是关键词规则总数。
 	TotalKeywords int64 `json:"total_keywords"`
 	// TotalOrders 是订单总数。

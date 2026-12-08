@@ -63,8 +63,8 @@ func (f *analyticsRepositoryFake) DashboardStats(context.Context, int64) (Dashbo
 	return f.dashboard, f.err
 }
 
-// AvailableCardStock 返回预置的可用卡密库存。
-func (f *analyticsRepositoryFake) AvailableCardStock(context.Context, int64) (int64, error) {
+// AvailableStockLines 返回预置的可用卡密库存行数。
+func (f *analyticsRepositoryFake) AvailableStockLines(context.Context, int64) (int64, error) {
 	if f.stockErr != nil {
 		return 0, f.stockErr
 	}
@@ -141,7 +141,7 @@ func TestDashboardStatsUsesNarrowStockPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("仪表盘查询失败: %v", err)
 	}
-	if result.TotalCookies != 2 || result.TotalOrders != 5 || result.AvailableCardStock != 7 {
+	if result.TotalCookies != 2 || result.TotalOrders != 5 || result.AvailableStockLines != 7 {
 		t.Fatalf("仪表盘结果异常: %+v", result)
 	}
 }

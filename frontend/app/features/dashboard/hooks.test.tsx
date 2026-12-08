@@ -26,7 +26,7 @@ const getAnalyticsMock = vi.mocked(getOrderAnalytics);
 const getValidOrdersMock = vi.mocked(getValidOrders);
 
 // statsFixture 是仪表盘概览统计测试数据。
-const statsFixture: DashboardStats = { total_cookies: 2, active_cookies: 1, total_cards: 3, total_keywords: 4, total_orders: 5, available_card_stock: 6 };
+const statsFixture: DashboardStats = { total_cookies: 2, active_cookies: 1, total_card_groups: 3, total_keywords: 4, total_orders: 5, available_stock_lines: 6 };
 // itemsFixture 是用于建立商品名称索引的测试数据。
 const itemsFixture: Item[] = [{ id: 'item-1', cookie_id: 'account-1', item_id: 'item-1', item_title: '测试商品' }];
 // analyticsFixture 是覆盖趋势图和商品排行的分析数据。

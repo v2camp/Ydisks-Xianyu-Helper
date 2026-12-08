@@ -428,7 +428,7 @@ func registerAnalyticsTools(r toolkit.Registrar, p capability.AnalyticsPorts) {
 	r.RegisterTools(
 		ToolDef{
 			Name:        "analytics_dashboard",
-			Description: "返回账号、卡密库存、关键词与订单的全局非敏感计数概览。只读。",
+			Description: "返回账号、卡券组、可售卡密行数、关键词与订单的全局非敏感计数概览。只读。total_card_groups 是卡券组（发货配置）总数，含 text/api/image/data 全部类型，不代表可售库存；available_stock_lines 是启用且 type=data 卡券组内的非空卡密行数，text/api/image 组（话术或接口配置）不计入。两者口径不同，不可相减或互推；available_stock_lines=0 仅表示没有逐行 data 卡密，不代表无卡券组或发货中断。",
 			Handler: func(ctx context.Context, identity *CallIdentity, _ Arguments) (any, error) {
 				// stats、err 是仪表盘计数。
 				stats, err := p.DashboardStats(ctx, identity.UserID)
@@ -436,12 +436,12 @@ func registerAnalyticsTools(r toolkit.Registrar, p capability.AnalyticsPorts) {
 					return nil, err
 				}
 				return map[string]any{
-					"total_accounts":       stats.TotalCookies,
-					"active_accounts":      stats.ActiveCookies,
-					"total_cards":          stats.TotalCards,
-					"available_card_stock": stats.AvailableCardStock,
-					"total_keywords":       stats.TotalKeywords,
-					"total_orders":         stats.TotalOrders,
+					"total_accounts":        stats.TotalCookies,
+					"active_accounts":       stats.ActiveCookies,
+					"total_card_groups":     stats.TotalCardGroups,
+					"available_stock_lines": stats.AvailableStockLines,
+					"total_keywords":        stats.TotalKeywords,
+					"total_orders":          stats.TotalOrders,
 				}, nil
 			},
 		},
