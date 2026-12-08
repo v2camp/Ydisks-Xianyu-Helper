@@ -289,7 +289,7 @@ export const AccountEditModal: React.FC<AccountEditModalProps> = ({
               />
               <span>
                 <span className="block text-sm font-bold text-gray-900">静音该账号通知</span>
-                <span className="mt-1 block text-xs text-gray-500">只影响本账号；渠道本身仍在连接器页统一管理。</span>
+                <span className="mt-1 block text-xs text-gray-500">只影响本账号；渠道本身仍在接入与通知页统一管理。</span>
               </span>
             </label>
           </div>

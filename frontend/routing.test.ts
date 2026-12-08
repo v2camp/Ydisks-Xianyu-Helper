@@ -133,7 +133,7 @@ describe('frontend navigation routing', () => {
     expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }] : [])");
     expect(settingsHook).toContain('setLoadError');
     expect(settingsHook).toContain('buildPersistableSettings(settings, scope)');
-    // 模型与密钥已迁到连接器页，系统设置 Hook 不再发起模型发现或连接测试。
+    // 模型与密钥已迁到接入与通知页，系统设置 Hook 不再发起模型发现或连接测试。
     expect(settingsHook).not.toContain('loadAIModels');
     expect(settingsHook).not.toContain('testConnection');
   } /* 测试回调断言已登录应用的路由、访问控制或延迟加载契约。 */);
@@ -173,12 +173,12 @@ describe('frontend navigation routing', () => {
 
   test('settings page exposes the QQ connector guide for official bot credentials', () => {
     const settings = readFrontendFile('app/features/settings/pages/Settings.tsx'); /* settings 表示系统设置页源码，用于确认连接器已移出。 */
-    const connectors = readFrontendFile('app/features/connectors/pages/Connectors.tsx'); /* connectors 表示连接器页源码，用于确认引导挂载。 */
+    const connectors = readFrontendFile('app/features/connectors/pages/Connectors.tsx'); /* connectors 表示接入与通知页源码，用于确认引导挂载。 */
     const registry = readFrontendFile('app/features/connectors/registry.ts'); /* registry 表示连接器注册表源码，用于确认凭据字段来源。 */
     const card = readFrontendFile('app/features/connectors/components/ConnectorFields.tsx'); /* card 表示注册表驱动的连接器配置内容源码。 */
     const connectorsApi = readFrontendFile('app/features/connectors/api.ts'); /* connectorsApi 表示连接器 feature 的契约适配器源码。 */
 
-    expect(connectors).toContain('连接器');
+    expect(connectors).toContain('接入与通知');
     expect(connectors).toContain("import { ConnectorFields } from '../components/ConnectorFields'");
     expect(connectors).toContain('<ConnectorFields');
     expect(settings).not.toContain('QQConnectorCard');
@@ -193,7 +193,7 @@ describe('frontend navigation routing', () => {
     expect(registry).not.toContain('shared/api-contract/');
     expect(connectorsApi).toContain("export { QQ_CONNECTOR_READY_KEYS } from '../../../shared/api-contract/settings'");
     expect(card).toContain('connector.fields.map');
-  } /* 测试回调断言连接器页引导管理员前往 QQ 开放平台配置官方机器人凭据。 */);
+  } /* 测试回调断言接入与通知页引导管理员前往 QQ 开放平台配置官方机器人凭据。 */);
 
   test('QQ inbound commands are configured on the ops agent page instead of the connector', () => {
     const registry = readFrontendFile('app/features/connectors/registry.ts'); /* registry 表示连接器注册表源码。 */
@@ -220,8 +220,8 @@ describe('frontend navigation routing', () => {
   } /* 测试回调断言 QQ 入站命令开关与白名单已从连接器迁到运营 Agent 页。 */);
 
   test('email notification config uses the current user integration SMTP', () => {
-    const notifications = readFrontendFile('app/features/connectors/pages/Connectors.tsx'); /* notifications 表示连接器页源码。 */
-    const notificationState = readFrontendFile('app/features/connectors/state.ts'); /* notificationState 表示连接器页纯函数源码。 */
+    const notifications = readFrontendFile('app/features/connectors/pages/Connectors.tsx'); /* notifications 表示接入与通知页源码。 */
+    const notificationState = readFrontendFile('app/features/connectors/state.ts'); /* notificationState 表示接入与通知页纯函数源码。 */
     const notificationModal = readFrontendFile('app/features/connectors/components/NotificationChannelModal.tsx'); /* notificationModal 表示渠道编辑弹窗源码。 */
 
     // SMTP 面板与用户集成配置都直接渲染给当前用户，不再有管理员门禁；SMTP 卡与集成卡都可折叠收起。

@@ -40,7 +40,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'orders', icon: ShoppingBag, label: '订单管理' },
     { id: 'delivery-templates', icon: FileStack, label: '发货模板' },
     { id: 'rules', icon: Zap, label: '自动化规则' },
-    { id: 'connectors', icon: PlugZap, label: '连接器' },
+    { id: 'connectors', icon: PlugZap, label: '接入与通知' },
     { id: 'notifications', icon: Bell, label: '通知中心' },
     ...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }] : []),
   ];

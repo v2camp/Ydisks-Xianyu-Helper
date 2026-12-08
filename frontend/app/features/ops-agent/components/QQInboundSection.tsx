@@ -11,7 +11,7 @@ const QQ_INBOUND_SCOPE = 'ops-agent-qq-inbound';
 
 /** QQInboundSectionProps 描述 QQ 接入区的外部依赖。 */
 export interface QQInboundSectionProps {
-  /** onNavigate 由外层提供时，凭据依赖行可跳转到连接器页补全 AppID 与 AppSecret。 */
+  /** onNavigate 由外层提供时，凭据依赖行可跳转到接入与通知页补全 AppID 与 AppSecret。 */
   onNavigate?: (tab: string) => void;
 }
 
@@ -96,9 +96,9 @@ export const QQInboundSection: React.FC<QQInboundSectionProps> = ({ onNavigate }
         testId="dependency-qq-connector"
         label="QQ 机器人凭据"
         state={credentialsReady ? 'ready' : 'missing'}
-        detail="在连接器页「共享凭据」维护，命令、对话与推送共用"
-        linkLabel="前往连接器页"
-        onNavigate={/* 跳转到连接器页补全 QQ 机器人凭据。 */ () => onNavigate?.('connectors')}
+        detail="在接入与通知页「共享凭据」维护，命令、对话与推送共用"
+        linkLabel="前往接入与通知页"
+        onNavigate={/* 跳转到接入与通知页补全 QQ 机器人凭据。 */ () => onNavigate?.('connectors')}
       />
 
       <div className="space-y-1.5">

@@ -108,7 +108,7 @@ export const normalizeUserIntegrationSettingsResponse = (
   return normalized;
 };
 
-// QQ 连接器就绪判定使用的设置键：连接器注册表仍是连接器页的 UI 权威，这里只公开跨 feature 的只读判定。
+// QQ 连接器就绪判定使用的设置键：连接器注册表仍是接入与通知页的 UI 权威，这里只公开跨 feature 的只读判定。
 export const QQ_CONNECTOR_READY_KEYS = {
   /** appId 是 QQ 机器人 AppID 的设置键。 */
   appId: 'qqbot.app_id',

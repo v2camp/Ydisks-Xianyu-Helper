@@ -16,7 +16,7 @@ import { SettingsDisclosure } from '../components/SettingsDisclosure';
 
 /** CustomerAgentPanelProps 描述聊天抽屉内客服配置面板的装配参数。 */
 export interface CustomerAgentPanelProps {
-  /** onNavigate 由外层提供时，模型与凭据依赖行可跳转到连接器页。 */
+  /** onNavigate 由外层提供时，模型与凭据依赖行可跳转到接入与通知页。 */
   onNavigate?: (tab: string) => void;
 }
 
@@ -39,7 +39,7 @@ const CONFIG_CARD_KEYS: Readonly<Record<ConfigCardID, readonly string[]>> = {
 };
 
 // CustomerAgentPanel 是聊天抽屉里的客服配置面板：AI 总闸、接管范围、出站 MCP 工具与能力档位。
-// 每张卡各自保存，权限与归属由聊天页的账号上下文承担。模型与密钥在连接器页维护。
+// 每张卡各自保存，权限与归属由聊天页的账号上下文承担。模型与密钥在接入与通知页维护。
 const CustomerAgentPanel: React.FC<CustomerAgentPanelProps> = ({ onNavigate }) => {
   // featureState 是 Settings Hook 提供的状态与动作集合，scope=ai 只保存 AI 行为字段。
   const {
@@ -145,19 +145,19 @@ const CustomerAgentPanel: React.FC<CustomerAgentPanelProps> = ({ onNavigate }) =
         <SettingsDisclosure
           icon={Sparkles}
           title="模型与凭据"
-          description="按本地用户归属，已迁移到连接器页"
+          description="按本地用户归属，已迁移到接入与通知页"
           tone="brand"
         >
           <div className="flex flex-col gap-3 rounded-xl bg-brand-50 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm leading-6 text-brand-900">
-              AI 模型与 API Key 由当前用户的连接器配置提供；修改后立即对当前用户的全部闲鱼账号生效。
+              AI 模型与 API Key 由当前用户的共享凭据提供；修改后立即对当前用户的全部闲鱼账号生效。
             </p>
             <button
               type="button"
-              onClick={/* 点击跳转到连接器页维护模型与密钥。 */ () => onNavigate?.('connectors')}
+              onClick={/* 点击跳转到接入与通知页维护模型与密钥。 */ () => onNavigate?.('connectors')}
               className="ios-btn-primary whitespace-nowrap rounded-xl px-4 py-2 font-bold"
             >
-              前往连接器页
+              前往接入与通知页
             </button>
           </div>
         </SettingsDisclosure>

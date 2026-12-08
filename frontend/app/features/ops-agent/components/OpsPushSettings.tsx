@@ -6,7 +6,7 @@ import type { UseOpsPushSettingsResult } from '../hooks';
 export interface OpsPushSettingsProps {
   /** settings 是推送绑定的读写状态与动作。 */
   settings: UseOpsPushSettingsResult;
-  /** onNavigate 存在时可跳转到连接器页新增通知渠道。 */
+  /** onNavigate 存在时可跳转到接入与通知页新增通知渠道。 */
   onNavigate?: (tab: string) => void;
 }
 
@@ -28,7 +28,7 @@ const channelTypeLabel = (type: string): string => CHANNEL_TYPE_LABELS[type] ?? 
 /**
  * OpsPushSettings 渲染运营 Agent 的出站推送绑定。
  *
- * 边界：这里只决定「推给哪个渠道、推哪几类事件」，渠道本身在连接器页维护；
+ * 边界：这里只决定「推给哪个渠道、推哪几类事件」，渠道本身在接入与通知页维护；
  * QQ 入站（命令与对话）不在此处配置，见 QQInboundSection。
  */
 export const OpsPushSettings: React.FC<OpsPushSettingsProps> = ({ settings, onNavigate }) => (
@@ -42,8 +42,8 @@ export const OpsPushSettings: React.FC<OpsPushSettingsProps> = ({ settings, onNa
       <p className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-[11px] leading-4 text-slate-400">
         还没有通知渠道
         {onNavigate ? (
-          <button type="button" onClick={/* 点击跳转连接器页新增通知渠道。 */ () => onNavigate('connectors')} className="ml-1 font-bold text-brand-600 underline">
-            去连接器页新增
+          <button type="button" onClick={/* 点击跳转接入与通知页新增通知渠道。 */ () => onNavigate('connectors')} className="ml-1 font-bold text-brand-600 underline">
+            去接入与通知页新增
           </button>
         ) : null}
       </p>

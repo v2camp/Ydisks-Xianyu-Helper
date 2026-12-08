@@ -63,7 +63,7 @@ const QQInboundSection = lazy(/* QQ 接入配置区随通道抽屉打开后加�
 const Rules = lazy(/* Rules 页面按路由激活时加载。 */ () => import('../features/rules/pages/Rules'));
 // DeliveryTemplates 是按需加载的发货模板管理页面。
 const DeliveryTemplates = lazy(/* DeliveryTemplates 页面按路由激活时加载。 */ () => import('../features/delivery-templates/pages/DeliveryTemplates'));
-// Connectors 是按需加载的连接器页面（平台凭据 + 通知渠道），避免首屏载入连接器配置代码。
+// Connectors 是按需加载的接入与通知页面（平台凭据 + 通知渠道），避免首屏载入连接器配置代码。
 const Connectors = lazy(/* Connectors 页面按路由激活时加载。 */ () => import('../features/connectors/pages/Connectors'));
 // NotificationCenter 是按需加载的租户站内通知中心。
 const NotificationCenter = lazy(/* NotificationCenter 页面按路由激活时加载。 */ () => import('../features/connectors/pages/NotificationCenter'));

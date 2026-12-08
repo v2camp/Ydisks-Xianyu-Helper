@@ -70,7 +70,7 @@ describe('OpsPushSettings', /* 当前测试组验证推送渠道多选、推送�
     const onNavigate = vi.fn();
     render(<OpsPushSettings settings={buildSettings({ channels: [] })} onNavigate={onNavigate} />);
     expect(screen.getByText('还没有通知渠道')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '去连接器页新增' }));
+    fireEvent.click(screen.getByRole('button', { name: '去接入与通知页新增' }));
     expect(onNavigate).toHaveBeenCalledWith('connectors');
   });
 

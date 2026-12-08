@@ -82,8 +82,8 @@ const Connectors: React.FC = () => {
     <PageShell>
       <PageHeader
         icon={PlugZap}
-        title="连接器"
-        subtitle="配置第三方平台连接器与通知渠道，账号异常时主动推送告警"
+        title="接入与通知"
+        subtitle="管理通知渠道与共享凭据：渠道是推送目的地，凭据是一次配置多处复用的上游账号"
         actions={(
           <>
             {/* 刷新对管理员是「渠道 + 集成配置」的整体重载，普通用户只刷新自己的配置。 */}
