@@ -389,12 +389,14 @@ func assertDashboardCardValueIsNumeric(t *testing.T, page playwright.Page, error
 	card := page.Locator(fmt.Sprintf("div.ios-card:has-text('%s')", title)).First()
 	// valueNode 是卡片内的数值节点。
 	valueNode := card.Locator("h3").First()
+	// waitErr 是等待数值节点挂载的失败原因；超时通常意味着卡片结构或标题文案已变。
 	if waitErr := valueNode.WaitFor(playwright.LocatorWaitForOptions{State: playwright.WaitForSelectorStateAttached, Timeout: playwright.Float(float64(e2eNavigateTimeout.Milliseconds()))}); waitErr != nil {
 		failE2EWithScreenshot(t, page, fmt.Sprintf("等待统计卡 %q 失败: %v", title, waitErr))
 	}
 	// 数据异步加载，轮询到数值呈现数字为止；空文本说明字段未取到值。
 	deadline := time.Now().Add(e2eNavigateTimeout)
 	for time.Now().Before(deadline) {
+		// text、textErr 是该轮读取到的数值文本与读取失败原因。
 		text, textErr := valueNode.InnerText()
 		if textErr == nil && e2eNumericText.MatchString(strings.TrimSpace(text)) {
 			assertNoE2EConsoleErrors(t, page, errors)
@@ -402,6 +404,7 @@ func assertDashboardCardValueIsNumeric(t *testing.T, page playwright.Page, error
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	// actual 是超时后最后一次读到的文本，用于失败截图时的定位信息。
 	actual, _ := valueNode.InnerText()
 	failE2EWithScreenshot(t, page, fmt.Sprintf("统计卡 %q 数值非数字: %q（疑似字段名不匹配渲染成空）", title, strings.TrimSpace(actual)))
 }
@@ -708,7 +711,8 @@ func TestE2ENumericText(t *testing.T) {
 		"NaN":       false,
 		"--":        false,
 	}
-	for input, want := range cases {
+	for /* input、want 是当前样例文本与其应得的判定结果。 */ input, want := range cases {
+		// got 是该样例文本的实际判定结果。
 		if got := e2eNumericText.MatchString(strings.TrimSpace(input)); got != want {
 			t.Fatalf("数值判据 %q = %v，期望 %v", input, got, want)
 		}
