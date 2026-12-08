@@ -66,7 +66,7 @@ describe('QQConversationPanel', /* 当前测试组验证会话列表、消息方
   test('凭据未就绪时禁用输入并提示先配置 QQ 机器人', /* 当前测试验证凭据依赖被显式阻断。 */ async () => {
     render(<QQConversationPanel credentialsReady={false} />);
     fireEvent.click(await screen.findByText('群 · GROUP-OP'));
-    expect(await screen.findByText('先在连接器页配置 QQ 机器人')).toBeTruthy();
+    expect(await screen.findByText('先在接入与通知页配置 QQ 机器人')).toBeTruthy();
     // input 是人工消息输入框，凭据未就绪时必须禁用。
     const input = screen.getByLabelText('发送运营消息') as HTMLTextAreaElement;
     expect(input.disabled).toBe(true);

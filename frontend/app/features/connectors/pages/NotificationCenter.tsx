@@ -22,7 +22,7 @@ const NotificationCenter: React.FC = () => {
       <PageHeader
         icon={Bell}
         title="通知中心"
-        subtitle="当前用户的闲鱼账号事件；外发渠道在连接器页配置"
+        subtitle="当前用户的闲鱼账号事件；外发渠道在接入与通知页配置"
         actions={(
           <button
             type="button"

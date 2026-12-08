@@ -12,7 +12,7 @@ import { isHistoricalThread, threadDateLabel, threadDateTitle } from '../state';
 
 /** OpsAgentProps 描述运营 Agent 页可选的跨页跳转能力与按需注入的旧 QQ 通道区。 */
 export interface OpsAgentProps {
-  /** onNavigate 由外层提供时，通道设置抽屉可跳转到连接器页；缺省时只展示就绪状态。 */
+  /** onNavigate 由外层提供时，通道设置抽屉可跳转到接入与通知页；缺省时只展示就绪状态。 */
   onNavigate?: (tab: string) => void;
   /** QQInbound 是应用壳按需注入的 QQ 接入配置区，保持路由级动态导入边界。 */
   QQInbound?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;

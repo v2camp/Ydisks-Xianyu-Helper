@@ -19,7 +19,7 @@ export interface OpsSidePanelProps {
   channelsError?: string;
   /** QQInbound 是应用壳按需注入的 QQ 接入配置区，保持路由级动态导入边界。 */
   QQInbound?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
-  /** onNavigate 由外层提供时透传给 QQ 接入区，用于跳转连接器页。 */
+  /** onNavigate 由外层提供时透传给 QQ 接入区，用于跳转接入与通知页。 */
   onNavigate?: (tab: string) => void;
   /** pushSettings 是出站推送绑定的读写状态；缺省时不渲染推送区。 */
   pushSettings?: UseOpsPushSettingsResult;
@@ -89,7 +89,7 @@ export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
           <p className="flex items-start gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1.5 text-[10px] leading-4 text-slate-500">
             <Link2 className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
-            本抽屉只保存「要不要接、推给谁」；AppID、发件邮箱等凭据在连接器页「共享凭据」维护。
+            本抽屉只保存「要不要接、推给谁」；AppID、发件邮箱等凭据在接入与通知页「共享凭据」维护。
           </p>
 
           <section aria-label="QQ 机器人接入" className="space-y-2">

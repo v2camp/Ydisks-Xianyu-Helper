@@ -60,7 +60,7 @@ export const BACKUP_INTERVAL_OPTIONS = [
   { value: '0', label: '关闭定时备份' },
 ];
 
-/** AI 设置页允许保存的字段白名单；模型与密钥已迁到连接器页，不在系统设置中保存。 */
+/** AI 设置页允许保存的字段白名单；模型与密钥已迁到接入与通知页，不在系统设置中保存。 */
 export const AI_SETTING_KEYS = new Set([
   'ai_master_enabled',
   'ai_scope_config',
@@ -69,7 +69,7 @@ export const AI_SETTING_KEYS = new Set([
   'mcp.servers',
 ]);
 
-/** 运营 Agent 页允许保存的字段白名单；QQ 凭据仍由连接器页维护，不在此列。 */
+/** 运营 Agent 页允许保存的字段白名单；QQ 凭据仍由接入与通知页维护，不在此列。 */
 export const OPS_AGENT_SETTING_KEYS = new Set([
   'qqbot.commands_enabled',
   'qqbot.command_openids',

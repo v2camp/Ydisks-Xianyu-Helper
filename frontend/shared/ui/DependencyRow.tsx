@@ -13,7 +13,7 @@ export interface DependencyRowProps {
   state: DependencyState;
   /** detail 是依赖的补充说明，例如「未配置时使用内置模型」，缺省不占位。 */
   detail?: string;
-  /** linkLabel 是跳转按钮文案，例如「去连接器页配置」；缺省时不渲染跳转入口。 */
+  /** linkLabel 是跳转按钮文案，例如「去接入与通知页配置」；缺省时不渲染跳转入口。 */
   linkLabel?: string;
   /** onNavigate 是跳转按钮的点击回调，与 linkLabel 同时存在时才渲染按钮。 */
   onNavigate?: () => void;

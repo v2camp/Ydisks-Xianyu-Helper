@@ -365,7 +365,7 @@ const Settings: React.FC = () => {
             <MCPServiceCard />
           </section>
 
-          {/* SMTP 配置与平台连接器已移至「连接器」页面 */}
+          {/* SMTP 配置与平台凭据已移至「接入与通知」页面 */}
         </div>
       </div>
 

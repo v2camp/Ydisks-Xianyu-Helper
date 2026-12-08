@@ -118,5 +118,5 @@ export const qqBotConnector: ConnectorMeta = {
   effectNote: '保存后系统会自动对齐该用户的 QQ 网关连接，通常无需重启服务；网关断开后会按指数退避自动重连。',
 };
 
-/** connectorTypes 是连接器页按顺序渲染的全部连接器定义；新增连接器只需在此追加条目。 */
+/** connectorTypes 是接入与通知页按顺序渲染的全部连接器定义；新增连接器只需在此追加条目。 */
 export const connectorTypes: ConnectorMeta[] = [qqBotConnector];

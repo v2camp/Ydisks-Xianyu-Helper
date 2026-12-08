@@ -30,15 +30,15 @@ describe('DependencyRow', /* 用例组验证依赖四态的徽章文案、补充
   test('提供文案与回调时渲染跳转按钮并触发回调', /* 验证依赖只跳转不就地编辑。 */ () => {
     // onNavigate 是依赖跳转按钮的点击回调替身。
     const onNavigate = vi.fn();
-    render(<DependencyRow label="QQ 机器人凭据" state="missing" linkLabel="去连接器页配置" onNavigate={onNavigate} />);
+    render(<DependencyRow label="QQ 机器人凭据" state="missing" linkLabel="去接入与通知页配置" onNavigate={onNavigate} />);
     // link 是依赖行右侧的跳转按钮，文案带箭头提示会离开当前页。
-    const link = screen.getByRole('button', { name: '去连接器页配置 →' });
+    const link = screen.getByRole('button', { name: '去接入与通知页配置 →' });
     fireEvent.click(link);
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
   test('缺少回调时不渲染跳转按钮', /* 验证没有跳转目标时不留下无效入口。 */ () => {
-    render(<DependencyRow label="QQ 机器人凭据" state="missing" linkLabel="去连接器页配置" testId="dependency-row" />);
+    render(<DependencyRow label="QQ 机器人凭据" state="missing" linkLabel="去接入与通知页配置" testId="dependency-row" />);
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByTestId('dependency-row').className).toContain('border-gray-200');
   });
