@@ -34,6 +34,7 @@ const mcpAuditMock = vi.mocked(getMCPAudit);
 const DISABLED_MCP_STATUS: MCPServiceStatus = {
   enabled: false,
   allowNonLoopback: false,
+  tiers: { core: true, optional: false, restricted: false },
   hasToken: false,
   tokenCreatedAt: 0,
   tokenLastUsedAt: 0,

@@ -27,6 +27,8 @@ export const MCPServiceCard: React.FC = () => {
   const enabled = status?.enabled === true;
   // allowNonLoopback 表示是否已放行非本机来源。
   const allowNonLoopback = status?.allowNonLoopback === true;
+  // tiers 是当前三档工具开放状态；未加载时不显示档位区块。
+  const tiers = status?.tiers;
   // harnessConfig 是接入地址对应的 Harness 配置示例文本。
   const harnessConfig = buildMCPHarnessConfig(status?.endpoint || '', service.token);
   // currentPage 是审计表当前展示的页码。
@@ -69,7 +71,7 @@ export const MCPServiceCard: React.FC = () => {
               className="mt-1"
               checked={enabled}
               disabled={service.saving}
-              onChange={/* 当前回调切换 MCP 服务启用开关并立即保存。 */ event => void service.submitSettings({ enabled: event.target.checked, allowNonLoopback })}
+              onChange={/* 当前回调切换 MCP 服务启用开关并立即保存。 */ event => void service.submitSettings({ enabled: event.target.checked, allowNonLoopback, tiers: tiers ?? { core: true, optional: false, restricted: false } })}
             />
             <span>
               <span className="block text-sm font-bold text-gray-900">启用 MCP 服务</span>
@@ -84,7 +86,7 @@ export const MCPServiceCard: React.FC = () => {
               className="mt-1"
               checked={allowNonLoopback}
               disabled={service.saving}
-              onChange={/* 当前回调切换非本机访问策略并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback: event.target.checked })}
+              onChange={/* 当前回调切换非本机访问策略并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback: event.target.checked, tiers: tiers ?? { core: true, optional: false, restricted: false } })}
             />
             <span>
               <span className="flex items-center gap-1 text-sm font-bold text-warning-900">
@@ -94,6 +96,48 @@ export const MCPServiceCard: React.FC = () => {
               <span className="mt-1 block text-xs leading-5 text-warning-800">默认关闭。开启后局域网内其他机器只要拿到令牌即可调用全部管理能力，请仅在可信网络中使用。</span>
             </span>
           </label>
+
+          {tiers && (
+            <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
+              <div className="flex items-center justify-between">
+                <span className="block text-sm font-bold text-gray-800">工具开放档位</span>
+                <span className="text-xs text-gray-500">关闭的工具不可见也不可调用，切换后立即生效</span>
+              </div>
+              <label className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 cursor-pointer" htmlFor="mcp-tier-core">
+                <input
+                  id="mcp-tier-core"
+                  type="checkbox"
+                  checked={tiers.core}
+                  disabled={service.saving}
+                  onChange={/* 当前回调切换核心档并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback, tiers: { ...tiers, core: event.target.checked } })}
+                />
+                <span className="text-sm text-gray-800">核心档（66 个）</span>
+                <span className="text-xs text-gray-500">日常巡检、订单、聊天、卡密与 AI 的必需工具，默认开启</span>
+              </label>
+              <label className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 cursor-pointer" htmlFor="mcp-tier-optional">
+                <input
+                  id="mcp-tier-optional"
+                  type="checkbox"
+                  checked={tiers.optional}
+                  disabled={service.saving}
+                  onChange={/* 当前回调切换按需档并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback, tiers: { ...tiers, optional: event.target.checked } })}
+                />
+                <span className="text-sm text-gray-800">按需档（33 个）</span>
+                <span className="text-xs text-gray-500">批量铺货、通知配置、系统设置与账号高级任务</span>
+              </label>
+              <label className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 cursor-pointer" htmlFor="mcp-tier-restricted">
+                <input
+                  id="mcp-tier-restricted"
+                  type="checkbox"
+                  checked={tiers.restricted}
+                  disabled={service.saving}
+                  onChange={/* 当前回调切换受限档并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback, tiers: { ...tiers, restricted: event.target.checked } })}
+                />
+                <span className="text-sm text-gray-800">受限档（31 个）</span>
+                <span className="text-xs text-gray-500">删除、清空、平台同步与本地增删改，默认关闭</span>
+              </label>
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="block text-sm font-bold text-gray-800">接入地址</label>
