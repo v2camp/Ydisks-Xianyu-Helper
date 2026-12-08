@@ -10561,12 +10561,12 @@ components:
         results: {type: array, items: {$ref: '#/components/schemas/OrderBatchResult'}}
     AdminStatsResponse:
       type: object
-      required: [total_users, total_cookies, active_cookies, total_cards, total_keywords, total_orders]
+      required: [total_users, total_cookies, active_cookies, total_card_groups, total_keywords, total_orders]
       properties:
         total_users: {type: integer}
         total_cookies: {type: integer}
         active_cookies: {type: integer}
-        total_cards: {type: integer}
+        total_card_groups: {type: integer}
         total_keywords: {type: integer}
         total_orders: {type: integer}
     AdminUser:
@@ -10602,12 +10602,12 @@ components:
         deadline_at: {type: string, format: date-time}
     DashboardStatsResponse:
       type: object
-      required: [total_cookies, active_cookies, total_cards, available_card_stock, total_keywords, total_orders]
+      required: [total_cookies, active_cookies, total_card_groups, available_stock_lines, total_keywords, total_orders]
       properties:
         total_cookies: {type: integer}
         active_cookies: {type: integer}
-        total_cards: {type: integer}
-        available_card_stock: {type: integer}
+        total_card_groups: {type: integer}
+        available_stock_lines: {type: integer}
         total_keywords: {type: integer}
         total_orders: {type: integer}
     AnalyticsResponse:
