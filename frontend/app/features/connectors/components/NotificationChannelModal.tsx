@@ -140,7 +140,7 @@ export const NotificationChannelModal: React.FC<NotificationChannelModalProps> =
           </div>
           {form.type === 'email' && (
             <div className="rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm leading-6 text-gray-700">
-              邮件渠道使用「当前用户的集成配置 → 邮件发送（SMTP）」中的发件配置，本弹窗只设置收件邮箱。
+              邮件渠道使用「共享凭据 → 邮件发送（SMTP）」中的发件配置，本弹窗只设置收件邮箱。
             </div>
           )}
           <NotificationEventSelector selectedEvents={form.event_types} onToggleEvent={handleToggleEvent} events={events} />

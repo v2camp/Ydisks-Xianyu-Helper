@@ -59,7 +59,7 @@ export const notificationChannelTypes: Record<NotificationChannelType, Notificat
     label: '邮件', icon: Mail,
     credential: { keys: [] },
     fields: [{ key: 'to_email', label: '收件邮箱', placeholder: 'receiver@example.com', required: true }],
-    guide: { steps: ['先在本页「当前用户的集成配置 → 邮件发送（SMTP）」保存发件邮箱与授权码', '邮件渠道只需填写收件邮箱，会使用当前用户的 SMTP 配置发信'], note: '邮件渠道不再支持渠道级独立 SMTP；更换发件服务请修改当前用户的 SMTP 配置。' },
+    guide: { steps: ['先在本页「共享凭据 → 邮件发送（SMTP）」保存发件邮箱与授权码', '邮件渠道只需填写收件邮箱，会使用当前用户的 SMTP 配置发信'], note: '邮件渠道不再支持渠道级独立 SMTP；更换发件服务请修改当前用户的 SMTP 配置。' },
   },
   qq: {
     label: 'QQ 机器人', icon: MessageCircle,
@@ -68,7 +68,7 @@ export const notificationChannelTypes: Record<NotificationChannelType, Notificat
       { key: 'user_openid', label: '单聊目标 OpenID', placeholder: '接收通知的用户 openid（与 AppID 绑定）', help: '单聊与群聊至少填一个，单聊优先' },
       { key: 'group_openid', label: '群聊目标 OpenID', placeholder: '接收通知的群 openid（与 AppID 绑定）', help: '与单聊至少填一个' },
     ],
-    guide: { steps: ['先在本页「当前用户的集成配置 → QQ 机器人」填写 AppID 与 AppSecret 并保存', '把机器人拉进目标群，或让用户与机器人单聊发一条消息', '在管理页或调用接口获取 user_openid / group_openid（openid 与 AppID 绑定，换机器人需重配）'], urlFormat: 'AppID / AppSecret 在本页「当前用户的集成配置」中配置', note: '主动推送有每日限额且需审核；openid 不可跨 AppID 复用，换机器人后需重配。' },
+    guide: { steps: ['先在本页「共享凭据 → QQ 机器人」填写 AppID 与 AppSecret 并保存', '把机器人拉进目标群，或让用户与机器人单聊发一条消息', '在管理页或调用接口获取 user_openid / group_openid（openid 与 AppID 绑定，换机器人需重配）'], urlFormat: 'AppID / AppSecret 在本页「共享凭据」中配置', note: '主动推送有每日限额且需审核；openid 不可跨 AppID 复用，换机器人后需重配。' },
   },
 };
 

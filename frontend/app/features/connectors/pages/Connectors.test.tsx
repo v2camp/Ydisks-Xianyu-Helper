@@ -59,7 +59,7 @@ describe('Connectors 页面', /* 当前测试组验证连接器页面的收起�
     expect(useConnectorsMock).toHaveBeenCalledWith();
     expect(screen.getByRole('heading', { name: '连接器' })).toBeTruthy();
     expect(screen.getByText('通知渠道')).toBeTruthy();
-    expect(screen.getByText('当前用户的集成配置')).toBeTruthy();
+    expect(screen.getByText('共享凭据')).toBeTruthy();
     // 八类通知渠道各自成卡，收起时全部展示「未配置」，入口不再隐藏在空态后面。
     for (const /* type 是当前待断言的渠道类型标识。 */ type of ['bark', 'dingtalk', 'feishu', 'wechat', 'webhook', 'telegram', 'email', 'qq']) {
       expect(screen.getByTestId(`collapsible-status-channel-${type}`).textContent).toBe('未配置');

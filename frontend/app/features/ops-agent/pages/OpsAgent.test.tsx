@@ -2,9 +2,9 @@
 import { cleanup,fireEvent,render,screen } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import OpsAgent from './OpsAgent';
-import QQCommandChannelSection from '../components/QQCommandChannelSection';
-import { useOpsAgentSettings,useOpsAutoApprove,useOpsChannels,useOpsThreads } from '../hooks';
-import type { UseOpsAgentSettingsResult,UseOpsAutoApproveResult,UseOpsChannelsResult,UseOpsThreadsResult } from '../hooks';
+import QQInboundSection from '../components/QQInboundSection';
+import { useOpsAutoApprove,useOpsChannels,useOpsPushSettings,useOpsThreads } from '../hooks';
+import type { UseOpsAutoApproveResult,UseOpsChannelsResult,UseOpsPushSettingsResult,UseOpsThreadsResult } from '../hooks';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from '../models';
 import { useUserIntegrations } from '../../../../shared/async/useUserIntegrations';
 import type { UserIntegrationsState } from '../../../../shared/async/useUserIntegrations';
@@ -14,7 +14,7 @@ vi.mock('../hooks', /* 当前工厂替代运营数据层，页面测试只关注
   useOpsThreads: vi.fn(),
   useOpsAutoApprove: vi.fn(),
   useOpsChannels: vi.fn(),
-  useOpsAgentSettings: vi.fn(),
+  useOpsPushSettings: vi.fn(),
 }));
 
 vi.mock('../components/QQConversationPanel', /* 当前工厂用轻量替身隔离旧 QQ 会话的网络请求。 */ () => ({
@@ -31,8 +31,8 @@ const threadsHook = vi.mocked(useOpsThreads);
 const autoApproveHook = vi.mocked(useOpsAutoApprove);
 // channelsHook 是通道状态替身。
 const channelsHook = vi.mocked(useOpsChannels);
-// agentSettingsHook 是 Agent 设置替身。
-const agentSettingsHook = vi.mocked(useOpsAgentSettings);
+// pushSettingsHook 是出站推送设置替身。
+const pushSettingsHook = vi.mocked(useOpsPushSettings);
 // integrationsHook 是用户集成配置替身。
 const integrationsHook = vi.mocked(useUserIntegrations);
 
@@ -115,13 +115,10 @@ const buildChannelsState = (): UseOpsChannelsResult => ({
   refresh: vi.fn(),
 });
 
-/** buildAgentSettingsState 构造 Agent 设置面板返回值，允许按用例覆盖推送与 QQ 开关。 */
-const buildAgentSettingsState = (overrides: Partial<UseOpsAgentSettingsResult> = {}): UseOpsAgentSettingsResult => ({
+/** buildPushSettingsState 构造出站推送设置返回值，允许按用例覆盖推送绑定。 */
+const buildPushSettingsState = (overrides: Partial<UseOpsPushSettingsResult> = {}): UseOpsPushSettingsResult => ({
   push: { pushChannelIDs: [], pushReply: false, pushActions: true, pushFailures: true },
-  qqConversation: false,
   channels: [],
-  qqReady: false,
-  allowlistConfigured: false,
   loading: false,
   saving: false,
   error: '',
@@ -129,7 +126,6 @@ const buildAgentSettingsState = (overrides: Partial<UseOpsAgentSettingsResult> =
   dirty: false,
   setPushChannel: vi.fn(),
   setPushKind: vi.fn(),
-  setQQConversation: vi.fn(),
   save: vi.fn().mockResolvedValue(undefined),
   reload: vi.fn(),
   ...overrides,
@@ -157,18 +153,18 @@ const buildIntegrationsState = (overrides: Partial<UserIntegrationsState> = {}):
   ...overrides,
 });
 
-/** renderOpsAgent 渲染运营页并注入真实旧 QQ 通道区，覆盖折叠后按需渲染入口。 */
-const renderOpsAgent = (): ReturnType<typeof render> => render(<OpsAgent QQCommandChannel={QQCommandChannelSection} />);
+/** renderOpsAgent 渲染运营页并注入真实 QQ 接入区，覆盖抽屉内的按需渲染入口。 */
+const renderOpsAgent = (): ReturnType<typeof render> => render(<OpsAgent QQInbound={QQInboundSection} />);
 
-/** openSidePanel 展开通道与接入设置抽屉，通道状态与旧 QQ 区都在抽屉内。 */
+/** openSidePanel 展开通道与接入设置抽屉，QQ 接入、出站推送与通道状态都在抽屉内。 */
 const openSidePanel = (): void => {
   fireEvent.click(screen.getByRole('button', { name: '通道与接入设置' }));
 };
 
-/** expandQQSection 在抽屉内展开旧 QQ 命令通道折叠区，触发按需组件渲染。 */
-const expandQQSection = (): void => {
+/** expandStatusSection 在抽屉内展开通道状态区，状态默认收起。 */
+const expandStatusSection = (): void => {
   openSidePanel();
-  fireEvent.click(screen.getByText('QQ 命令通道'));
+  fireEvent.click(screen.getByRole('button', { name: /通道状态/ }));
 };
 
 afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
@@ -178,7 +174,7 @@ beforeEach(/* 当前回调重置各 Hook 替身的默认返回值。 */ () => {
   threadsHook.mockReturnValue(buildThreadsState());
   autoApproveHook.mockReturnValue(buildAutoApproveState());
   channelsHook.mockReturnValue(buildChannelsState());
-  agentSettingsHook.mockReturnValue(buildAgentSettingsState());
+  pushSettingsHook.mockReturnValue(buildPushSettingsState());
   integrationsHook.mockReturnValue(buildIntegrationsState());
 });
 
@@ -240,24 +236,26 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     expect(screen.getAllByText('免授权已开启：所有风险动作将直接执行并写入审计').length).toBeGreaterThan(0);
   });
 
-  test('抽屉内展示 Agent 设置并把改动交给设置 Hook', /* 当前测试验证通道绑定面板接入页面。 */ () => {
+  test('抽屉内展示出站推送设置并把改动交给推送 Hook', /* 当前测试验证推送绑定面板接入页面。 */ () => {
     // setPushChannel 是渠道勾选替身。
     const setPushChannel = vi.fn();
-    agentSettingsHook.mockReturnValue(buildAgentSettingsState({
+    pushSettingsHook.mockReturnValue(buildPushSettingsState({
       channels: [{ id: 3, name: '运营群', type: 'feishu', enabled: true }],
       setPushChannel,
     }));
     renderOpsAgent();
     openSidePanel();
-    expect(screen.getByTestId('ops-agent-settings')).toBeTruthy();
+    expect(screen.getByTestId('ops-push-settings')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('推送通道 运营群'));
     expect(setPushChannel).toHaveBeenCalledWith(3, true);
-    expect(screen.getByRole('switch', { name: 'QQ 远程对话' })).toBeTruthy();
+    // 两种入站能力都收在同一个 QQ 接入区，不再各自声称是 QQ 入口。
+    expect(screen.getByRole('switch', { name: '固定命令' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: '自然语言对话' })).toBeTruthy();
   });
 
-  test('通道抽屉展示 Web 可用与后续接入通道', /* 当前测试验证通道状态展示。 */ () => {
+  test('展开通道状态后展示 Web 可用与后续接入通道', /* 当前测试验证通道状态按需展开。 */ () => {
     renderOpsAgent();
-    openSidePanel();
+    expandStatusSection();
     expect(screen.getByTestId('channel-web').textContent).toContain('可用');
     expect(screen.getByTestId('channel-qq').textContent).toContain('后续接入');
     expect(screen.getByTestId('channel-wecom').textContent).toContain('后续接入');
@@ -275,15 +273,16 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     expect(send).not.toHaveBeenCalled();
   });
 
-  test('保留旧 QQ 命令通道折叠区', /* 当前测试验证旧 QQ 会话与配置仍在抽屉内。 */ async () => {
+  test('抽屉打开即展示 QQ 接入区与凭据依赖', /* 当前测试验证 QQ 接入不再藏在折叠区里。 */ async () => {
     renderOpsAgent();
     openSidePanel();
-    expect(screen.getByText('QQ 命令通道')).toBeTruthy();
-    await expandQQSection();
+    expect(screen.getByRole('switch', { name: '固定命令' })).toBeTruthy();
+    expect(screen.getByText('打开 QQ 会话（查看消息与人工补发）')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '打开 QQ 会话（查看消息与人工补发）' }));
     expect(screen.getByTestId('qq-panel')).toBeTruthy();
   });
 
-  test('保存只提交 QQ 入站开关与白名单两个键', /* 当前测试验证运营页保存范围隔离。 */ async () => {
+  test('保存只提交 QQ 入站三个键与固定作用域', /* 当前测试验证运营页保存范围隔离。 */ async () => {
     // save 是用户集成配置保存替身，用于检查提交载荷。
     const save = vi.fn();
     // settings 是已开启入站命令并配置白名单的集成配置快照。
@@ -295,10 +294,14 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     };
     integrationsHook.mockReturnValue(buildIntegrationsState({ settings, save }));
     renderOpsAgent();
-    await expandQQSection();
-    fireEvent.click(screen.getByRole('button', { name: '保存运营配置' }));
+    openSidePanel();
+    fireEvent.click(screen.getByRole('button', { name: '保存 QQ 接入' }));
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith({ 'qqbot.commands_enabled': true, 'qqbot.command_openids': 'openid-a' });
+    expect(save).toHaveBeenCalledWith({
+      'qqbot.commands_enabled': true,
+      'qqbot.agent_conversation': false,
+      'qqbot.command_openids': 'openid-a',
+    }, 'ops-agent-qq-inbound');
   });
 
   test('切换入站开关与白名单只更新各自配置键', /* 当前测试验证配置草稿按单键合并。 */ async () => {
@@ -313,24 +316,24 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     };
     integrationsHook.mockReturnValue(buildIntegrationsState({ settings, setSettings }));
     renderOpsAgent();
-    await expandQQSection();
-    fireEvent.click(screen.getByLabelText('启用运营 Agent（QQ 入站）'));
+    openSidePanel();
+    fireEvent.click(screen.getByRole('switch', { name: '固定命令' }));
     // toggleUpdater 是开关变更提交的草稿合并函数。
     const toggleUpdater = setSettings.mock.calls[0][0] as (previous: UserIntegrationSettings) => UserIntegrationSettings;
     expect(toggleUpdater(settings)).toEqual({ ...settings, 'qqbot.commands_enabled': true });
-    fireEvent.change(screen.getByLabelText('命令发送者白名单（openid）'), { target: { value: 'openid-b' } });
+    fireEvent.change(screen.getByLabelText('发送者白名单（openid）'), { target: { value: 'openid-b' } });
     // allowlistUpdater 是白名单变更提交的草稿合并函数。
     const allowlistUpdater = setSettings.mock.calls[1][0] as (previous: UserIntegrationSettings) => UserIntegrationSettings;
     expect(allowlistUpdater(settings)).toEqual({ ...settings, 'qqbot.command_openids': 'openid-b' });
   });
 
-  test('QQ 凭据就绪时依赖行显示已配置', /* 当前测试验证凭据状态来自用户集成配置快照。 */ async () => {
+  test('QQ 凭据就绪时依赖行显示已配置', /* 当前测试验证凭据状态来自用户集成配置快照。 */ () => {
     renderOpsAgent();
-    await expandQQSection();
+    openSidePanel();
     expect(screen.getByTestId('dependency-qq-connector').textContent).toContain('已配置');
   });
 
-  test('QQ 凭据未就绪时依赖行显示未配置', /* 当前测试验证凭据缺失时页面给出明确依赖状态。 */ async () => {
+  test('QQ 凭据未就绪时依赖行显示未配置', /* 当前测试验证凭据缺失时页面给出明确依赖状态。 */ () => {
     integrationsHook.mockReturnValue(buildIntegrationsState({
       settings: {
         'qqbot.commands_enabled': false,
@@ -338,7 +341,7 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
       },
     }));
     renderOpsAgent();
-    await expandQQSection();
+    openSidePanel();
     expect(screen.getByTestId('dependency-qq-connector').textContent).toContain('未配置');
   });
 });

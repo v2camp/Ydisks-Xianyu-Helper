@@ -1,9 +1,9 @@
-import { ChevronRight, MessageSquare, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronRight, Link2, SlidersHorizontal, X } from 'lucide-react';
 import React, { Suspense } from 'react';
 import type { OpsChannelView } from '../models';
 import { ChannelSelector } from './ChannelSelector';
-import { OpsAgentSettings } from './OpsAgentSettings';
-import type { UseOpsAgentSettingsResult } from '../hooks';
+import { OpsPushSettings } from './OpsPushSettings';
+import type { UseOpsPushSettingsResult } from '../hooks';
 
 /** OpsSidePanelProps 是运营工作区右侧设置抽屉的输入契约。 */
 export interface OpsSidePanelProps {
@@ -17,27 +17,30 @@ export interface OpsSidePanelProps {
   channelsLoading?: boolean;
   /** channelsError 保存通道读取失败信息；空串表示无错误。 */
   channelsError?: string;
-  /** QQCommandChannel 是应用壳按需注入的旧 QQ 命令通道组件。 */
-  QQCommandChannel?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
-  /** onNavigate 由外层提供时透传给旧通道区，用于跳转连接器页。 */
+  /** QQInbound 是应用壳按需注入的 QQ 接入配置区，保持路由级动态导入边界。 */
+  QQInbound?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
+  /** onNavigate 由外层提供时透传给 QQ 接入区，用于跳转连接器页。 */
   onNavigate?: (tab: string) => void;
-  /** agentSettings 是 Agent 通道绑定的读写状态；缺省时不渲染设置区。 */
-  agentSettings?: UseOpsAgentSettingsResult;
+  /** pushSettings 是出站推送绑定的读写状态；缺省时不渲染推送区。 */
+  pushSettings?: UseOpsPushSettingsResult;
 }
 
-/** OpsSidePanel 在消息区右侧滑出设置抽屉，收纳对话通道状态与旧 QQ 命令通道。 */
+/** SECTION_NUMBERS 是抽屉内的阅读顺序标记：先看入站能不能用，再决定推送去哪，最后才是通道支持状态。 */
+const SECTION_NUMBERS = ['①', '②', '③'] as const;
+
+/** OpsSidePanel 在消息区右侧滑出设置抽屉，按「入站 → 出站 → 状态」排列通道配置。 */
 export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
   open,
   onClose,
   channels,
   channelsLoading = false,
   channelsError = '',
-  QQCommandChannel,
+  QQInbound,
   onNavigate,
-  agentSettings,
+  pushSettings,
 }) => {
-  // qqExpanded 表示旧 QQ 命令通道是否已展开，展开后才加载对应分片。
-  const [qqExpanded, setQqExpanded] = React.useState(false);
+  // statusExpanded 表示通道状态区是否展开；状态是参考信息，默认收起让配置占满首屏。
+  const [statusExpanded, setStatusExpanded] = React.useState(false);
 
   React.useEffect(/* 抽屉展开时监听 Escape 关闭，收起后移除监听。 */ () => {
     if (!open) return undefined;
@@ -63,14 +66,14 @@ export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="通道与接入设置"
-        className="relative flex h-full w-full max-w-[420px] animate-dialog-panel flex-col border-l border-slate-200 bg-white shadow-panel"
+        className="relative flex h-full w-full max-w-[440px] animate-dialog-panel flex-col border-l border-slate-200 bg-white shadow-panel"
       >
         <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-slate-500" />
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Agent 设置</h2>
-              <p className="text-[11px] text-slate-400">远程对话、推送通道与接入状态</p>
+              <h2 className="text-sm font-bold text-slate-900">通道与接入</h2>
+              <p className="text-[11px] text-slate-400">QQ 入站 → 出站推送 → 通道状态</p>
             </div>
           </div>
           <button
@@ -84,35 +87,43 @@ export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
-          <section aria-label="对话通道" className="space-y-2">
-            <h3 className="text-[11px] font-bold text-slate-400">对话通道</h3>
-            <ChannelSelector channels={channels} loading={channelsLoading} error={channelsError} />
+          <p className="flex items-start gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1.5 text-[10px] leading-4 text-slate-500">
+            <Link2 className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+            本抽屉只保存「要不要接、推给谁」；AppID、发件邮箱等凭据在连接器页「共享凭据」维护。
+          </p>
+
+          <section aria-label="QQ 机器人接入" className="space-y-2">
+            <div className="flex items-center gap-1.5">
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{SECTION_NUMBERS[0]}</span>
+              <h3 className="text-[11px] font-bold text-slate-500">QQ 机器人（入站）</h3>
+            </div>
+            {QQInbound ? (
+              <Suspense fallback={<div className="text-xs text-slate-400" role="status">QQ 接入配置加载中...</div>}>
+                <QQInbound onNavigate={onNavigate} />
+              </Suspense>
+            ) : null}
           </section>
 
-          {agentSettings ? <OpsAgentSettings settings={agentSettings} onNavigate={onNavigate} /> : null}
+          <section aria-label="出站推送" className="space-y-2">
+            <div className="flex items-center gap-1.5">
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{SECTION_NUMBERS[1]}</span>
+              <h3 className="text-[11px] font-bold text-slate-500">出站推送（运营事件）</h3>
+            </div>
+            {pushSettings ? <OpsPushSettings settings={pushSettings} onNavigate={onNavigate} /> : null}
+          </section>
 
-          <section aria-label="旧命令通道" className="space-y-2">
-            <h3 className="text-[11px] font-bold text-slate-400">旧命令通道</h3>
-            <details className="rounded-lg border border-slate-200 bg-surface-subtle" open={qqExpanded}>
-              <summary
-                className="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700"
-                onClick={/* 点击切换折叠区；展开后才按需加载旧 QQ 分片。 */ event => {
-                  event.preventDefault();
-                  setQqExpanded(/* current 是当前展开状态。 */ current => !current);
-                }}
-              >
-                <MessageSquare className="h-3.5 w-3.5 text-slate-400" />
-                QQ 命令通道
-                <ChevronRight className={`ml-auto h-3.5 w-3.5 text-slate-400 transition-transform ${qqExpanded ? 'rotate-90' : ''}`} />
-              </summary>
-              {qqExpanded && QQCommandChannel ? (
-                <div className="border-t border-slate-200 bg-white p-3">
-                  <Suspense fallback={<div className="text-xs text-slate-400" role="status">QQ 命令通道加载中...</div>}>
-                    <QQCommandChannel onNavigate={onNavigate} />
-                  </Suspense>
-                </div>
-              ) : null}
-            </details>
+          <section aria-label="通道状态" className="space-y-2 border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              aria-expanded={statusExpanded}
+              onClick={/* 点击展开或收起通道支持状态。 */ () => setStatusExpanded(/* current 是当前展开状态。 */ current => !current)}
+              className="flex w-full items-center gap-1.5 text-left"
+            >
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{SECTION_NUMBERS[2]}</span>
+              <h3 className="text-[11px] font-bold text-slate-500">通道状态</h3>
+              <ChevronRight className={`ml-auto h-3.5 w-3.5 text-slate-400 transition-transform ${statusExpanded ? 'rotate-90' : ''}`} />
+            </button>
+            {statusExpanded ? <ChannelSelector channels={channels} loading={channelsLoading} error={channelsError} /> : null}
           </section>
         </div>
 
