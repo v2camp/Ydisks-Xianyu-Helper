@@ -19,6 +19,8 @@ type TurnInput struct {
 	ThreadID int64
 	// History 是按时间正序的线程消息。
 	History []ThreadMessage
+	// Observer 接收回合过程事件；nil 表示不观察，Runner 不得因此失败。
+	Observer TurnObserver
 }
 
 // TurnRunner 执行一次 Agent 回合并返回最终回复正文。
@@ -184,6 +186,16 @@ func (s *ThreadService) Close() {
 	s.closeActions()
 }
 
+// WaitTurns 等待全部在途回合退出。
+// 仅用于测试与关停前的确定性同步：调用方必须保证不再有新的发送进来，
+// 否则 WaitGroup 的 Add 与 Wait 并发会 panic。
+func (s *ThreadService) WaitTurns() {
+	if s == nil || s.turns == nil {
+		return
+	}
+	s.turns.wg.Wait()
+}
+
 // closeTurns 取消并等待全部在途回合；可重复调用。
 func (s *ThreadService) closeTurns() {
 	if s == nil || s.turns == nil {
@@ -221,8 +233,19 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 		s.appendSystemMessage(ctx, threadID, userID, "读取会话历史失败，请稍后重试。", "failed")
 		return
 	}
+	// observer 是本回合的过程观察者；无发布端口时为空，Runner 会退化为不观察。
+	var observer *publisherTurnObserver
+	if s.publisher != nil {
+		observer = newPublisherTurnObserver(s.publisher, userID, threadID, s.now)
+		defer observer.Close()
+	}
+	// turnInput 是本回合的完整输入，观察者为空时 Runner 不产生过程事件。
+	turnInput := TurnInput{UserID: userID, ThreadID: threadID, History: page.Messages}
+	if observer != nil {
+		turnInput.Observer = observer
+	}
 	// reply 是 Agent 最终回复。
-	reply, runErr := s.turns.runner.Run(ctx, TurnInput{UserID: userID, ThreadID: threadID, History: page.Messages})
+	reply, runErr := s.turns.runner.Run(ctx, turnInput)
 	if runErr != nil {
 		status = "failed"
 		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(ClassifyTurnError(runErr)), "failed")

@@ -88,6 +88,22 @@ func newOpsThreadEventFrame(event opschatapp.ThreadEvent) map[string]any {
 	if event.Status != "" {
 		frame["status"] = event.Status
 	}
+	// 增量事件携带累积正文与序号；前端按 seq 丢弃过期帧，收到落库消息即替换临时气泡。
+	if event.Delta != "" {
+		frame["delta"] = event.Delta
+		frame["seq"] = event.Seq
+	}
+	// 工具过程事件携带脱敏后的步骤快照，供前端折叠展示。
+	if event.Tool != nil {
+		frame["tool"] = map[string]any{
+			"name":           event.Tool.Name,
+			"call_id":        event.Tool.CallID,
+			"args_summary":   event.Tool.ArgsSummary,
+			"result_summary": event.Tool.ResultSummary,
+			"status":         event.Tool.Status,
+			"duration_ms":    event.Tool.DurationMS,
+		}
+	}
 	return frame
 }
 

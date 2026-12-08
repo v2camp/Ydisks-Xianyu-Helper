@@ -107,3 +107,36 @@ func TestRunTurnWritesClassifiedFailureMessage(t *testing.T) {
 	}
 	t.Fatalf("未写入失败系统消息: %+v", repository.snapshotMessages())
 }
+
+// observerCapturingRunner 记录收到的回合输入并立即返回。
+type observerCapturingRunner struct {
+	// captured 是最近一次 Run 的输入。
+	captured TurnInput
+}
+
+// Run 保存输入并返回固定回复。
+func (r *observerCapturingRunner) Run(_ context.Context, input TurnInput) (string, error) {
+	r.captured = input
+	return "完成", nil
+}
+
+// TestRunTurnInjectsObserver 验证回合运行时向 Runner 注入过程观察者。
+// 观察者为空时 Runner 不会外发任何过程事件，管理员看不到工具调用。
+func TestRunTurnInjectsObserver(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// publisher 是记录事件的测试发布器。
+	publisher := &fakeThreadPublisher{}
+	// runner 是记录输入的回合替身。
+	runner := &observerCapturingRunner{}
+	// service 是装配回合运行时的线程服务。
+	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
+	defer service.Close()
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "查销量"); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	service.WaitTurns()
+	if runner.captured.Observer == nil {
+		t.Fatal("Runner 未收到观察者")
+	}
+}

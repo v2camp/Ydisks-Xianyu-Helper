@@ -159,12 +159,21 @@ func (l *Loop) executeRound(ctx context.Context, session Session, calls []ToolCa
 // callTool 在单次调用预算内执行一次工具调用，并把失败归一为文本结果回灌模型。
 // 工具失败是模型应当看到的反馈（它可以换参数重试或直接作答），因此不中断循环；
 // 但被拒绝的调用只返回错误文本，绝不执行。
+// 观察者非空时在调用前后各发一次事件，让管理员看到 Agent 正在查什么。
 func (l *Loop) callTool(ctx context.Context, session Session, call ToolCall) string {
 	// toolCtx、cancel 是单次工具调用的收口预算。
 	toolCtx, cancel := context.WithTimeout(ctx, l.budget.ToolTimeout)
 	defer cancel()
+	// startedAt 是调用开始时刻，用于计算耗时。
+	startedAt := time.Now()
+	if l.observer != nil {
+		l.observer.OnToolStart(call)
+	}
 	// content、err 分别是工具结果与执行失败原因。
 	content, err := l.tools.Call(toolCtx, session, call)
+	if l.observer != nil {
+		l.observer.OnToolEnd(call, content, err, time.Since(startedAt))
+	}
 	if err != nil {
 		l.logger.Warn("客服 Agent 工具调用失败", "capability", call.Name, "err", err)
 		return fmt.Sprintf("调用 %s 失败：%v", call.Name, err)

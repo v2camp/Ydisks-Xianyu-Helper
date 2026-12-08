@@ -127,8 +127,13 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", opschatapp.ErrTurnModelUnavailable, err)
 	}
+	// observer 是本回合的过程事件桥；无观察者时为空，循环走非流式一次性补全。
+	var observer agent.Observer
+	if input.Observer != nil {
+		observer = &turnObserverAdapter{target: input.Observer}
+	}
 	// loop 是本次回合的工具循环。
-	loop := agent.NewLoop(r.model, tools, r.budget, r.logger)
+	loop := agent.NewLoopWithObserver(r.model, tools, r.budget, observer, r.logger)
 	// history 是线程历史投影，系统消息不进入模型上下文。
 	history := make([]engine.ConversationTurn, 0, len(input.History))
 	// message 是当前遍历到的线程消息。
@@ -158,6 +163,34 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 		return "", mapAgentTurnError(runErr)
 	}
 	return reply, nil
+}
+
+// turnObserverAdapter 把 agent 包的原始过程事件桥接到应用层的投影端口。
+// 脱敏、截断与节流由 opschat 的实现负责，这里只做类型与状态转换。
+type turnObserverAdapter struct {
+	// target 是应用层的过程观察者。
+	target opschatapp.TurnObserver
+}
+
+// OnRound 转发回合序号。
+func (a *turnObserverAdapter) OnRound(round int) { a.target.OnRound(round) }
+
+// OnProgress 把累积正文转发为增量事件。
+func (a *turnObserverAdapter) OnProgress(accumulated string) { a.target.OnDelta(accumulated) }
+
+// OnToolStart 转发工具开始事件，入参原样交给应用层脱敏。
+func (a *turnObserverAdapter) OnToolStart(call agent.ToolCall) {
+	a.target.OnToolStart(call.Name, call.ID, call.Args)
+}
+
+// OnToolEnd 转发工具结束事件，把错误归一为状态字符串。
+func (a *turnObserverAdapter) OnToolEnd(call agent.ToolCall, result string, err error, elapsed time.Duration) {
+	// status 是给管理员看的结果状态。
+	status := "succeeded"
+	if err != nil {
+		status = "failed"
+	}
+	a.target.OnToolEnd(call.ID, status, elapsed.Milliseconds(), result)
 }
 
 // opsModelConfig 是用户 AI 配置的非敏感视图；apiKey 只在内存中使用。
