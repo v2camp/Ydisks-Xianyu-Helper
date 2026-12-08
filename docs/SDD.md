@@ -141,15 +141,15 @@
 | N3 | 新增租户通知中心与管理员系统告警页 | `已发布` | 前端 `75efe903`、e2e `16f2d537`；已随后端同镜像部署。未逐个页面手工点检 |
 | N4 | 系统告警渠道与租户渠道完全隔离 | `已发布` | 提交 `7cf8410a`、合并 `403db339`；已随镜像部署。**注意**：线上 `notification_channels` 0 行，隔离逻辑无法用真实数据验证 |
 
-### 1.10 G 组：客服 Agent 融入在线聊天（12-07 P1/P2 在树）
+### 1.10 G 组：客服 Agent 融入在线聊天（12-07 部署，G1–G5 已发布）
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 |
 |---|---|---|---|
-| G1 | 聊天内 AI 来源标记：`chat_messages.source`、引擎来源传播、内联 AI 徽标 | `在树` | 工作树 `feat/customer-agent-p1`，迁移 `00072`；来源缺失落 `unknown`，人工发送在 `CreateOutgoingMedia` 写 `manual`。AI 图片回复仍为 `unknown`（AI 不产图，关键词图片未覆盖） |
-| G2 | 聊天内 AI 诊断：三态结论 + 决策/生成记录只读查询 | `在树` | 工作树 `feat/customer-agent-p1`；`GET /api/v1/chat/ai-diagnosis`，受 `retention.go` 30 天清理约束 |
-| G3 | 会话级暂停 AI 回复 | `在树` | 工作树 `feat/customer-agent-p2`，迁移 `00073` 加 `chat_sessions.ai_paused_until`（0/‑1/正数三值）；闸门在 `canAutoReply` 商品归属之后，不写 `ai_decision_log`；`PUT /api/v1/chat/ai-control`；受影响核心链路文件覆盖率均 100% |
-| G4 | 客服配置抽屉由应用壳注入 | `在树` | 工作树 `feat/customer-agent-p3`；`CustomerAgent` 新增 `embedded` 形态，壳以 prop 注入并 `Suspense` 懒加载；`Chat` 分片 31.91 kB，预算未破 |
-| G5 | 试跑沙箱（模拟器） | `在树` | 工作树 `feat/customer-agent-p3`；`POST /api/v1/chat/ai-simulate`，复用 `ExportPromptSnapshot` + `ApplyReplyGuardsForEval`，全程只读；未接管时不调用模型。**偏离设计文档两处**：路由放 chat 组（归属校验）而非 `agent/support`，未加管理员门 |
+| G1 | 聊天内 AI 来源标记：`chat_messages.source`、引擎来源传播、内联 AI 徽标 | `已发布` | 镜像 `v1.0.47-local-20261207`（`9d4ed6ca`，构建 12-06 17:35Z）晚于合并 `9d4ed6ca`，`/health` 返回同版本；schema 73。12-09 只读核对：AI 接管决策 3 条 ↔ `source='ai'` 3 条**完全对齐**，`manual` 4 条。**未覆盖**：自动化发货/评价提醒仍落 `unknown`（12-07 以来 246 条文本），关键词图片回复未标来源 |
+| G2 | 聊天内 AI 诊断：三态结论 + 决策/生成记录只读查询 | `已发布` | 同镜像；`GET /api/v1/chat/ai-diagnosis` 对真实会话返回 `rejected/no-intent` + 4 决策 1 生成，受 30 天保留约束 |
+| G3 | 会话级暂停 AI 回复 | `已发布` | 工作树 `feat/customer-agent-p2`，迁移 `00073` 加 `chat_sessions.ai_paused_until`（0/‑1/正数三值）；闸门在 `canAutoReply` 商品归属之后，不写 `ai_decision_log`；`PUT /api/v1/chat/ai-control`；线上实测暂停写 `>0` → 恢复归 0；受影响核心链路文件覆盖率均 100% |
+| G4 | 客服配置抽屉由应用壳注入 | `已发布` | 同镜像；`CustomerAgent` 新增 `embedded` 形态，壳以 prop 注入并 `Suspense` 懒加载；`Chat` 分片 31.91 kB，预算未破 |
+| G5 | 试跑沙箱（模拟器） | `已发布` | 同镜像；线上实测一次 `takeover=true/intent=shipping/deepseek-flash/1030ms`，调用前后归因表行数不变，证实只读；`POST /api/v1/chat/ai-simulate`，复用 `ExportPromptSnapshot` + `ApplyReplyGuardsForEval`，全程只读；未接管时不调用模型。**偏离设计文档两处**：路由放 chat 组（归属校验）而非 `agent/support`，未加管理员门 |
 
 ## 2. 索引：方案与设计文档
 
