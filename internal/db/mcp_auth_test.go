@@ -320,3 +320,48 @@ func TestSanitizeMCPAuditArgumentsCardSecrets(t *testing.T) {
 		}
 	}
 }
+
+// TestMCPTierSettingsDefaultsAndRoundTrip 验证三档默认值与写入读回一致性。
+func TestMCPTierSettingsDefaultsAndRoundTrip(t *testing.T) {
+	// store、cleanup 是临时 SQLite 仓储及其关闭函数。
+	store, cleanup := newTestDB(t)
+	defer cleanup()
+	// ctx 是本用例共享的数据库上下文。
+	ctx := context.Background()
+	// defaults 是首次读取的档位默认值；仅核心档开放。
+	defaults, defaultErr := store.MCP.TierSettings(ctx)
+	if defaultErr != nil {
+		t.Fatalf("读取默认档位失败: %v", defaultErr)
+	}
+	if !defaults.Core || defaults.Optional || defaults.Restricted {
+		t.Fatalf("默认档位应仅开放核心档，实际 %+v", defaults)
+	}
+	// desired 是待写入的档位状态；开放核心与按需档，关闭受限档。
+	desired := MCPTierSettings{Core: true, Optional: true, Restricted: false}
+	// setErr 是写入目标档位失败原因。
+	if setErr := store.MCP.SetTierSettings(ctx, desired); setErr != nil {
+		t.Fatalf("写入档位失败: %v", setErr)
+	}
+	// actual 是写入后重新读取的档位状态。
+	actual, readErr := store.MCP.TierSettings(ctx)
+	if readErr != nil {
+		t.Fatalf("回读档位失败: %v", readErr)
+	}
+	if actual != desired {
+		t.Fatalf("档位读回不一致: want %+v got %+v", desired, actual)
+	}
+	// closedCore 是显式关闭核心档后的状态；三档全关应被正确持久化。
+	closedCore := MCPTierSettings{}
+	// setErr 是写入全关档位失败原因。
+	if setErr := store.MCP.SetTierSettings(ctx, closedCore); setErr != nil {
+		t.Fatalf("写入全关档位失败: %v", setErr)
+	}
+	// actual 是关闭核心档后重新读取的状态。
+	actual, readErr = store.MCP.TierSettings(ctx)
+	if readErr != nil {
+		t.Fatalf("回读全关档位失败: %v", readErr)
+	}
+	if actual != closedCore {
+		t.Fatalf("全关档位读回不一致: want %+v got %+v", closedCore, actual)
+	}
+}

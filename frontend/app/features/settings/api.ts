@@ -1,4 +1,4 @@
-import type { AgentConversationMessage,AgentConversationMessagePage,AgentPresetOption,AgentSupportSettings,AgentSupportSettingsUpdate,AgentTakeoverConversationPage,AgentTakeoverSession,MCPAuditPage,MCPAuditRecord,MCPServiceStatus,OperationResponse,SystemSettings } from './models';
+import type { AgentConversationMessage,AgentConversationMessagePage,AgentPresetOption,AgentSupportSettings,AgentSupportSettingsUpdate,AgentTakeoverConversationPage,AgentTakeoverSession,MCPAuditPage,MCPAuditRecord,MCPServiceStatus,MCPTierSettings,OperationResponse,SystemSettings } from './models';
 import { contractClient, runContractRequest } from '../../../shared/api-contract/client';
 import { isQQConnectorReady,normalizeSystemSettingsUpdate,SENSITIVE_SYSTEM_SETTING_KEYS } from '../../../shared/api-contract/settings';
 import { type RequestControlOptions } from '../../../shared/http/client';
@@ -103,12 +103,14 @@ export interface MCPAuditQuery {
   success?: boolean;
 }
 
-/** MCP 启用开关与网络策略更新请求。 */
+/** MCP 启用开关、网络策略与工具档位更新请求。 */
 export interface MCPSettingsUpdate {
   /** 更新后的启用状态。 */
   enabled: boolean;
   /** 更新后的非本机访问策略。 */
   allowNonLoopback: boolean;
+  /** 更新后的三档工具开放状态。 */
+  tiers: MCPTierSettings;
 }
 
 /** 读取 MCP 对外服务状态；结果只含非敏感配置态。 */
@@ -118,6 +120,11 @@ export const getMCPServiceStatus = async (options?: RequestControlOptions): Prom
   return {
     enabled: response.enabled === true,
     allowNonLoopback: response.allow_non_loopback === true,
+    tiers: {
+      core: response.tiers?.core !== false,
+      optional: response.tiers?.optional === true,
+      restricted: response.tiers?.restricted === true,
+    },
     hasToken: response.has_token === true,
     tokenCreatedAt: Number(response.token_created_at) || 0,
     tokenLastUsedAt: Number(response.token_last_used_at) || 0,
@@ -127,10 +134,14 @@ export const getMCPServiceStatus = async (options?: RequestControlOptions): Prom
   };
 };
 
-/** 保存 MCP 启用开关与网络策略。 */
+/** 保存 MCP 启用开关、网络策略与三档工具开放状态。 */
 export const updateMCPServiceSettings = async (update: MCPSettingsUpdate, options?: RequestControlOptions): Promise<OperationResponse> =>
   runContractRequest(/* signal 控制 MCP 设置保存的取消和超时。 */ signal => contractClient.PUT('/api/v1/mcp/settings', {
-    body: { enabled: update.enabled, allow_non_loopback: update.allowNonLoopback },
+    body: {
+      enabled: update.enabled,
+      allow_non_loopback: update.allowNonLoopback,
+      tiers: { core: update.tiers.core, optional: update.tiers.optional, restricted: update.tiers.restricted },
+    },
     signal,
   }), options);
 

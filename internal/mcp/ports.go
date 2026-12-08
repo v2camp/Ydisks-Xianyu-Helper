@@ -5,7 +5,11 @@
 // 由 internal/composition/runtime 投影具体实现，禁止导入 db、server、平台与自动化实现包。
 package mcp
 
-import "context"
+import (
+	"context"
+
+	"xianyu-go/internal/capability"
+)
 
 // TokenSource 标识鉴权成功的令牌来源，写入审计时用于区分持久化令牌与环境引导令牌。
 type TokenSource string
@@ -28,6 +32,8 @@ type ConfigPort interface {
 	HasPersistedToken(ctx context.Context) (bool, error)
 	// VerifyPersistedToken 以常量时间方式校验明文持久化令牌，命中返回 true。
 	VerifyPersistedToken(ctx context.Context, token string) (bool, error)
+	// EnabledTiers 返回当前对外开放的运营档位集合；读取失败时调用方按全部关闭处理。
+	EnabledTiers(ctx context.Context) (map[capability.ToolTier]bool, error)
 }
 
 // IdentityPort 解析 MCP 调用使用的固定管理员本地用户身份；只返回非敏感用户标识。

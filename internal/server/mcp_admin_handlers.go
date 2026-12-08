@@ -9,12 +9,24 @@ import (
 	"xianyu-go/internal/auth"
 )
 
+// mcpTierSettingsDTO 是三档工具开放状态的 API 模型，只含非敏感开关。
+type mcpTierSettingsDTO struct {
+	// Core 表示核心档是否开放。
+	Core bool `json:"core"`
+	// Optional 表示按需档是否开放。
+	Optional bool `json:"optional"`
+	// Restricted 表示受限档是否开放。
+	Restricted bool `json:"restricted"`
+}
+
 // mcpStatusResponse 是 MCP 服务状态接口的具名响应 DTO，只含非敏感配置态。
 type mcpStatusResponse struct {
 	// Enabled 表示 MCP 服务是否已启用。
 	Enabled bool `json:"enabled"`
 	// AllowNonLoopback 表示是否显式放行非本机来源访问 /mcp。
 	AllowNonLoopback bool `json:"allow_non_loopback"`
+	// Tiers 是三档工具开放状态。
+	Tiers mcpTierSettingsDTO `json:"tiers"`
 	// HasToken 表示当前是否存在持久化令牌（含宽限期内旧令牌）。
 	HasToken bool `json:"has_token"`
 	// TokenCreatedAt 是当前令牌创建时间（Unix 秒），无令牌时为 0。
@@ -42,6 +54,8 @@ type mcpSettingsUpdateRequest struct {
 	Enabled bool `json:"enabled"`
 	// AllowNonLoopback 是更新后的非本机访问策略。
 	AllowNonLoopback bool `json:"allow_non_loopback"`
+	// Tiers 是更新后的三档工具开放状态。
+	Tiers mcpTierSettingsDTO `json:"tiers"`
 }
 
 // mcpAuditEntryResponse 是单条调用审计的具名响应 DTO；参数已是白名单脱敏摘要。
@@ -110,8 +124,11 @@ func (s *Server) mcpStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, mcpStatusResponse{
-		Enabled:                status.Enabled,
-		AllowNonLoopback:       status.AllowNonLoopback,
+		Enabled:          status.Enabled,
+		AllowNonLoopback: status.AllowNonLoopback,
+		Tiers: mcpTierSettingsDTO{
+			Core: status.Tiers.Core, Optional: status.Tiers.Optional, Restricted: status.Tiers.Restricted,
+		},
 		HasToken:               status.Token.HasCurrent || status.Token.HasPrevious,
 		TokenCreatedAt:         status.Token.CurrentCreatedAt,
 		TokenLastUsedAt:        status.Token.CurrentLastUsedAt,
@@ -154,6 +171,9 @@ func (s *Server) mcpUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	// updateErr 是保存启用开关与网络策略的错误。
 	if updateErr := s.mcpAdminApplication().UpdateSettings(r.Context(), mcpadminapp.SettingsUpdate{
 		Enabled: payload.Enabled, AllowNonLoopback: payload.AllowNonLoopback,
+		Tiers: mcpadminapp.TierSettings{
+			Core: payload.Tiers.Core, Optional: payload.Tiers.Optional, Restricted: payload.Tiers.Restricted,
+		},
 	}); updateErr != nil {
 		writeErr(w, http.StatusInternalServerError, "保存 MCP 设置失败")
 		return

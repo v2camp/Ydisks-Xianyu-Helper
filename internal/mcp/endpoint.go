@@ -26,6 +26,9 @@ const (
 // errToolRisksMissing 表示端点未注入平台工具危险等级标注表。
 var errToolRisksMissing = errors.New("MCP 端点缺少工具危险等级标注表")
 
+// errToolTiersMissing 表示端点未注入平台工具运营档位标注表。
+var errToolTiersMissing = errors.New("MCP 端点缺少工具运营档位标注表")
+
 // EndpointConfig 是构造 MCP 协议端点的配置集合。
 type EndpointConfig struct {
 	// Config 是启用门与令牌校验端口，必填。
@@ -39,6 +42,9 @@ type EndpointConfig struct {
 	// ToolRisks 是平台工具危险等级标注表，必填。
 	// 工具声明中的危险等级由它投影，未登记等级的工具一律不注册。
 	ToolRisks *capability.ToolRiskTable
+	// ToolTiers 是平台工具运营档位标注表，必填。
+	// 工具可见性由它投影，未登记档位的工具一律不可见。
+	ToolTiers *capability.ToolTierTable
 	// SystemVersion 是 system_version 工具返回的应用版本字符串。
 	SystemVersion string
 	// EnvironmentToken 是 XIANYU_MCP_TOKEN 引导令牌；空白表示未配置。
@@ -63,6 +69,8 @@ type Endpoint struct {
 	auditLister AuditListPort
 	// toolRisks 是工具危险等级标注表，注册每个工具时按名查表投影。
 	toolRisks *capability.ToolRiskTable
+	// toolTiers 是工具运营档位标注表，过滤器按名查表决定可见性。
+	toolTiers *capability.ToolTierTable
 	// systemVersion 是 system_version 工具返回的应用版本。
 	systemVersion string
 	// mcpServer 是 mcp-go 协议服务器，工具/资源/提示注册到该实例。
@@ -81,6 +89,11 @@ func NewEndpoint(cfg EndpointConfig) (*Endpoint, error) {
 	// 部署方只看到 Harness 报「工具不存在」，排查方向完全错位。
 	if cfg.ToolRisks == nil {
 		return nil, errToolRisksMissing
+	}
+	// 档位表缺失时同样不能静默回落：那会让过滤器把全部工具判为未登记并清空工具面，
+	// 或更糟——绕过档位控制。必须在装配期暴露，而不是等 Harness 报「工具不存在」。
+	if cfg.ToolTiers == nil {
+		return nil, errToolTiersMissing
 	}
 	// guard、guardErr 是安全守卫及其构造错误。
 	guard, guardErr := NewGuard(GuardConfig{
@@ -108,6 +121,8 @@ func NewEndpoint(cfg EndpointConfig) (*Endpoint, error) {
 		mcpserver.WithToolCapabilities(true),
 		mcpserver.WithResourceCapabilities(false, false),
 		mcpserver.WithPromptCapabilities(false),
+		// 工具档位过滤器在 list 与 call 两处生效，读 Guard 缓存的配置快照即时响应档位切换。
+		mcpserver.WithToolFilter(newTierFilter(guard, cfg.ToolTiers)),
 	)
 	// streamable 是挂载为单一 HTTP 处理器的 Streamable HTTP 传输。
 	// 启用有状态会话：2025 版协议的 Harness 回落 initialize 握手后需要 Mcp-Session-Id 校验，
@@ -119,6 +134,7 @@ func NewEndpoint(cfg EndpointConfig) (*Endpoint, error) {
 		audit:         cfg.Audit,
 		auditLister:   cfg.AuditLister,
 		toolRisks:     cfg.ToolRisks,
+		toolTiers:     cfg.ToolTiers,
 		systemVersion: cfg.SystemVersion,
 		mcpServer:     mcpInstance,
 		streamable:    streamable,

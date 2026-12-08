@@ -209,7 +209,7 @@ export const useMCPService = (): UseMCPServiceResult => {
 
   // displayStatus 是叠加在途乐观目标值后的展示状态；在途目标值优先于服务端回读结果。
   const displayStatus: MCPServiceStatus | null = serverStatus && pendingSettings
-    ? { ...serverStatus, enabled: pendingSettings.enabled, allowNonLoopback: pendingSettings.allowNonLoopback }
+    ? { ...serverStatus, enabled: pendingSettings.enabled, allowNonLoopback: pendingSettings.allowNonLoopback, tiers: pendingSettings.tiers }
     : serverStatus;
 
   return {

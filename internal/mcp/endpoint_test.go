@@ -29,6 +29,17 @@ func mustToolRisks(t *testing.T) *capability.ToolRiskTable {
 	return table
 }
 
+// mustToolTiers 构造平台工具运营档位标注表，构造失败时终止用例。
+func mustToolTiers(t *testing.T) *capability.ToolTierTable {
+	t.Helper()
+	// table、err 是平台档位表及其构造错误。
+	table, err := capability.PlatformToolTiers()
+	if err != nil {
+		t.Fatalf("构造平台工具运营档位表失败: %v", err)
+	}
+	return table
+}
+
 // fakeAudit 是记录审计写入的假端口。
 type fakeAudit struct {
 	// entries 保存全部写入的审计条目。
@@ -52,6 +63,7 @@ func newProtocolEndpoint(t *testing.T) (*Endpoint, *fakeAudit) {
 		Identity:         fakeIdentity{userID: 1},
 		Audit:            audit,
 		ToolRisks:        mustToolRisks(t),
+		ToolTiers:        mustToolTiers(t),
 		EnvironmentToken: "persisted-or-env-secret",
 		Now:              func() time.Time { return time.Unix(3000, 0) },
 	})

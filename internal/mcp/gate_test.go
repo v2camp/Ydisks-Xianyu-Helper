@@ -12,6 +12,8 @@ import (
 	"time"
 
 	settingsapp "xianyu-go/internal/application/settings"
+
+	"xianyu-go/internal/capability"
 )
 
 // fakeConfig 是可控的 MCP 配置端口假实现。
@@ -26,6 +28,8 @@ type fakeConfig struct {
 	validToken string
 	// verifyCalls 记录持久化校验调用次数。
 	verifyCalls int
+	// enabledTiers 是开放的运营档位集合；nil 时按默认仅核心档处理。
+	enabledTiers map[capability.ToolTier]bool
 }
 
 // Enabled 返回预置启用状态。
@@ -41,6 +45,14 @@ func (f *fakeConfig) HasPersistedToken(context.Context) (bool, error) { return f
 func (f *fakeConfig) VerifyPersistedToken(_ context.Context, token string) (bool, error) {
 	f.verifyCalls++
 	return f.validToken != "" && token == f.validToken, nil
+}
+
+// EnabledTiers 返回预置档位集合；未设置时按默认仅开放核心档。
+func (f *fakeConfig) EnabledTiers(context.Context) (map[capability.ToolTier]bool, error) {
+	if f.enabledTiers != nil {
+		return f.enabledTiers, nil
+	}
+	return map[capability.ToolTier]bool{capability.TierCore: true}, nil
 }
 
 // 编译期断言 fakeConfig 始终满足 ConfigPort。

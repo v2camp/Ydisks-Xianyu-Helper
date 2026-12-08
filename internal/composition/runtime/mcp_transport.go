@@ -50,6 +50,27 @@ func (a mcpConfigAdapter) VerifyPersistedToken(ctx context.Context, token string
 	return a.store.VerifyPersistedToken(ctx, token, time.Now())
 }
 
+// EnabledTiers 把仓储的三档开关投影为传输层档位集合；仅开放状态为真的档位进入集合。
+func (a mcpConfigAdapter) EnabledTiers(ctx context.Context) (map[capability.ToolTier]bool, error) {
+	// settings 是不含任何凭证的档位开关视图。
+	settings, err := a.store.TierSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// enabled 是本次开放的档位集合。
+	enabled := make(map[capability.ToolTier]bool, 3)
+	if settings.Core {
+		enabled[capability.TierCore] = true
+	}
+	if settings.Optional {
+		enabled[capability.TierOptional] = true
+	}
+	if settings.Restricted {
+		enabled[capability.TierRestricted] = true
+	}
+	return enabled, nil
+}
+
 // mcpIdentityAdapter 解析 MCP 固定管理员身份；只读取非敏感用户标识。
 type mcpIdentityAdapter struct {
 	// users 是用户仓储；只调用 GetAdmin 取管理员主键。
@@ -139,6 +160,11 @@ func BuildMCPEndpoint(store *db.Store, environmentToken string) (*mcp.Endpoint, 
 	if risksErr != nil {
 		return nil, server.ExtraRoute{}, fmt.Errorf("构造平台工具危险等级表失败: %w", risksErr)
 	}
+	// toolTiers、tiersErr 是平台工具运营档位标注表；与危险等级表一样是代码常量。
+	toolTiers, tiersErr := capability.PlatformToolTiers()
+	if tiersErr != nil {
+		return nil, server.ExtraRoute{}, fmt.Errorf("构造平台工具运营档位表失败: %w", tiersErr)
+	}
 	// endpoint、err 是协议端点及其构造错误。
 	endpoint, err := mcp.NewEndpoint(mcp.EndpointConfig{
 		Config:           mcpConfigAdapter{store: store.MCP},
@@ -146,6 +172,7 @@ func BuildMCPEndpoint(store *db.Store, environmentToken string) (*mcp.Endpoint, 
 		Audit:            audit,
 		AuditLister:      audit,
 		ToolRisks:        toolRisks,
+		ToolTiers:        toolTiers,
 		SystemVersion:    appversion.Version,
 		EnvironmentToken: environmentToken,
 	})

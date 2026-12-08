@@ -1827,10 +1827,10 @@ test('MCP 设置更新发送启用与网络策略', /* mcpSettingsAdapterTest �
   // fetchMock 是 MCP 设置保存的 HTTP 替身。
   const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true }));
   stubContractFetch(fetchMock);
-  await updateMCPServiceSettings({ enabled: true, allowNonLoopback: true });
+  await updateMCPServiceSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false } });
   // payload 是实际发送的设置请求体。
   const payload = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-  expect(payload).toEqual({ enabled: true, allow_non_loopback: true });
+  expect(payload).toEqual({ enabled: true, allow_non_loopback: true, tiers: { core: true, optional: false, restricted: false } });
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/mcp/settings', expect.objectContaining({ method: 'PUT', credentials: 'include' }));
 });
 
