@@ -94,10 +94,6 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
         subtitle="复用账号实时连接，消息按账号完全隔离"
         actions={
           <>
-            <button type="button" onClick={/* 当前回调切换右侧客服抽屉。 */ () => setAgentPanelOpen(!agentPanelOpen)} aria-label="客服 Agent" title="客服 Agent"
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${agentPanelOpen ? 'border-accent-300 bg-accent-100 text-accent-800' : 'border-slate-200 bg-white text-slate-600 hover:border-accent-300 hover:text-accent-700'}`}>
-              <Bot className="h-3.5 w-3.5" />客服
-            </button>
             <BrowserNotificationToggle />
             <div className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${liveState === 'online' ? 'bg-success-50 text-success-700' : liveState === 'connecting' ? 'bg-warning-50 text-warning-700' : 'bg-danger-50 text-danger-700'}`}>
               {liveState === 'online' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
@@ -249,6 +245,9 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
                 <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={/* 当前回调处理用户交互或异步状态变化。 */ event => void handleImage(event.target.files?.[0])} />
                 <button type="button" onClick={/* 当前回调处理用户交互或异步状态变化。 */ () => imageInputRef.current?.click()} disabled={sending || activeAccount?.runtime_state !== 'online'} className="rounded-lg p-2 text-slate-500 transition hover:bg-brand-50 hover:text-brand-600 disabled:opacity-40" title="发送图片（最大 10MB）"><ImagePlus className="h-5 w-5" /></button>
                 <button type="button" onClick={/* 当前回调打开居中商品选择弹窗并收起表情面板。 */ () => { setEmojiOpen(false); setItemPickerOpen(true); }} disabled={sending || !selectedSession || activeAccount?.runtime_state !== 'online'} className="rounded-lg p-2 text-slate-500 transition hover:bg-brand-50 hover:text-brand-600 focus:bg-brand-50 focus:text-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 active:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-40" title="发送宝贝" aria-label="发送宝贝"><PackageSearch className="h-5 w-5" /></button>
+                {/* 客服抽屉的诊断与配置都是当前会话的事实，入口放在输入框工具栏而不是页头：没有选中会话时它本就不该存在。 */}
+                <button type="button" onClick={/* 当前回调切换右侧客服抽屉。 */ () => setAgentPanelOpen(!agentPanelOpen)} aria-label="客服 Agent（诊断与配置）" title="客服 Agent：本会话为什么接管不了、改配置、试跑" aria-expanded={agentPanelOpen}
+                  className={`rounded-lg p-2 transition ${agentPanelOpen ? 'bg-accent-100 text-accent-800' : 'text-slate-500 hover:bg-brand-50 hover:text-brand-600'}`}><Bot className="h-5 w-5" /></button>
                 <button type="button" onClick={/* 当前回调依当前渲染状态切换右侧账号快捷回复抽屉，避免页面级外部点击监听与按钮切换相互抵消。 */ () => setQuickReplyPanelOpen(!quickReplyPanelOpen)} className="ml-auto rounded-lg p-2 text-slate-500 transition hover:bg-brand-50 hover:text-brand-600" title={quickReplyPanelOpen ? '收起快捷回复' : '展开快捷回复'} aria-label={quickReplyPanelOpen ? '收起快捷回复' : '展开快捷回复'}>
                   {quickReplyPanelOpen ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
                 </button>
