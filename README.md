@@ -338,6 +338,8 @@ make build
 The Vite development server is available at http://localhost:3000 and proxies API requests to
 http://localhost:59188.
 
+Agent skills source lives in docs/skills; run `sh scripts/link-skills.sh --user` to create the .workbuddy and .agents symlinks.
+
 Quality checks:
 
 ~~~bash

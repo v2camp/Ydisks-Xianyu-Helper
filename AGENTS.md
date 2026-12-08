@@ -49,7 +49,10 @@ Go 1.26 · golangci-lint v2.12.2（与 ci.yml 一致）· React + Vite · SQLite
 | `frontend/` | React + Vite 源码 |
 | `internal/webui/static` | 前端嵌入产物，随源码入库 |
 | `tools/` | architecturecheck、commentlint、apicheck |
-| `scripts/` | compose-functional.sh、guard-local-dev-env.sh |
+| `docs/skills/` | skill 源码，随仓库入库 |
+| `scripts/` | compose-functional.sh、guard-local-dev-env.sh、link-skills.sh |
+
+- 改 skill 只改 `docs/skills/`，发行目录软链由 `scripts/link-skills.sh` 生成。
 
 - 完整入口与目录清单以 README §Development 为准。
 
