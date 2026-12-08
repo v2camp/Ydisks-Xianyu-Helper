@@ -1,6 +1,6 @@
 import { describe,expect,test } from 'vitest';
 import type { OpsPendingActionView,OpsThreadMessageView } from './models';
-import { agentStatusLabel,applyDelta,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction,upsertToolStep } from './state';
+import { agentStatusLabel,applyDelta,ensureTodayThread,expiryLabel,groupThreads,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,threadDateLabel,threadDateTitle,upsertPendingAction,upsertToolStep } from './state';
 
 /** messageOf 构造指定主键与正文的线程消息，正文用于区分合并前后内容。 */
 const messageOf = (id: number, content: string): OpsThreadMessageView => ({
@@ -148,5 +148,37 @@ describe('ops agent state', /* 当前测试组验证运营数据层的纯函数�
     expect(done[0].name).toBe('order_list');
     expect(done[0].argsSummary).toBe('status=paid');
     expect(done[0].resultSummary).toBe('3 条订单');
+  });
+  test('threadDateLabel 把日期渲染为相对称谓与带星期的日期', /* 当前测试验证今天、昨天与更早日期的文案。 */ () => {
+    expect(threadDateLabel('2026-12-09', '2026-12-09')).toBe('今天');
+    expect(threadDateLabel('2026-12-08', '2026-12-09')).toBe('昨天');
+    expect(threadDateLabel('2026-12-06', '2026-12-09')).toBe('12月6日 周日');
+    expect(threadDateLabel('', '2026-12-09')).toBe('');
+    expect(threadDateTitle('2026-12-06')).toBe('12月6日 周日');
+    expect(threadDateTitle('bad')).toBe('bad');
+  });
+
+  test('groupThreads 按今天、近 7 天、更早聚合且组内倒序', /* 当前测试验证分组边界与排序。 */ () => {
+    // threads 是跨越三个分组且刻意乱序的线程列表。
+    const threads = [
+      { id: 1, threadDate: '2026-11-01', lastMessageAt: 1, lastMessagePreview: '' },
+      { id: 2, threadDate: '2026-12-09', lastMessageAt: 2, lastMessagePreview: '' },
+      { id: 3, threadDate: '2026-12-07', lastMessageAt: 3, lastMessagePreview: '' },
+      { id: 4, threadDate: '2026-12-09', lastMessageAt: 4, lastMessagePreview: '' },
+    ];
+    // groups 是聚合后的线程分组。
+    const groups = groupThreads(threads, '2026-12-09');
+    expect(groups.map(/* 映射回调只取分组标识。 */ group => group.key)).toEqual(['today', 'recent', 'older']);
+    expect(groups[0].threads.map(/* 映射回调只取主键。 */ thread => thread.id)).toEqual([4, 2]);
+    expect(groups[1].threads.map(/* 映射回调只取主键。 */ thread => thread.id)).toEqual([3]);
+    expect(groups[2].threads.map(/* 映射回调只取主键。 */ thread => thread.id)).toEqual([1]);
+  });
+
+  test('expiryLabel 按剩余时长给出秒、分钟与小时文案', /* 当前测试验证倒计时分级与过期态。 */ () => {
+    expect(expiryLabel(0, 1_000)).toBe('');
+    expect(expiryLabel(1_000, 1_000)).toBe('已过期');
+    expect(expiryLabel(1_000 + 30_000, 1_000)).toBe('30 秒后过期');
+    expect(expiryLabel(1_000 + 120_000, 1_000)).toBe('2 分钟后过期');
+    expect(expiryLabel(1_000 + 7_200_000, 1_000)).toBe('2 小时后过期');
   });
 });

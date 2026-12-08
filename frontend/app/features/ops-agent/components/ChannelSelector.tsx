@@ -1,6 +1,5 @@
-import { Globe,MessageCircle } from 'lucide-react';
+import { Globe, MessageCircle } from 'lucide-react';
 import React from 'react';
-
 import type { OpsChannelView } from '../models';
 
 /** ChannelSelectorProps 是通道选择器的输入契约。 */
@@ -23,29 +22,33 @@ const CHANNEL_STATUS_LABELS: Record<string, string> = {
 /** channelStatusLabel 返回通道状态的中文展示文案。 */
 const channelStatusLabel = (status: string): string => CHANNEL_STATUS_LABELS[status] ?? status;
 
-/** ChannelSelector 展示 Web 与后续接入通道的状态；非 Web 通道统一标记为后续接入。 */
+/** ChannelSelector 以列表呈现 Web 与后续接入通道的状态，供通道设置抽屉使用。 */
 export const ChannelSelector: React.FC<ChannelSelectorProps> = ({ channels, loading = false, error = '' }) => (
-  <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5" data-testid="channel-selector">
-    <span className="text-xs font-bold text-slate-500">通道</span>
-    {loading && channels.length === 0 ? <span className="text-xs text-slate-400">读取中...</span> : null}
-    {error ? <span className="text-xs text-danger-600">{error}</span> : null}
+  <div className="space-y-1.5" data-testid="channel-selector">
+    {loading && channels.length === 0 ? <p className="text-xs text-slate-400" role="status">读取中...</p> : null}
+    {error ? <p className="text-xs text-danger-600">{error}</p> : null}
     {channels.map(/* channel 是当前渲染的通道状态。 */ channel => {
       // isWeb 表示当前通道是否为 Web 后台对话。
       const isWeb = channel.channel === 'web';
+      // available 表示该通道当前是否可用。
+      const available = isWeb && channel.available;
       return (
-        <span
+        <div
           key={channel.channel}
           data-testid={`channel-${channel.channel}`}
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${isWeb && channel.available ? 'bg-success-100 text-success-700' : 'bg-slate-100 text-slate-500'}`}
+          className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2"
         >
-          {isWeb ? <Globe className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
-          {channel.label || channel.channel}
-          <span className="font-normal">
-            {isWeb
-              ? (channel.available ? '可用' : channelStatusLabel(channel.status))
-              : `${channelStatusLabel(channel.status)} · 后续接入`}
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${available ? 'bg-success-100 text-success-700' : 'bg-slate-100 text-slate-500'}`}>
+            {isWeb ? <Globe className="h-3.5 w-3.5" /> : <MessageCircle className="h-3.5 w-3.5" />}
           </span>
-        </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-bold text-slate-800">{channel.label || channel.channel}</p>
+            <p className="truncate text-[10px] text-slate-400">{isWeb ? '后台对话通道' : '后续接入'}</p>
+          </div>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${available ? 'bg-success-100 text-success-700' : 'bg-slate-100 text-slate-500'}`}>
+            {isWeb ? (channel.available ? '可用' : channelStatusLabel(channel.status)) : `${channelStatusLabel(channel.status)} · 后续接入`}
+          </span>
+        </div>
       );
     })}
   </div>

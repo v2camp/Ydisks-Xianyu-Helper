@@ -152,6 +152,9 @@ export const AppContent: React.FC<AppContentProps> = ({
   );
 };
 
+// IMMERSIVE_TABS 是自带两栏工作区、需要铺满主区的页面标识：这类页面不需要外层留白与底部留白。
+const IMMERSIVE_TABS = new Set(['chat', 'ops-agent']);
+
 // AuthenticatedShell 组合认证后的侧边栏、主内容区域和页面动态加载边界。
 const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
   activeTab,
@@ -196,11 +199,11 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
       hasUnreadChatMessage={hasUnreadChatMessage}
     />
 
-    <main className={`h-screen min-w-0 flex-1 overflow-x-hidden overflow-y-auto scroll-smooth transition-[margin] duration-300 ${collapsed ? 'ml-16' : 'ml-64'} ${activeTab === 'chat' ? 'p-4 md:p-6' : 'p-8 md:p-12'}`}>
+    <main className={`h-screen min-w-0 flex-1 overflow-x-hidden overflow-y-auto scroll-smooth transition-[margin] duration-300 ${collapsed ? 'ml-16' : 'ml-64'} ${IMMERSIVE_TABS.has(activeTab) ? 'p-4 md:p-6' : 'p-8 md:p-12'}`}>
       {/* 主内容区域的背景装饰不参与交互，避免遮挡业务页面。 */}
       <div className="fixed top-0 right-0 -z-10 h-[800px] w-[800px] pointer-events-none rounded-full bg-gradient-to-bl from-blue-50 to-transparent opacity-60 blur-[120px]" />
 
-      <div className={`${activeTab === 'chat' ? 'mx-auto max-w-[1680px]' : 'mx-auto max-w-[1400px] pb-10'}`}>
+      <div className={`${IMMERSIVE_TABS.has(activeTab) ? 'mx-auto max-w-[1680px]' : 'mx-auto max-w-[1400px] pb-10'}`}>
         <AppContent
           activeTab={activeTab}
           isAdmin={isAdmin}
