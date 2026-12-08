@@ -24,4 +24,6 @@ type OpsThreadPort interface {
 	CancelPendingAction(ctx context.Context, userID, actionID int64) (opschatapp.PendingAction, error)
 	// PendingActions 返回线程内待确认动作。
 	PendingActions(ctx context.Context, userID, threadID int64, limit int) ([]opschatapp.PendingAction, error)
+	// CancelTurn 取消指定线程的在途回合；没有在途回合时返回 ErrTurnNotRunning。
+	CancelTurn(ctx context.Context, userID, threadID int64) error
 }

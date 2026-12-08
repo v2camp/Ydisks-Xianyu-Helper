@@ -67,6 +67,7 @@ func TestOpenAPISuccessContractCoverage(t *testing.T) {
 		{name: "ops-agent-send", run: TestOpsSendSuccessShape},
 		{name: "ops-thread-real", run: TestOpsThreadRealServerFlow},
 		{name: "ops-pending-actions", run: TestOpsPendingActionSuccessContracts},
+		{name: "ops-thread-cancel", run: TestOpsThreadCancelTurn},
 	}
 	// scenario 是当前执行的领域真实响应场景。
 	for _, scenario := range scenarios {

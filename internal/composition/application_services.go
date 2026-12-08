@@ -205,6 +205,8 @@ type Dependencies struct {
 	OpsChatSender opschatapp.Sender
 	// OpsThreads 是运营后台线程仓储；nil 表示该部署不提供后台对话。
 	OpsThreads *db.OpsThreadStore
+	// OpsTurnLogs 是运营回合埋点仓储；nil 表示不记录。
+	OpsTurnLogs *db.OpsTurnLogStore
 	// OpsAgentRunner 是运营后台只读 Agent 回合执行端口；nil 表示不执行 Agent 回合。
 	OpsAgentRunner opschatapp.TurnRunner
 	// OpsActionExecutor 是运营写动作执行端口；nil 表示不执行写动作。

@@ -77,6 +77,12 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	exec(`INSERT INTO ops_thread_messages (thread_id,actor,direction,content,created_at) VALUES ((SELECT id FROM ops_threads WHERE user_id=? AND thread_date=?),?,?,?,?)`,
 		uid, "2026-12-05", "admin", "inbound", "近期线程消息", freshMillis)
 
+	// —— 运营回合埋点：按毫秒列清理，只保留保留期内的记录 ——
+	exec(`INSERT INTO ops_turn_log (user_id,thread_id,status,error_kind,rounds_used,tool_calls,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		uid, 1, "failed", "budget_exhausted", 4, 6, 61000, expiredMillis)
+	exec(`INSERT INTO ops_turn_log (user_id,thread_id,status,error_kind,rounds_used,tool_calls,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		uid, 2, "completed", "", 1, 0, 1200, freshMillis)
+
 	// —— 运营待确认动作与动作审计：按毫秒列清理，应先于线程消息删除 ——
 	exec(`INSERT INTO ops_pending_actions (user_id,thread_id,tool_name,arguments_json,summary,risk,status,result_summary,created_at,expires_at,resolved_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, uid, 1, "item_update", "{}", "旧动作", "write", "succeeded", "", expiredMillis, expiredMillis, expiredMillis)
@@ -97,8 +103,8 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 		report.SecurityAuditLogs != 1 || report.MCPCallAudit != 1 || report.RenewalLogs != 1 {
 		t.Fatalf("日志表删除行数异常: %+v", report)
 	}
-	if report.Total() != 13 {
-		t.Fatalf("总删除行数=%d want 13", report.Total())
+	if report.Total() != 14 {
+		t.Fatalf("总删除行数=%d want 14", report.Total())
 	}
 	// 运营动作与审计各删一条超期行。
 	if report.OpsPendingActions != 1 || report.OpsActionAudits != 1 {
@@ -108,6 +114,11 @@ func TestCleanupRetentionDeletesOnlyExpired(t *testing.T) {
 	if report.OpsThreadMessages != 1 || report.OpsThreads != 1 {
 		t.Fatalf("运营线程删除行数异常: %+v", report)
 	}
+	// 运营回合埋点：只删一条超期记录，保留期内记录必须保留。
+	if report.OpsTurnLogs != 1 {
+		t.Fatalf("运营回合埋点删除行数异常: %+v", report)
+	}
+	countRows(t, s, `SELECT COUNT(*) FROM ops_turn_log`, 1, "保留期内的回合埋点应保留")
 
 	// 保留期内数据与仍可回看的会话必须原样保留。
 	countRows(t, s, `SELECT COUNT(*) FROM chat_sessions WHERE chat_id='s-fresh'`, 1, "近期会话应保留")

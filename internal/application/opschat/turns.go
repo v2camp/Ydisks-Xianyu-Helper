@@ -4,12 +4,16 @@ package opschat
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 )
 
 // ErrTurnInProgress 表示当前线程已有 Agent 回合在运行。
 var ErrTurnInProgress = errors.New("运营 Agent 回合正在运行")
+
+// ErrTurnNotRunning 表示目标线程当前没有在途回合，无需取消。
+var ErrTurnNotRunning = errors.New("运营 Agent 没有在途回合")
 
 // TurnInput 是一次 Agent 回合的输入。
 type TurnInput struct {
@@ -19,6 +23,8 @@ type TurnInput struct {
 	ThreadID int64
 	// History 是按时间正序的线程消息。
 	History []ThreadMessage
+	// Observer 接收回合过程事件；nil 表示不观察，Runner 不得因此失败。
+	Observer TurnObserver
 }
 
 // TurnRunner 执行一次 Agent 回合并返回最终回复正文。
@@ -63,6 +69,8 @@ type ThreadServiceOptions struct {
 	Policy ActionPolicy
 	// AutoApprove 是免授权开关读取端口；nil 视为关闭。
 	AutoApprove AutoApproveReader
+	// TurnLogs 是回合埋点写入端口；nil 表示不记录。
+	TurnLogs TurnLogRepository
 }
 
 // NewThreadServiceWithTurns 构造带 Agent 回合与写动作能力的线程服务。
@@ -74,6 +82,7 @@ func NewThreadServiceWithTurns(repository ThreadRepository, publisher ThreadPubl
 	service.executor = options.Executor
 	service.policy = options.Policy
 	service.autoApprove = options.AutoApprove
+	service.turnLogs = options.TurnLogs
 	if lifecycle == nil {
 		return service
 	}
@@ -184,6 +193,41 @@ func (s *ThreadService) Close() {
 	s.closeActions()
 }
 
+// CancelTurn 取消指定线程的在途回合。
+// 线程不属于当前用户时按不存在处理，不泄露存在性；没有在途回合时返回 ErrTurnNotRunning。
+// 只取消上下文，不删除运行槽——清理由 finishTurn 统一完成，避免与落库竞态。
+func (s *ThreadService) CancelTurn(ctx context.Context, userID, threadID int64) error {
+	if s == nil || s.repository == nil || s.turns == nil || userID <= 0 || threadID <= 0 {
+		return ErrThreadNotFound
+	}
+	// 归属校验：读取失败统一按不存在处理，避免泄露他人线程。
+	if _, err := s.repository.GetThread(ctx, userID, threadID); err != nil {
+		return ErrThreadNotFound
+	}
+	s.turns.mu.Lock()
+	defer s.turns.mu.Unlock()
+	if s.turns.closed {
+		return ErrTurnNotRunning
+	}
+	// state、ok 是该线程的在途回合状态与命中标志。
+	state, ok := s.turns.running[threadID]
+	if !ok {
+		return ErrTurnNotRunning
+	}
+	state.cancel()
+	return nil
+}
+
+// WaitTurns 等待全部在途回合退出。
+// 仅用于测试与关停前的确定性同步：调用方必须保证不再有新的发送进来，
+// 否则 WaitGroup 的 Add 与 Wait 并发会 panic。
+func (s *ThreadService) WaitTurns() {
+	if s == nil || s.turns == nil {
+		return
+	}
+	s.turns.wg.Wait()
+}
+
 // closeTurns 取消并等待全部在途回合；可重复调用。
 func (s *ThreadService) closeTurns() {
 	if s == nil || s.turns == nil {
@@ -208,29 +252,73 @@ func (s *ThreadService) closeTurns() {
 // runTurn 在独立协程内执行回合、写入回复并发布终态。
 // 调用方必须在启动协程前完成 wg.Add(1)，本函数只负责 Done。
 func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
+	// startedAt 是回合开始时刻，用于埋点耗时。
+	startedAt := s.now()
 	if s.turns != nil {
 		defer s.turns.wg.Done()
 	}
-	// status 是本回合终态，默认 completed；失败路径改为 failed。
+	// status 是本回合终态，默认 completed；失败路径改为 failed 或 cancelled。
 	status := "completed"
-	defer func() { s.finishTurn(ctx, threadID, userID, status) }()
+	// kind 是本回合的失败分类；成功时为空串。
+	kind := TurnErrorKind("")
+	// observer 是本回合的过程观察者；无发布端口时为空，Runner 会退化为不观察。
+	var observer *publisherTurnObserver
+	// rounds、tools 是观察者累计的轮次与工具调用次数，供埋点读取。
+	rounds, tools := 0, 0
+	defer func() {
+		if observer != nil {
+			rounds, tools = observer.Stats()
+		}
+		s.appendTurnLog(ctx, threadID, userID, status, kind, rounds, tools, s.now().Sub(startedAt).Milliseconds())
+		s.finishTurn(ctx, threadID, userID, status)
+	}()
 	// history 是回合输入的历史消息。
 	page, err := s.repository.ListMessages(ctx, userID, threadID, 0, 30)
 	if err != nil {
 		status = "failed"
+		kind = TurnErrorUnknown
 		s.appendSystemMessage(ctx, threadID, userID, "读取会话历史失败，请稍后重试。", "failed")
 		return
 	}
+	if s.publisher != nil {
+		observer = newPublisherTurnObserver(s.publisher, userID, threadID, s.now)
+		defer observer.Close()
+	}
+	// turnInput 是本回合的完整输入，观察者为空时 Runner 不产生过程事件。
+	turnInput := TurnInput{UserID: userID, ThreadID: threadID, History: page.Messages}
+	if observer != nil {
+		turnInput.Observer = observer
+	}
 	// reply 是 Agent 最终回复。
-	reply, runErr := s.turns.runner.Run(ctx, TurnInput{UserID: userID, ThreadID: threadID, History: page.Messages})
+	reply, runErr := s.turns.runner.Run(ctx, turnInput)
+	// 取消优先于结果：被取消的回合即便 Runner 返回了正文，也不得落库，
+	// 否则界面会同时出现「已取消」与一条回复。
+	if ctx.Err() != nil {
+		status = "cancelled"
+		kind = TurnErrorCancelled
+		// 写入必须脱离已取消的上下文，否则仓储会因 ctx 取消而拒绝写入。
+		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
+		return
+	}
 	if runErr != nil {
 		status = "failed"
-		s.appendSystemMessage(ctx, threadID, userID, "运营 Agent 处理失败，请稍后重试或检查 AI 配置。", "failed")
+		kind = ClassifyTurnError(runErr)
+		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(kind), "failed")
 		return
 	}
 	if strings.TrimSpace(reply) == "" {
 		status = "failed"
+		kind = TurnErrorUnknown
 		s.appendSystemMessage(ctx, threadID, userID, "运营 Agent 未返回内容。", "failed")
+		return
+	}
+	// 落库前复检：取消可能在 Runner 返回与写入之间到达。
+	// 这一步只缩小窗口，无法彻底消除；彻底互斥需要与 CancelTurn 共用一把锁，
+	// 代价是取消请求被落库 I/O 阻塞。此处以「取消优先」为准。
+	if ctx.Err() != nil {
+		status = "cancelled"
+		kind = TurnErrorCancelled
+		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
 		return
 	}
 	// stored 是已落库的 Agent 回复。
@@ -239,10 +327,28 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	}, s.now().UnixMilli())
 	if appendErr != nil {
 		status = "failed"
+		kind = TurnErrorUnknown
 		return
 	}
 	if s.publisher != nil {
 		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: threadID, Message: &stored})
+	}
+}
+
+// appendTurnLog 写入回合埋点；未装配仓储或写入失败只记日志，不覆盖业务结果。
+func (s *ThreadService) appendTurnLog(ctx context.Context, threadID, userID int64, status string, kind TurnErrorKind, rounds, tools int, durationMS int64) {
+	if s == nil || s.turnLogs == nil {
+		return
+	}
+	// entry 是本次回合的埋点记录。
+	entry := TurnLogEntry{
+		UserID: userID, ThreadID: threadID, Status: status, ErrorKind: kind,
+		RoundsUsed: rounds, ToolCalls: tools, DurationMS: durationMS,
+		CreatedAt: s.now().UnixMilli(),
+	}
+	// 埋点是尽力而为：回合已取消时仍要写入，因此脱离取消上下文。
+	if err := s.turnLogs.AppendTurnLog(context.WithoutCancel(ctx), entry); err != nil {
+		slog.Default().Warn("写入运营回合埋点失败", "thread_id", threadID, "err", err)
 	}
 }
 

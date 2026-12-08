@@ -6,6 +6,7 @@ package agent
 
 import (
 	"context"
+	"time"
 
 	"xianyu-go/internal/capability"
 )
@@ -94,6 +95,8 @@ type StepRequest struct {
 	Messages []Message
 	// Tools 是本次可用的工具声明；为空表示本轮要求模型直接作答。
 	Tools []ToolSchema
+	// Timeout 是本次补全的收口预算；0 表示由实现回落到内置默认值。
+	Timeout time.Duration
 }
 
 // StepResult 是一次模型补全结果。
@@ -108,4 +111,25 @@ type StepResult struct {
 type ModelClient interface {
 	// Step 执行一次模型补全。
 	Step(ctx context.Context, req StepRequest) (StepResult, error)
+}
+
+// StreamingModelClient 是可选端口：支持流式补全的模型客户端额外实现它。
+// 未实现时循环退回 Step 的一次性补全，客服链路行为不变。
+type StreamingModelClient interface {
+	// StepStream 执行一次流式补全；每收到一段正文回调一次 onProgress，
+	// 入参是截至当前的累积正文而非增量片段。
+	StepStream(ctx context.Context, req StepRequest, onProgress func(accumulated string)) (StepResult, error)
+}
+
+// Observer 接收 Agent 循环的过程事件，用于向管理员展示进度。
+// 全部方法必须是非阻塞的：实现方自行决定丢弃或异步投递，不得拖慢循环。
+type Observer interface {
+	// OnRound 在每次模型补全前回调当前回合序号，从 0 开始。
+	OnRound(round int)
+	// OnProgress 在流式补全收到正文时回调累积正文。
+	OnProgress(accumulated string)
+	// OnToolStart 在工具调用开始前回调。
+	OnToolStart(call ToolCall)
+	// OnToolEnd 在工具调用结束后回调；err 非空表示调用失败，elapsed 是耗时。
+	OnToolEnd(call ToolCall, result string, err error, elapsed time.Duration)
 }

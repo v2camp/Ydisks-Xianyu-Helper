@@ -2634,6 +2634,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/ops/threads/{id}/cancel":
+    post:
+      operationId: postApiV1AgentOpsThreadCancel
+      summary: postApiV1AgentOpsThreadCancel
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 回合取消结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsCancelTurnResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/agent/ops/threads/{id}/pending-actions":
     get:
       operationId: getApiV1AgentOpsPendingActions
@@ -8900,6 +8953,13 @@ components:
         label: {type: string}
         available: {type: boolean}
         status: {type: string}
+    OpsCancelTurnResponse:
+      type: object
+      required: [cancelled]
+      properties:
+        cancelled:
+          type: boolean
+          description: 回合是否已被取消
     OpsChannelListResponse:
       type: object
       required: [channels]

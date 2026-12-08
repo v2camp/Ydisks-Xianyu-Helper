@@ -52,6 +52,8 @@ type Store struct {
 	OpsChat *OpsChatStore
 	// OpsThreads 保存运营 Agent 后台对话的按日线程、消息与通道端点仓储。
 	OpsThreads *OpsThreadStore
+	// OpsTurnLogs 保存运营 Agent 回合埋点。
+	OpsTurnLogs *OpsTurnLogStore
 
 	credentialMu    sync.Mutex
 	credentialLocks map[string]*credentialLockEntry
@@ -118,6 +120,7 @@ func NewStore(db *sql.DB, dialect Dialect) *Store {
 		MCP:               NewMCPAuthStore(db, dialect),
 		OpsChat:           &OpsChatStore{DB: db, Dialect: dialect},
 		OpsThreads:        &OpsThreadStore{DB: db, Dialect: dialect},
+		OpsTurnLogs:       &OpsTurnLogStore{DB: db, Dialect: dialect},
 		credentialLocks:   make(map[string]*credentialLockEntry),
 	}
 }

@@ -107,3 +107,73 @@ func TestOpsThreadEventProviderEncodesPendingAction(t *testing.T) {
 		t.Fatal("未收到动作帧")
 	}
 }
+
+// TestOpsThreadEventProviderEncodesDelta 验证增量事件被编码为带 delta 与 seq 的帧。
+func TestOpsThreadEventProviderEncodesDelta(t *testing.T) {
+	// hub 是测试事件 Hub，测试结束后统一关闭。
+	hub := realtime.NewHub[opschatapp.ThreadEvent]()
+	defer hub.Close()
+	// provider 是待测事件适配器。
+	provider := opsThreadEventProvider{hub: hub}
+	// frames、stop、err 是帧通道、停止函数与订阅错误。
+	frames, stop, err := provider.Subscribe(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("订阅失败: %v", err)
+	}
+	defer stop()
+	hub.Publish(7, opschatapp.ThreadEvent{Type: "ops.delta", ThreadID: 3, Delta: "查询中", Seq: 5})
+	select {
+	case frame := <-frames: // frame 是适配器编码后的原始 JSON 帧。
+		// decoded 是解析后的帧字段。
+		var decoded map[string]any
+		// err 是本次调用的失败原因。
+		if err := json.Unmarshal(frame, &decoded); err != nil {
+			t.Fatalf("增量帧编码错误: %s err=%v", frame, err)
+		}
+		if decoded["delta"] != "查询中" || decoded["seq"] != float64(5) {
+			t.Fatalf("增量帧载荷错误: %s", frame)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("未收到增量帧")
+	}
+}
+
+// TestOpsThreadEventProviderEncodesToolStep 验证工具事件被编码为带 tool 载荷的帧。
+func TestOpsThreadEventProviderEncodesToolStep(t *testing.T) {
+	// hub 是测试事件 Hub，测试结束后统一关闭。
+	hub := realtime.NewHub[opschatapp.ThreadEvent]()
+	defer hub.Close()
+	// provider 是待测事件适配器。
+	provider := opsThreadEventProvider{hub: hub}
+	// frames、stop、err 是帧通道、停止函数与订阅错误。
+	frames, stop, err := provider.Subscribe(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("订阅失败: %v", err)
+	}
+	defer stop()
+	hub.Publish(7, opschatapp.ThreadEvent{Type: "ops.tool_call", ThreadID: 3, Tool: &opschatapp.ToolStep{
+		Name: "order_list", CallID: "c1", ArgsSummary: "status=paid", Status: "running",
+	}})
+	select {
+	case frame := <-frames: // frame 是适配器编码后的原始 JSON 帧。
+		// decoded 是解析后的帧字段。
+		var decoded map[string]any
+		// err 是本次调用的失败原因。
+		if err := json.Unmarshal(frame, &decoded); err != nil {
+			t.Fatalf("工具帧编码错误: %s err=%v", frame, err)
+		}
+		// tool 是帧内的工具过程载荷。
+		tool, ok := decoded["tool"].(map[string]any)
+		if !ok {
+			t.Fatalf("工具帧缺少 tool 载荷: %s", frame)
+		}
+		if tool["name"] != "order_list" || tool["call_id"] != "c1" || tool["status"] != "running" {
+			t.Fatalf("工具载荷错误: %s", frame)
+		}
+		if tool["args_summary"] != "status=paid" {
+			t.Fatalf("工具参数摘要错误: %s", frame)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("未收到工具帧")
+	}
+}

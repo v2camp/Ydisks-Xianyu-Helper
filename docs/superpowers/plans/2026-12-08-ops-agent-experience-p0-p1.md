@@ -1,6 +1,6 @@
 # 运营 Agent 交互体验 P0/P1 实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 把运营 Agent 的「黑盒等待」改成「可看见的流式过程 + 可中断 + 可诊断」，不改 Agent 引擎。
 
@@ -47,7 +47,7 @@
 **Interfaces:**
 - Produces: `agent.Budget.StepTimeout time.Duration`；`agent.StepRequest.Timeout time.Duration`；`opschat.TurnErrorKind` 及其 6 个常量；`opschat.ClassifyTurnError(err error) TurnErrorKind`；`opschat.TurnErrorText(kind TurnErrorKind) string`；哨兵错误 `opschat.ErrTurnBudgetExhausted`、`ErrTurnModelTimeout`、`ErrTurnModelUnavailable`、`ErrTurnToolFailed`、`ErrTurnCancelled`。
 
-- [ ] **Step 1: 写失败测试，钉住预算默认值与剩余预算提前终止**
+- [x] **Step 1: 写失败测试，钉住预算默认值与剩余预算提前终止**
 
 ```go
 func TestBudgetStepTimeoutDefault(t *testing.T) {
@@ -66,12 +66,12 @@ func TestLoopStopsWhenRemainingBudgetTooShort(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `go test ./internal/agent -run 'TestBudgetStepTimeoutDefault|TestLoopStopsWhenRemainingBudgetTooShort' -v -count=1`
 Expected: FAIL，`StepTimeout` 字段不存在。
 
-- [ ] **Step 3: 加字段与提前终止**
+- [x] **Step 3: 加字段与提前终止**
 
 `budget.go` 加 `defaultStepTimeout = 20 * time.Second` 与 `StepTimeout` 字段（`normalized` 里回落）。`ports.go` 的 `StepRequest` 加 `Timeout time.Duration`（0 表示用默认）。`loop.go` 每轮 `l.model.Step` 前插入：
 
@@ -83,7 +83,7 @@ if deadline, ok := loopCtx.Deadline(); ok && time.Until(deadline) < l.budget.Ste
 
 `model_default.go` 的 `Step` 用 `req.Timeout` 覆盖 `modelStepTimeout`，0 时回落默认。
 
-- [ ] **Step 4: 写失败测试，钉住六类失败的分类与文案**
+- [x] **Step 4: 写失败测试，钉住六类失败的分类与文案**
 
 ```go
 func TestClassifyTurnError(t *testing.T) {
@@ -112,7 +112,7 @@ func TestTurnErrorTextDistinguishesBudgetFromTimeout(t *testing.T) {
 }
 ```
 
-- [ ] **Step 5: 实现 turn_errors.go**
+- [x] **Step 5: 实现 turn_errors.go**
 
 ```go
 type TurnErrorKind string
@@ -131,11 +131,11 @@ const (
 
 `turns.go` 的 `runTurn` 把 `appendSystemMessage` 的固定文案换成 `opschatapp.TurnErrorText(ClassifyTurnError(runErr))`。
 
-- [ ] **Step 6: 转换 agent 错误为 opschat 哨兵错误**
+- [x] **Step 6: 转换 agent 错误为 opschat 哨兵错误**
 
 `ops_agent_runner.go` 的 `Run` 末尾包一层：`agent.ErrBudgetExhausted` → `opschat.ErrTurnBudgetExhausted`，`context.DeadlineExceeded` → `ErrTurnModelTimeout`，`modelConfig` 的配置错误 → `ErrTurnModelUnavailable`。
 
-- [ ] **Step 7: 修正运营预算数值**
+- [x] **Step 7: 修正运营预算数值**
 
 `ops_agent_runner.go:99` 改为：
 
@@ -145,7 +145,7 @@ agent.Budget{TotalTimeout: 120 * time.Second, MaxRounds: 4, MaxCallsPerRound: 4,
 
 校验：5 次补全 × 20s = 100s < 120s，余 20s 给工具。
 
-- [ ] **Step 8: 跑测试并提交**
+- [x] **Step 8: 跑测试并提交**
 
 Run: `go test ./internal/agent ./internal/application/opschat ./internal/composition/runtime -count=1`
 Expected: PASS
@@ -169,7 +169,7 @@ git commit -m "fix(ops-agent): 修正回合预算自洽并区分六类失败文�
 - Consumes: Task 1 的 `StepRequest.Timeout`。
 - Produces: `agent.StreamingModelClient` 接口，方法 `StepStream(ctx context.Context, req StepRequest, onProgress func(accumulated string)) (StepResult, error)`；`DefaultModelClient` 实现该方法。
 
-- [ ] **Step 1: 写失败测试，用 httptest 返回 SSE 帧**
+- [x] **Step 1: 写失败测试，用 httptest 返回 SSE 帧**
 
 ```go
 func TestStepStreamAccumulatesTextAndToolCalls(t *testing.T) {
@@ -208,7 +208,7 @@ func TestStepStreamAccumulatesTextAndToolCalls(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 写失败测试，钉住断连时保留已收到正文**
+- [x] **Step 2: 写失败测试，钉住断连时保留已收到正文**
 
 ```go
 func TestStepStreamKeepsPartialContentOnDisconnect(t *testing.T) {
@@ -230,12 +230,12 @@ func TestStepStreamKeepsPartialContentOnDisconnect(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `go test ./internal/agent -run 'TestStepStream' -v -count=1`
 Expected: FAIL，`StepStream` 未定义。
 
-- [ ] **Step 4: 实现 StepStream**
+- [x] **Step 4: 实现 StepStream**
 
 用 `client.CreateChatCompletionStream`，`defer stream.Close()`，循环 `stream.Recv()`。按 Index 累积工具调用：
 
@@ -250,7 +250,7 @@ type accumulator struct {
 
 `name` 必须用 `+=` 而非赋值，`Index` 为 nil 时按 0 处理。正文累积后回调 `onProgress(accumulated)`。`io.EOF` 正常结束；其他错误在已收到正文非空时返回该正文并丢弃错误（对应 Review Focus 第 2 条）。
 
-- [ ] **Step 5: Loop 优先走流式**
+- [x] **Step 5: Loop 优先走流式**
 
 ```go
 if l.observer != nil {
@@ -266,7 +266,7 @@ if l.observer != nil {
 
 `observer` 字段在 Task 3 落地，本任务先加字段并保持 `NewLoop` 传 nil。
 
-- [ ] **Step 6: 跑测试并提交**
+- [x] **Step 6: 跑测试并提交**
 
 Run: `go test ./internal/agent -count=1`
 Expected: PASS，且既有 `loop_test.go`、`replier_test.go` 全绿（客服链路非流式路径未变）。
@@ -296,7 +296,7 @@ git commit -m "feat(agent): 增加可选流式补全端口并累积分片工具�
 
 两个 Observer 是刻意的双层：`agent.Observer` 只搬运原始调用，`opschat.TurnObserver` 负责脱敏、节流与事件投影。适配在 `ops_agent_runner.go` 内完成，`agent` 包不引入摘要规则。
 
-- [ ] **Step 1: 写失败测试，钉住事件投影与敏感参数过滤**
+- [x] **Step 1: 写失败测试，钉住事件投影与敏感参数过滤**
 
 ```go
 func TestPublisherObserverFiltersSensitiveArgs(t *testing.T) {
@@ -350,12 +350,12 @@ func TestPublisherObserverDropsDeltaWhenQueueFull(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `go test ./internal/application/opschat -run 'TestPublisherObserver' -v -count=1`
 Expected: FAIL，`newPublisherTurnObserver` 未定义。
 
-- [ ] **Step 3: 定义 Observer 与 ThreadEvent 扩展**
+- [x] **Step 3: 定义 Observer 与 ThreadEvent 扩展**
 
 `agent.Observer` 四方法（`OnRound` 供埋点统计轮次）。`opschat`：
 
@@ -381,7 +381,7 @@ type TurnObserver interface {
 
 `ThreadEvent` 加 `Delta string`、`Seq int64`、`Tool *ToolStep`。`TurnInput` 加 `Observer TurnObserver`。
 
-- [ ] **Step 4: 实现 publisherTurnObserver（含非阻塞投递）**
+- [x] **Step 4: 实现 publisherTurnObserver（含非阻塞投递）**
 
 节流常量 `deltaPushInterval = 80 * time.Millisecond`，实例字段 `minInterval time.Duration` 默认取该常量（测试可置 0 关闭节流）。字段含 `mu sync.Mutex`、`seq int64`、`lastPush time.Time`、`rounds int`、`tools int`、`queue chan ThreadEvent`（容量 8）、`done chan struct{}`、`wg sync.WaitGroup`。
 
@@ -396,13 +396,13 @@ func summarizeArgs(args map[string]any) string
 
 敏感键集合：`cookie`、`token`、`api_key`、`apikey`、`password`、`secret`、`authorization`（不区分大小写，子串命中即过滤）。
 
-- [ ] **Step 5: runTurn 注入观察者并记录计数**
+- [x] **Step 5: runTurn 注入观察者并记录计数**
 
 `runTurn` 在调用 `runner.Run` 前构造 observer（仅 `s.publisher != nil` 时构造，否则传 nil 保持纯落库行为），放进 `TurnInput`，并用 `defer observer.Close()` 收口 worker goroutine。回合结束读 `observer.Stats()`（Task 6 消费）。
 
 适配在 `ops_agent_runner.go`：实现一个 `agent.Observer`，把 `OnToolStart(call ToolCall)` 转成 `TurnObserver.OnToolStart(call.Name, call.ID, call.Args)`，`OnToolEnd` 的 `err` 转 `status`（`succeeded` / `failed`），`result` 截断 200 字符后作为 `resultSummary`。`agent` 包不感知摘要规则。
 
-- [ ] **Step 6: 扩展 WS 帧并写测试**
+- [x] **Step 6: 扩展 WS 帧并写测试**
 
 `newOpsThreadEventFrame` 增加：
 
@@ -422,7 +422,7 @@ if event.Tool != nil {
 
 测试断言三类帧的 JSON 键存在且 `ops.message` 帧不受影响。
 
-- [ ] **Step 7: 跑测试并提交**
+- [x] **Step 7: 跑测试并提交**
 
 Run: `go test ./internal/agent ./internal/application/opschat ./internal/server -count=1`
 Expected: PASS
@@ -449,7 +449,7 @@ git commit -m "feat(ops-agent): 外发流式增量与工具调用过程事件"
 - Consumes: Task 3 的 `ops.delta`、`ops.tool_call`、`ops.tool_result` 帧。
 - Produces: `OpsEventFrameType` 增加 `'ops.delta' | 'ops.tool_call' | 'ops.tool_result'`；`OpsEventFrame` 增加 `delta?: string`、`seq?: number`、`tool?: OpsToolStepView`；`useOpsThreads()` 返回值增加 `streaming: { content: string; tools: OpsToolStepView[] }`。
 
-- [ ] **Step 1: 写失败测试，钉住帧解析与丢弃过期帧**
+- [x] **Step 1: 写失败测试，钉住帧解析与丢弃过期帧**
 
 ```tsx
 test('parseOpsEventFrame 解析增量与工具过程帧', () => {
@@ -465,12 +465,12 @@ test('seq 小于已应用序号的增量被丢弃', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npm --prefix frontend run test -- ops-agent/state.test.ts`
 Expected: FAIL，`applyDelta` 未定义。
 
-- [ ] **Step 3: 实现帧解析与状态归并**
+- [x] **Step 3: 实现帧解析与状态归并**
 
 `state.ts` 加 `applyDelta(current: { content: string; seq: number }, delta: string, seq: number)`，`seq <= current.seq` 时原样返回。`ops.tool_call` 按 `call_id` upsert 到工具列表；`ops.tool_result` 更新同 `call_id` 的 `status`/`resultSummary`/`durationMs`。
 
@@ -484,7 +484,7 @@ export const toOpsToolStepView = (raw: OpsToolStepDTO): OpsToolStepView => ({
 });
 ```
 
-- [ ] **Step 4: hooks 接入 streaming 状态**
+- [x] **Step 4: hooks 接入 streaming 状态**
 
 新增 `const [streaming, setStreaming] = useState<OpsStreamingState>(EMPTY_STREAMING)`。事件回调里：
 
@@ -494,7 +494,7 @@ export const toOpsToolStepView = (raw: OpsToolStepDTO): OpsToolStepView => ({
 - `ops.agent_status` 终态 → `setStreaming(EMPTY_STREAMING)`
 - `selectThread` 切换时 → `setStreaming(EMPTY_STREAMING)`
 
-- [ ] **Step 5: 写 OpsTurnTrace 组件测试并实现**
+- [x] **Step 5: 写 OpsTurnTrace 组件测试并实现**
 
 ```tsx
 test('工具步骤折叠展示并区分成功与失败', () => {
@@ -511,11 +511,11 @@ test('工具步骤折叠展示并区分成功与失败', () => {
 
 组件用 `<details>` 折叠，标题「执行过程（N 个步骤）」，每行显示工具名、耗时、状态徽标。状态色只用 `text-success-700` / `text-danger-700`（tokens 已定义）。
 
-- [ ] **Step 6: 页面渲染流式气泡**
+- [x] **Step 6: 页面渲染流式气泡**
 
 `OpsAgent.tsx` 把 `threadsState.streaming` 传给 `OpsMessageList`。列表在消息之后追加：工具折叠区 + 流式气泡（`testId="ops-message-streaming"`），仅 `content` 非空时渲染。原「Agent 正在处理」横幅改为「Agent 正在处理（可取消）」并在 Task 5 接取消按钮。
 
-- [ ] **Step 7: 跑测试并提交**
+- [x] **Step 7: 跑测试并提交**
 
 Run: `npm --prefix frontend run test -- ops-agent`
 Expected: PASS
@@ -543,7 +543,7 @@ git commit -m "feat(ops-agent): 前端渲染流式回复与工具执行过程"
 - Consumes: Task 1 的 `TurnErrorCancelled`、Task 4 的 `streaming` 状态。
 - Produces: `ThreadService.CancelTurn(ctx context.Context, userID, threadID int64) error`；`opschat.ErrTurnNotRunning`；`POST /api/v1/agent/ops/threads/{id}/cancel` 返回 204；前端 `cancelTurn(): Promise<boolean>`。
 
-- [ ] **Step 1: 写失败测试，钉住归属校验与幂等**
+- [x] **Step 1: 写失败测试，钉住归属校验与幂等**
 
 ```go
 func TestCancelTurnRejectsOtherUserThread(t *testing.T) {
@@ -586,29 +586,29 @@ func TestCancelWinsOverLateReply(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `go test ./internal/application/opschat -run TestCancelTurn -v -count=1`
 Expected: FAIL，`CancelTurn` 未定义。
 
-- [ ] **Step 3: 实现 CancelTurn**
+- [x] **Step 3: 实现 CancelTurn**
 
 先 `repository.GetThread` 校验归属（失败按 `ErrThreadNotFound`），再在 `s.turns.mu` 下查 `running[threadID]`，命中则 `state.cancel()` 并返回 nil，未命中返回 `ErrTurnNotRunning`。不删除 map 项——由 `finishTurn` 统一清理。
 
 **竞态收口**：`runTurn` 在 `runner.Run` 返回后必须检查 `ctx.Err() != nil`，是则写「已取消」系统消息并直接返回，不落库回复正文。这是 Review Focus 第 4 条的唯一出口，顺序必须是「先判 ctx 再判 reply」。
 
-- [ ] **Step 4: 加路由与契约**
+- [x] **Step 4: 加路由与契约**
 
 `ops_thread_handlers.go` 加 `r.Post("/api/v1/agent/ops/threads/{id}/cancel", s.cancelOpsTurn)`，handler 调 `CancelTurn` 后写 204。`writeOpsThreadError` 增加 `ErrTurnNotRunning` → 409「当前线程没有在途回合」。`api/openapi.yaml` 登记该路径与 204/404/409 响应，然后：
 
 Run: `npm run api:generate --prefix frontend && make api-check`
 Expected: 类型生成成功，契约检查通过。
 
-- [ ] **Step 5: 前端接取消按钮**
+- [x] **Step 5: 前端接取消按钮**
 
 `api.ts` 加 `cancelOpsTurn(threadId, options)` 走 `openapi-fetch`。`hooks.ts` 加 `cancelTurn`，成功后 `setAgentStatus('cancelled')` 并清空 `streaming`。`OpsAgent.tsx` 在「Agent 正在处理」横幅右侧加「取消」按钮，`disabled={!agentRunning}`。
 
-- [ ] **Step 6: 跑测试并提交**
+- [x] **Step 6: 跑测试并提交**
 
 Run: `go test ./internal/application/opschat ./internal/server -count=1 && npm --prefix frontend run test -- ops-agent`
 Expected: PASS
@@ -635,7 +635,7 @@ git commit -m "feat(ops-agent): 支持管理员取消在途回合"
 - Consumes: Task 1 的 `TurnErrorKind`、Task 3 的 observer 计数。
 - Produces: `db.OpsTurnLogRepository`；`opschat.TurnLogRepository` 接口，方法 `AppendTurnLog(ctx context.Context, entry TurnLogEntry) error`；`opschat.TurnLogEntry` 结构（`UserID`、`ThreadID`、`Status`、`ErrorKind`、`RoundsUsed`、`ToolCalls`、`DurationMS`、`CreatedAt`）。
 
-- [ ] **Step 1: 写迁移（双方言，schema 一致）**
+- [x] **Step 1: 写迁移（双方言，schema 一致）**
 
 SQLite：
 
@@ -656,7 +656,7 @@ CREATE INDEX IF NOT EXISTS idx_ops_turn_log_user_created ON ops_turn_log(user_id
 
 PostgreSQL：`BIGSERIAL PRIMARY KEY`、`BIGINT`，索引语句同名。
 
-- [ ] **Step 2: 写失败测试，钉住写入与读取**
+- [x] **Step 2: 写失败测试，钉住写入与读取**
 
 ```go
 func TestOpsTurnLogAppendAndList(t *testing.T) {
@@ -680,18 +680,18 @@ func TestOpsTurnLogAppendAndList(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: 运行确认失败**
+- [x] **Step 3: 运行确认失败**
 
 Run: `go test ./internal/db -run TestOpsTurnLogAppendAndList -v -count=1`
 Expected: FAIL，表与仓储不存在。
 
-- [ ] **Step 4: 实现仓储与端口装配**
+- [x] **Step 4: 实现仓储与端口装配**
 
 `internal/db/ops_turn_log.go` 提供 `NewOpsTurnLogRepository(store *Store)`，`AppendTurnLog` 用参数化 INSERT，`ListTurnLogs` 按 `user_id` 过滤、`created_at DESC` 排序。`opschat.ThreadServiceOptions` 加 `TurnLogs TurnLogRepository`。
 
 计数来源：Task 3 的 observer 增加方法 `Stats() (rounds, tools int)`，`rounds` 取 `OnRound` 回调的最大轮次、`tools` 取 `OnToolStart` 调用次数。`runTurn` 在写终态后读 `Stats()` 并调 `AppendTurnLog`，写入失败只记日志，不覆盖业务结果。`duration_ms` 取 `runTurn` 入口到终态的 `time.Since` 毫秒值。
 
-- [ ] **Step 5: 跑测试并提交**
+- [x] **Step 5: 跑测试并提交**
 
 Run: `go test ./internal/db ./internal/application/opschat -count=1`
 Expected: PASS，且 SQLite 与 PostgreSQL 迁移编号一致。
@@ -714,7 +714,7 @@ git commit -m "feat(ops-agent): 记录回合耗时与失败归因"
 - Consumes: Task 4 的流式气泡与消息气泡渲染点。
 - Produces: `renderMarkdown(text: string): React.ReactNode`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```tsx
 test('渲染列表、粗体与行内代码，且不注入 HTML', () => {
@@ -731,20 +731,20 @@ test('HTML 标签按纯文本输出', () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `npm --prefix frontend run test -- shared/chat/renderMarkdown`
 Expected: FAIL，模块不存在。
 
-- [ ] **Step 3: 实现极简渲染器**
+- [x] **Step 3: 实现极简渲染器**
 
 支持：段落（空行分隔）、无序列表（`- ` / `* `）、有序列表（`1. `）、标题 `#`–`###`、粗体 `**x**`、行内代码 `` `x` ``、围栏代码块。全部用 React 元素构造，禁止 `dangerouslySetInnerHTML`。不引第三方依赖——`react-markdown` 加 `remark-gfm` 约 40KB，会挤压页面分片预算（入口上限 100KiB）。
 
-- [ ] **Step 4: 替换消息气泡渲染**
+- [x] **Step 4: 替换消息气泡渲染**
 
 `OpsMessageList.tsx` 的 `{message.content}` 改为 `{renderMarkdown(message.content)}`；流式气泡同样走 `renderMarkdown`。管理员消息保持纯文本（输入什么显示什么）。
 
-- [ ] **Step 5: 跑测试并提交**
+- [x] **Step 5: 跑测试并提交**
 
 Run: `npm --prefix frontend run test -- shared/chat ops-agent`
 Expected: PASS
@@ -762,21 +762,21 @@ git commit -m "feat(ops-agent): 回复正文按 Markdown 渲染"
 - Modify: `docs/superpowers/specs/2026-12-06-ops-agent-chat-design.md`（§3 非目标、§6.2 回合链路、§6.5 帧类型）
 - Modify: `docs/superpowers/plans/2026-12-08-ops-agent-experience-p0-p1.md`（勾选完成项）
 
-- [ ] **Step 1: 同步设计文档**
+- [x] **Step 1: 同步设计文档**
 
 删除 §3「不做 LLM 流式逐字输出；v1 推送完整回复与运行状态」一条；§6.5 帧类型补 `ops.delta`、`ops.tool_call`、`ops.tool_result`；§6.2 补「过程事件经观察者投影，落库消息为唯一真相」。
 
-- [ ] **Step 2: 跑全量门禁**
+- [x] **Step 2: 跑全量门禁**
 
 Run: `make check`
 Expected: fmt、架构、契约、vet、lint、单测、注释全通过。
 
-- [ ] **Step 3: 跑前端覆盖率与构建**
+- [x] **Step 3: 跑前端覆盖率与构建**
 
 Run: `npm --prefix frontend run test:coverage && npm --prefix frontend run build`
 Expected: 覆盖率不低于改动前；构建成功。
 
-- [ ] **Step 4: 提交产物与文档**
+- [x] **Step 4: 提交产物与文档**
 
 ```bash
 git add internal/webui/static

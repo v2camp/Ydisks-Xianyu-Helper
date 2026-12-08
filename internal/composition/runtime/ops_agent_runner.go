@@ -53,6 +53,38 @@ type opsAgentRunner struct {
 	logger *slog.Logger
 	// model 是模型补全端口；测试可注入替身。
 	model agent.ModelClient
+	// budget 是回合预算；构造时给运营默认值，测试可覆盖。
+	budget agent.Budget
+}
+
+// opsAgentBudget 返回运营后台回合的默认预算。
+// 自洽约束：MaxRounds 个工具回合加一次收尾补全共 5 次模型调用，
+// 5 × StepTimeout 必须小于 TotalTimeout，余量留给工具调用。
+func opsAgentBudget() agent.Budget {
+	return agent.Budget{
+		TotalTimeout:     120 * time.Second,
+		MaxRounds:        4,
+		MaxCallsPerRound: 4,
+		ToolTimeout:      15 * time.Second,
+		StepTimeout:      20 * time.Second,
+	}
+}
+
+// mapAgentTurnError 把 agent 包的内部错误转换为应用层可分类的哨兵错误。
+// 未识别的错误原样返回，由应用层归入「未知」。
+func mapAgentTurnError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, agent.ErrBudgetExhausted):
+		return fmt.Errorf("%w: %v", opschatapp.ErrTurnBudgetExhausted, err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %v", opschatapp.ErrTurnModelTimeout, err)
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("%w: %v", opschatapp.ErrTurnCancelled, err)
+	default:
+		return err
+	}
 }
 
 // 编译期断言：Runner 覆盖应用层回合端口。
@@ -67,7 +99,7 @@ func newOpsAgentRunner(store *db.Store, ports func() composition.TransportPorts,
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &opsAgentRunner{store: store, ports: ports, lifecycle: lifecycle, proposal: proposal, logger: logger, model: agent.NewDefaultModelClient()}
+	return &opsAgentRunner{store: store, ports: ports, lifecycle: lifecycle, proposal: proposal, logger: logger, model: agent.NewDefaultModelClient(), budget: opsAgentBudget()}
 }
 
 // toolRegistry 延迟构造共享工具目录；首次回合时应用服务已完成装配。
@@ -86,17 +118,22 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 	// registry 是延迟构造的共享工具目录。
 	registry := r.toolRegistry()
 	if registry == nil {
-		return "", errors.New("运营 Agent 工具未装配")
+		return "", fmt.Errorf("%w: 运营 Agent 工具未装配", opschatapp.ErrTurnToolFailed)
 	}
 	// tools 是绑定当前线程的只读 + 提议工具源。
 	tools := newOpsTurnToolSource(registry, input.ThreadID, r.proposal)
 	// cfg 是本次回合使用的用户 AI 配置；apiKey 只在内存中使用。
 	cfg, err := r.modelConfig(ctx, input.UserID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %v", opschatapp.ErrTurnModelUnavailable, err)
+	}
+	// observer 是本回合的过程事件桥；无观察者时为空，循环走非流式一次性补全。
+	var observer agent.Observer
+	if input.Observer != nil {
+		observer = &turnObserverAdapter{target: input.Observer}
 	}
 	// loop 是本次回合的工具循环。
-	loop := agent.NewLoop(r.model, tools, agent.Budget{TotalTimeout: 60 * time.Second, MaxRounds: 4, MaxCallsPerRound: 4, ToolTimeout: 10 * time.Second}, r.logger)
+	loop := agent.NewLoopWithObserver(r.model, tools, r.budget, observer, r.logger)
 	// history 是线程历史投影，系统消息不进入模型上下文。
 	history := make([]engine.ConversationTurn, 0, len(input.History))
 	// message 是当前遍历到的线程消息。
@@ -117,10 +154,43 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 		current = input.History[len(input.History)-1].Content
 		history = history[:len(history)-1]
 	}
-	return loop.Run(ctx, agent.Session{UserID: input.UserID}, engine.GenerateRequest{
+	// reply、runErr 是循环的最终答复与失败原因；失败统一转换为可分类的哨兵错误。
+	reply, runErr := loop.Run(ctx, agent.Session{UserID: input.UserID}, engine.GenerateRequest{
 		APIKey: cfg.apiKey, BaseURL: cfg.baseURL, Model: cfg.model, Temperature: 0.2,
 		System: opsSystemPrompt(time.Now()), History: history, Current: current,
 	})
+	if runErr != nil {
+		return "", mapAgentTurnError(runErr)
+	}
+	return reply, nil
+}
+
+// turnObserverAdapter 把 agent 包的原始过程事件桥接到应用层的投影端口。
+// 脱敏、截断与节流由 opschat 的实现负责，这里只做类型与状态转换。
+type turnObserverAdapter struct {
+	// target 是应用层的过程观察者。
+	target opschatapp.TurnObserver
+}
+
+// OnRound 转发回合序号。
+func (a *turnObserverAdapter) OnRound(round int) { a.target.OnRound(round) }
+
+// OnProgress 把累积正文转发为增量事件。
+func (a *turnObserverAdapter) OnProgress(accumulated string) { a.target.OnDelta(accumulated) }
+
+// OnToolStart 转发工具开始事件，入参原样交给应用层脱敏。
+func (a *turnObserverAdapter) OnToolStart(call agent.ToolCall) {
+	a.target.OnToolStart(call.Name, call.ID, call.Args)
+}
+
+// OnToolEnd 转发工具结束事件，把错误归一为状态字符串。
+func (a *turnObserverAdapter) OnToolEnd(call agent.ToolCall, result string, err error, elapsed time.Duration) {
+	// status 是给管理员看的结果状态。
+	status := "succeeded"
+	if err != nil {
+		status = "failed"
+	}
+	a.target.OnToolEnd(call.ID, status, elapsed.Milliseconds(), result)
 }
 
 // opsModelConfig 是用户 AI 配置的非敏感视图；apiKey 只在内存中使用。

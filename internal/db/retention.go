@@ -51,6 +51,8 @@ type RetentionReport struct {
 	OpsThreads int64
 	// OpsPendingActions 是本次删除的超期运营待确认动作行数。
 	OpsPendingActions int64
+	// OpsTurnLogs 是本次删除的超期运营回合埋点行数。
+	OpsTurnLogs int64
 	// OpsActionAudits 是本次删除的超期运营动作审计行数。
 	OpsActionAudits int64
 }
@@ -61,7 +63,7 @@ func (r RetentionReport) Total() int64 {
 		r.RiskControlLogs + r.SecurityAuditLogs + r.MCPCallAudit + r.RenewalLogs +
 		r.AIDecisionLog + r.AIGenerationLog + r.AutomationRunSteps +
 		r.OpsMessages + r.OpsConversations + r.OpsThreadMessages + r.OpsThreads +
-		r.OpsPendingActions + r.OpsActionAudits
+		r.OpsPendingActions + r.OpsActionAudits + r.OpsTurnLogs
 }
 
 // CleanupRetention 按保留天数清理消息与全部日志表，返回逐表删除行数。
@@ -215,6 +217,13 @@ func (s *Store) CleanupRetention(ctx context.Context, retentionDays int) (Retent
 		return report, err
 	}
 	report.OpsThreads = threadsDeleted
+
+	// 运营回合埋点按毫秒列清理；只用于统计，超期即可删除。
+	turnLogs, err := s.deleteBefore(ctx, `DELETE FROM ops_turn_log WHERE created_at < ?`, cutoffMillis)
+	if err != nil {
+		return report, err
+	}
+	report.OpsTurnLogs = turnLogs
 	return report, nil
 }
 

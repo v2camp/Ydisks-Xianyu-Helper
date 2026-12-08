@@ -3,7 +3,7 @@ import { act,renderHook,waitFor } from '@testing-library/react';
 import { beforeEach,describe,expect,test,vi } from 'vitest';
 import { ApiError } from '../../../shared/http/client';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from './models';
-import { cancelOpsPendingAction,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,sendOpsThreadMessage,setOpsAutoApprove } from './api';
+import { cancelOpsPendingAction,cancelOpsTurn,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,sendOpsThreadMessage,setOpsAutoApprove } from './api';
 import { useOpsAutoApprove,useOpsChannels,useOpsThreads } from './hooks';
 
 // realtimeMock 保存实时订阅注册的处理函数，供测试直接投递运营帧。
@@ -27,6 +27,7 @@ vi.mock('./api', /* 当前工厂提供运营 API 的确定性替身。 */ () => 
   getOpsPendingActions: vi.fn(),
   confirmOpsPendingAction: vi.fn(),
   cancelOpsPendingAction: vi.fn(),
+  cancelOpsTurn: vi.fn(),
   getOpsAutoApprove: vi.fn(),
   setOpsAutoApprove: vi.fn(),
   isOpsTurnConflict: /* 当前替身按统一错误状态码识别 409 冲突。 */ (error: unknown) => (
@@ -48,6 +49,8 @@ const actionsMock = vi.mocked(getOpsPendingActions);
 const confirmMock = vi.mocked(confirmOpsPendingAction);
 // cancelMock 是动作取消的可控替身。
 const cancelMock = vi.mocked(cancelOpsPendingAction);
+// cancelTurnMock 是回合取消的可控替身。
+const cancelTurnMock = vi.mocked(cancelOpsTurn);
 // autoApproveMock 是免授权开关读取的可控替身。
 const autoApproveMock = vi.mocked(getOpsAutoApprove);
 // saveAutoApproveMock 是免授权开关保存的可控替身。
@@ -103,6 +106,7 @@ beforeEach(/* 当前回调重置替身与实时处理函数，并设置默认成
   saveAutoApproveMock.mockResolvedValue(undefined);
   confirmMock.mockResolvedValue({ ...pendingAction, status: 'succeeded', resultSummary: '完成', resolvedAt: 400 });
   cancelMock.mockResolvedValue({ ...pendingAction, status: 'cancelled', resolvedAt: 400 });
+  cancelTurnMock.mockResolvedValue(undefined);
 });
 
 describe('useOpsThreads', /* 当前测试组验证线程加载、发送、实时更新、历史只读与动作处置。 */ () => {
@@ -182,6 +186,53 @@ describe('useOpsThreads', /* 当前测试组验证线程加载、发送、实时
       message: { id: 14, thread_id: 999, actor: 'agent', content: '其他线程', status: 'sent', pending_action_id: 0, created_at: 400 },
     });
     expect(hook.result.current.messages.map(/* message 是消息流中的消息。 */ message => message.id)).not.toContain(14);
+    hook.unmount();
+  });
+
+  test('收到增量与工具帧时累积流式过程，落库消息到达即清空', /* 当前测试验证流式气泡的累积、乱序丢弃与收口。 */ async () => {
+    // hook 是运营数据层的渲染结果。
+    const hook = renderHook(/* 当前工厂挂载运营数据层 Hook。 */ () => useOpsThreads());
+    await waitFor(/* 等待今日线程消息落地。 */ () => expect(hook.result.current.messages).toHaveLength(1));
+    emitOpsFrame({ type: 'ops.delta', thread_id: todayThread.id, delta: '查询', seq: 1 });
+    await waitFor(/* 等待首帧增量。 */ () => expect(hook.result.current.streaming.content).toBe('查询'));
+    emitOpsFrame({ type: 'ops.delta', thread_id: todayThread.id, delta: '查询订单', seq: 2 });
+    await waitFor(/* 等待正文被更新。 */ () => expect(hook.result.current.streaming.content).toBe('查询订单'));
+    emitOpsFrame({ type: 'ops.delta', thread_id: todayThread.id, delta: '旧内容', seq: 1 });
+    expect(hook.result.current.streaming.content).toBe('查询订单');
+    emitOpsFrame({
+      type: 'ops.tool_call', thread_id: todayThread.id,
+      tool: { name: 'order_list', call_id: 'c1', args_summary: 'status=paid', status: 'running' },
+    });
+    await waitFor(/* 等待工具步骤出现。 */ () => expect(hook.result.current.streaming.tools).toHaveLength(1));
+    emitOpsFrame({
+      type: 'ops.tool_result', thread_id: todayThread.id,
+      tool: { call_id: 'c1', status: 'succeeded', duration_ms: 320, result_summary: '3 条订单' },
+    });
+    await waitFor(/* 等待工具步骤被合并为成功。 */ () => expect(hook.result.current.streaming.tools[0].status).toBe('succeeded'));
+    expect(hook.result.current.streaming.tools[0].name).toBe('order_list');
+    emitOpsFrame({
+      type: 'ops.message', thread_id: todayThread.id,
+      message: { id: 21, thread_id: 1, actor: 'agent', content: '查询订单完成', status: 'sent', pending_action_id: 0, created_at: 500 },
+    });
+    await waitFor(/* 等待落库消息清空流式状态。 */ () => expect(hook.result.current.streaming.content).toBe(''));
+    expect(hook.result.current.streaming.tools).toHaveLength(0);
+    hook.unmount();
+  });
+
+  test('取消在途回合后清空运行状态与流式预览', /* 当前测试验证取消成功后界面立即回到空闲态。 */ async () => {
+    // hook 是运营数据层的渲染结果。
+    const hook = renderHook(/* 当前工厂挂载运营数据层 Hook。 */ () => useOpsThreads());
+    await waitFor(/* 等待今日线程消息落地。 */ () => expect(hook.result.current.messages).toHaveLength(1));
+    emitOpsFrame({ type: 'ops.delta', thread_id: todayThread.id, delta: '查询中', seq: 1 });
+    await waitFor(/* 等待流式正文出现。 */ () => expect(hook.result.current.streaming.content).toBe('查询中'));
+    emitOpsFrame({ type: 'ops.agent_status', thread_id: todayThread.id, status: 'running' });
+    await waitFor(/* 等待运行状态生效。 */ () => expect(hook.result.current.agentStatus).toBe('running'));
+    // ok 是取消操作的返回值。
+    const ok = await act(/* 当前回调触发取消请求。 */ async () => hook.result.current.cancelTurn());
+    expect(ok).toBe(true);
+    expect(cancelTurnMock).toHaveBeenCalledWith(todayThread.id);
+    expect(hook.result.current.agentStatus).toBe('cancelled');
+    expect(hook.result.current.streaming.content).toBe('');
     hook.unmount();
   });
 

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"xianyu-go/internal/engine"
 )
@@ -32,20 +33,29 @@ type Loop struct {
 	model  ModelClient
 	tools  ToolSource
 	budget Budget
-	logger *slog.Logger
+	// observer 接收过程事件；nil 时循环不产生任何中间事件，也不走流式补全。
+	observer Observer
+	logger   *slog.Logger
 }
 
 // NewLoop 构造循环。model 为 nil 时 Run 直接返回错误并由上层回落；
 // tools 为 nil 时循环退化为单次问答（不携带任何工具声明）。
 func NewLoop(model ModelClient, tools ToolSource, budget Budget, logger *slog.Logger) *Loop {
+	return NewLoopWithObserver(model, tools, budget, nil, logger)
+}
+
+// NewLoopWithObserver 构造带过程观察者的循环。
+// observer 为 nil 时行为与 NewLoop 完全一致：不回调、不走流式。
+func NewLoopWithObserver(model ModelClient, tools ToolSource, budget Budget, observer Observer, logger *slog.Logger) *Loop {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Loop{
-		model:  model,
-		tools:  tools,
-		budget: budget.normalized(),
-		logger: logger.With("subsys", "support-agent"),
+		model:    model,
+		tools:    tools,
+		budget:   budget.normalized(),
+		observer: observer,
+		logger:   logger.With("subsys", "support-agent"),
 	}
 }
 
@@ -70,20 +80,26 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 
 	// round 是当前回合序号；前 budget.MaxRounds 个回合允许调用工具。
 	for round := 0; round <= l.budget.MaxRounds; round++ {
+		// 剩余预算低于提前终止阈值时放弃本轮：继续调用只会把时间耗到超时，
+		// 让调用方拿到「预算耗尽」而不是笼统的超时。
+		if deadline, ok := loopCtx.Deadline(); ok && time.Until(deadline) < l.budget.abortThreshold() {
+			return "", fmt.Errorf("%w：剩余预算不足以完成下一次模型调用", ErrBudgetExhausted)
+		}
 		// stepTools 是本回合交给模型的工具声明；最后一轮不再给工具，逼它给出最终答复。
 		var stepTools []ToolSchema
 		if round < l.budget.MaxRounds {
 			stepTools = available
 		}
 		// result、err 分别是本回合的模型结果与调用失败原因。
-		result, err := l.model.Step(loopCtx, StepRequest{
+		result, err := l.step(loopCtx, StepRequest{
 			APIKey:      req.APIKey,
 			BaseURL:     req.BaseURL,
 			Model:       req.Model,
 			Temperature: req.Temperature,
 			Messages:    messages,
 			Tools:       stepTools,
-		})
+			Timeout:     l.budget.StepTimeout,
+		}, round)
 		if err != nil {
 			return "", err
 		}
@@ -98,6 +114,19 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 		messages = append(messages, l.executeRound(loopCtx, session, result.ToolCalls)...)
 	}
 	return "", ErrBudgetExhausted
+}
+
+// step 执行一次模型补全：有观察者且模型支持流式时走流式，否则一次性补全。
+// 走流式的前提是观察者非空——没有观察者时流式没有收益，只会多占连接。
+func (l *Loop) step(ctx context.Context, req StepRequest, round int) (StepResult, error) {
+	if l.observer != nil {
+		l.observer.OnRound(round)
+		// ok 表示是否命中。
+		if streaming, ok := l.model.(StreamingModelClient); ok {
+			return streaming.StepStream(ctx, req, l.observer.OnProgress)
+		}
+	}
+	return l.model.Step(ctx, req)
 }
 
 // availableTools 返回本会话被放行的工具声明；工具层缺失或无可用工具时返回 nil。
@@ -131,12 +160,21 @@ func (l *Loop) executeRound(ctx context.Context, session Session, calls []ToolCa
 // callTool 在单次调用预算内执行一次工具调用，并把失败归一为文本结果回灌模型。
 // 工具失败是模型应当看到的反馈（它可以换参数重试或直接作答），因此不中断循环；
 // 但被拒绝的调用只返回错误文本，绝不执行。
+// 观察者非空时在调用前后各发一次事件，让管理员看到 Agent 正在查什么。
 func (l *Loop) callTool(ctx context.Context, session Session, call ToolCall) string {
 	// toolCtx、cancel 是单次工具调用的收口预算。
 	toolCtx, cancel := context.WithTimeout(ctx, l.budget.ToolTimeout)
 	defer cancel()
+	// startedAt 是调用开始时刻，用于计算耗时。
+	startedAt := time.Now()
+	if l.observer != nil {
+		l.observer.OnToolStart(call)
+	}
 	// content、err 分别是工具结果与执行失败原因。
 	content, err := l.tools.Call(toolCtx, session, call)
+	if l.observer != nil {
+		l.observer.OnToolEnd(call, content, err, time.Since(startedAt))
+	}
 	if err != nil {
 		l.logger.Warn("客服 Agent 工具调用失败", "capability", call.Name, "err", err)
 		return fmt.Sprintf("调用 %s 失败：%v", call.Name, err)

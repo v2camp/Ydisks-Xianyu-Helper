@@ -1,6 +1,6 @@
 import { describe,expect,test } from 'vitest';
 import type { OpsPendingActionView,OpsThreadMessageView } from './models';
-import { agentStatusLabel,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction } from './state';
+import { agentStatusLabel,applyDelta,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction,upsertToolStep } from './state';
 
 /** messageOf 构造指定主键与正文的线程消息，正文用于区分合并前后内容。 */
 const messageOf = (id: number, content: string): OpsThreadMessageView => ({
@@ -83,5 +83,70 @@ describe('ops agent state', /* 当前测试组验证运营数据层的纯函数�
     expect(parseOpsEventFrame({ type: 'message.created', message: { id: 1 } })).toBeNull();
     expect(parseOpsEventFrame({ type: 'ops.message' })).toBeNull();
     expect(parseOpsEventFrame('broken')).toBeNull();
+  });
+
+  test('parseOpsEventFrame 解析增量与工具过程帧', /* 当前测试验证流式过程帧的归一。 */ () => {
+    // deltaFrame 是合法增量帧的解析结果。
+    const deltaFrame = parseOpsEventFrame({ type: 'ops.delta', thread_id: 5, delta: '查询', seq: 3 });
+    expect(deltaFrame?.type).toBe('ops.delta');
+    expect(deltaFrame?.threadId).toBe(5);
+    expect(deltaFrame?.delta).toBe('查询');
+    expect(deltaFrame?.seq).toBe(3);
+
+    // toolFrame 是合法工具开始帧的解析结果。
+    const toolFrame = parseOpsEventFrame({
+      type: 'ops.tool_call', thread_id: 5,
+      tool: { name: 'order_list', call_id: 'c1', args_summary: 'status=paid', status: 'running' },
+    });
+    expect(toolFrame?.type).toBe('ops.tool_call');
+    expect(toolFrame?.tool?.name).toBe('order_list');
+    expect(toolFrame?.tool?.callId).toBe('c1');
+    expect(toolFrame?.tool?.argsSummary).toBe('status=paid');
+    expect(toolFrame?.tool?.status).toBe('running');
+
+    // resultFrame 是合法工具结束帧的解析结果。
+    const resultFrame = parseOpsEventFrame({
+      type: 'ops.tool_result', thread_id: 5,
+      tool: { call_id: 'c1', status: 'succeeded', duration_ms: 320, result_summary: '3 条订单' },
+    });
+    expect(resultFrame?.tool?.status).toBe('succeeded');
+    expect(resultFrame?.tool?.durationMs).toBe(320);
+    expect(resultFrame?.tool?.resultSummary).toBe('3 条订单');
+
+    expect(parseOpsEventFrame({ type: 'ops.delta', thread_id: 5 })).toBeNull();
+    expect(parseOpsEventFrame({ type: 'ops.tool_call', thread_id: 5 })).toBeNull();
+  });
+
+  test('applyDelta 丢弃过期序号并保留较新内容', /* 当前测试验证乱序增量不会让正文回退。 */ () => {
+    // stale 是序号落后于当前的增量应用结果，必须原样返回。
+    const stale = applyDelta({ content: '查询', seq: 5 }, '查询订单', 4);
+    expect(stale).toEqual({ content: '查询', seq: 5 });
+
+    // fresh 是序号领先的增量应用结果，必须覆盖正文。
+    const fresh = applyDelta({ content: '查询', seq: 5 }, '查询订单', 6);
+    expect(fresh).toEqual({ content: '查询订单', seq: 6 });
+  });
+
+  test('upsertToolStep 按调用标识把开始与结束合并成一条', /* 当前测试验证工具步骤不会被拆成两行。 */ () => {
+    // running 是工具开始事件写入后的列表。
+    const running = upsertToolStep([], { name: 'order_list', callId: 'c1', argsSummary: '', resultSummary: '', status: 'running', durationMs: 0 });
+    expect(running).toHaveLength(1);
+
+    // done 是工具结束事件更新后的列表。
+    const done = upsertToolStep(running, { name: 'order_list', callId: 'c1', argsSummary: '', resultSummary: '3 条订单', status: 'succeeded', durationMs: 320 });
+    expect(done).toHaveLength(1);
+    expect(done[0].status).toBe('succeeded');
+    expect(done[0].resultSummary).toBe('3 条订单');
+    expect(done[0].durationMs).toBe(320);
+  });
+
+  test('upsertToolStep 在结束帧缺少工具名时保留开始帧的名称', /* 当前测试验证结束帧只带调用标识时不会把工具名清空。 */ () => {
+    // running 是工具开始事件写入后的列表。
+    const running = upsertToolStep([], { name: 'order_list', callId: 'c1', argsSummary: 'status=paid', resultSummary: '', status: 'running', durationMs: 0 });
+    // done 是只携带调用标识与结果的结束事件应用结果。
+    const done = upsertToolStep(running, { name: '', callId: 'c1', argsSummary: '', resultSummary: '3 条订单', status: 'succeeded', durationMs: 320 });
+    expect(done[0].name).toBe('order_list');
+    expect(done[0].argsSummary).toBe('status=paid');
+    expect(done[0].resultSummary).toBe('3 条订单');
   });
 });

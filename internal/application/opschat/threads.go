@@ -23,8 +23,6 @@ const (
 	maxThreadMessageRunes = 4000
 	// defaultThreadListLimit 是线程列表默认条数。
 	defaultThreadListLimit = 30
-	// previewThreadRunes 是线程摘要保留的字符数。
-	previewThreadRunes = 60
 )
 
 // Thread 是运营后台对话的按日线程应用模型。
@@ -101,6 +99,22 @@ type ChannelStatus struct {
 	Status string
 }
 
+// ToolStep 是一次工具调用的过程快照；参数与结果均为脱敏摘要。
+type ToolStep struct {
+	// Name 是工具名。
+	Name string
+	// CallID 是模型给出的调用标识，用于把开始与结束事件配对。
+	CallID string
+	// ArgsSummary 是脱敏后的参数摘要。
+	ArgsSummary string
+	// ResultSummary 是截断后的结果摘要。
+	ResultSummary string
+	// Status 取 running、succeeded 或 failed。
+	Status string
+	// DurationMS 是调用耗时毫秒数；running 状态为 0。
+	DurationMS int64
+}
+
 // ThreadEvent 是线程实时事件。
 type ThreadEvent struct {
 	// Type 是事件类型，例如 ops.message。
@@ -113,6 +127,12 @@ type ThreadEvent struct {
 	PendingAction *PendingAction
 	// Status 是运行状态：running、completed 或 failed；仅 ops.agent_status 事件使用。
 	Status string
+	// Delta 是累积回复正文；仅 ops.delta 事件使用，不落库。
+	Delta string
+	// Seq 是 ops.delta 的递增序号，前端据此丢弃过期帧。
+	Seq int64
+	// Tool 是工具过程快照；仅 ops.tool_call 与 ops.tool_result 事件使用。
+	Tool *ToolStep
 }
 
 // ThreadRepository 定义线程用例需要的最小持久化能力。
@@ -157,6 +177,8 @@ type ThreadService struct {
 	autoApprove AutoApproveReader
 	// actionsRuntime 是免授权后台执行的生命周期；nil 表示不执行后台动作。
 	actionsRuntime *actionRuntime
+	// turnLogs 是回合埋点写入端口；nil 表示不记录。
+	turnLogs TurnLogRepository
 }
 
 // NewThreadService 构造线程应用服务。

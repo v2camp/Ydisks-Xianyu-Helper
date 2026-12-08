@@ -1,9 +1,12 @@
 import React from 'react';
 import { formatLocalDateTime } from '../../../../dateTime';
 import { MessageBubble } from '../../../../shared/chat/MessageBubble';
+import { renderMarkdown } from '../../../../shared/chat/renderMarkdown';
 import type { MessageBubbleRole } from '../../../../shared/chat/MessageBubble';
+import { OpsTurnTrace } from './OpsTurnTrace';
 import { PendingActionCard } from './PendingActionCard';
 import type { OpsPendingActionView,OpsThreadMessageView } from '../models';
+import type { OpsStreamingState } from '../state';
 
 /** OpsMessageListProps 是运营消息流的输入契约。 */
 export interface OpsMessageListProps {
@@ -15,6 +18,8 @@ export interface OpsMessageListProps {
   hasMore: boolean;
   /** loading 表示消息是否正在读取。 */
   loading?: boolean;
+  /** streaming 是本回合的流式过程；正文为空时不渲染临时气泡。 */
+  streaming?: OpsStreamingState;
   /** onLoadOlder 触发加载更早一页消息。 */
   onLoadOlder: () => void;
   /** onConfirm 确认并执行指定待确认动作。 */
@@ -47,6 +52,7 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
   pendingActions,
   hasMore,
   loading = false,
+  streaming,
   onLoadOlder,
   onConfirm,
   onCancel,
@@ -86,12 +92,23 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
             timestamp={formatLocalDateTime(message.createdAt)}
             testId={`ops-message-${message.actor}`}
           >
-            {message.content}
+            {message.actor === 'agent' ? renderMarkdown(message.content) : message.content}
           </MessageBubble>
           {action ? <PendingActionCard action={action} onConfirm={onConfirm} onCancel={onCancel} /> : null}
         </div>
       );
     })}
+
+    {streaming && (streaming.content !== '' || streaming.tools.length > 0) ? (
+      <div className="space-y-2" data-testid="ops-streaming-turn">
+        <OpsTurnTrace steps={streaming.tools} />
+        {streaming.content !== '' ? (
+          <MessageBubble role="incoming" author="运营 Agent" testId="ops-message-streaming">
+            {renderMarkdown(streaming.content)}
+          </MessageBubble>
+        ) : null}
+      </div>
+    ) : null}
   </div>
 );
 
