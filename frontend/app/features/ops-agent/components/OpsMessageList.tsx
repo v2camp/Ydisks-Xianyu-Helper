@@ -169,7 +169,7 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
                           type="button"
                           aria-label={copied ? '已复制回复' : '复制回复'}
                           onClick={/* 点击把该条回复正文写入剪贴板。 */ () => void handleCopy(message)}
-                          className="ml-auto flex h-6 w-6 items-center justify-center rounded text-slate-400 opacity-0 transition-opacity hover:bg-white hover:text-slate-700 focus:opacity-100 group-hover:opacity-100"
+                          className="ml-auto flex h-6 w-6 items-center justify-center rounded text-slate-400 opacity-100 transition-opacity hover:bg-white hover:text-slate-700 md:opacity-0 md:focus:opacity-100 md:group-hover:opacity-100"
                         >
                           {copied ? <Check className="h-3.5 w-3.5 text-success-600" /> : <Copy className="h-3.5 w-3.5" />}
                         </button>

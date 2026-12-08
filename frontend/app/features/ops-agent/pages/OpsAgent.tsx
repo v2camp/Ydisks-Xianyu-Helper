@@ -35,8 +35,8 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
   const autoApproveState = useOpsAutoApprove();
   // channelsState 管理 Web 与后续接入通道的状态。
   const channelsState = useOpsChannels();
-  // autoScroll 维护消息区贴底状态与自动滚动引用。
-  const autoScroll = useAutoScroll(threadsState.messages.length);
+  // autoScroll 维护消息区贴底状态与自动滚动引用；把流式正文长度并入依赖，生成时持续贴底。
+  const autoScroll = useAutoScroll(threadsState.messages.length + threadsState.streaming.content.length);
   // panelOpen 表示通道与接入设置抽屉是否展开。
   const [panelOpen, setPanelOpen] = React.useState(false);
 
@@ -155,7 +155,7 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
         onLoadOlder={/* 加载更早消息。 */ () => threadsState.loadOlderMessages()}
         onConfirm={/* 确认并执行待确认动作。 */ actionId => void threadsState.confirmAction(actionId)}
         onCancel={/* 取消待确认动作。 */ actionId => void threadsState.cancelAction(actionId)}
-        onPickPrompt={/* 点击预置指令只填入输入框，由管理员确认后再发送。 */ text => threadsState.setDraft(text)}
+        onPickPrompt={historical ? undefined : /* 点击预置指令只填入输入框，由管理员确认后再发送。 */ text => threadsState.setDraft(text)}
         scrollRef={autoScroll.ref}
         onScroll={autoScroll.handleScroll}
       />
