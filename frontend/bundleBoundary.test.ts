@@ -22,9 +22,9 @@ const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   Settings: 30 * 1024,
   // CustomerAgentPanel 是聊天抽屉内的客服配置面板：AI 总闸、接管范围、出站 MCP 工具与档位；实测 24710 字节。
   CustomerAgentPanel: 26 * 1024,
-  // OpsAgent 页面承载运营工作区：线程分组列表、角色化消息流、工具时间线、确认卡片与通道设置抽屉；
-  // 旧 QQ 会话面板与入站配置仍拆在按需加载的 QQCommandChannelSection 分片，重排后主分片实测 40553 字节，预算校准到下一个 4KB 边界。
-  OpsAgent: 44 * 1024,
+  // OpsAgent 页面承载运营工作区：线程分组列表、角色化消息流、工具时间线、确认卡片与 Agent 设置抽屉；
+  // 旧 QQ 会话面板与入站配置仍拆在按需加载的 QQCommandChannelSection 分片，加入通道设置后主分片实测 48404 字节，预算校准到下一个 4KB 边界。
+  OpsAgent: 48 * 1024,
   // Rules 页面包含模板发货模式入口、模板变量编辑器与全局居中对话框调用点。
   Rules: 73 * 1024,
   // DeliveryTemplates 页面承载模板 CRUD 编辑器；新增重复文案提醒与预览弹窗后实测 12940 字节，预算随之上调。

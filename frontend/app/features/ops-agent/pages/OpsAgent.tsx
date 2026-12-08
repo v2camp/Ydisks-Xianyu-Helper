@@ -7,7 +7,7 @@ import { AutoApproveToggle } from '../components/AutoApproveToggle';
 import { OpsMessageList } from '../components/OpsMessageList';
 import { OpsSidePanel } from '../components/OpsSidePanel';
 import { ThreadDateList } from '../components/ThreadDateList';
-import { useOpsAutoApprove, useOpsChannels, useOpsThreads } from '../hooks';
+import { useOpsAgentSettings, useOpsAutoApprove, useOpsChannels, useOpsThreads } from '../hooks';
 import { isHistoricalThread, threadDateLabel, threadDateTitle } from '../state';
 
 /** OpsAgentProps 描述运营 Agent 页可选的跨页跳转能力与按需注入的旧 QQ 通道区。 */
@@ -35,6 +35,8 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
   const autoApproveState = useOpsAutoApprove();
   // channelsState 管理 Web 与后续接入通道的状态。
   const channelsState = useOpsChannels();
+  // agentSettings 管理推送通道、推送内容与 QQ 远程对话开关。
+  const agentSettings = useOpsAgentSettings();
   // autoScroll 维护消息区贴底状态与自动滚动引用；把流式正文长度并入依赖，生成时持续贴底。
   const autoScroll = useAutoScroll(threadsState.messages.length + threadsState.streaming.content.length);
   // panelOpen 表示通道与接入设置抽屉是否展开。
@@ -200,6 +202,7 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
         channelsError={channelsState.error}
         QQCommandChannel={QQCommandChannel}
         onNavigate={onNavigate}
+        agentSettings={agentSettings}
       />
     </ChatShell>
   );

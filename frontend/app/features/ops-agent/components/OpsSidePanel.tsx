@@ -2,6 +2,8 @@ import { ChevronRight, MessageSquare, SlidersHorizontal, X } from 'lucide-react'
 import React, { Suspense } from 'react';
 import type { OpsChannelView } from '../models';
 import { ChannelSelector } from './ChannelSelector';
+import { OpsAgentSettings } from './OpsAgentSettings';
+import type { UseOpsAgentSettingsResult } from '../hooks';
 
 /** OpsSidePanelProps 是运营工作区右侧设置抽屉的输入契约。 */
 export interface OpsSidePanelProps {
@@ -19,6 +21,8 @@ export interface OpsSidePanelProps {
   QQCommandChannel?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
   /** onNavigate 由外层提供时透传给旧通道区，用于跳转连接器页。 */
   onNavigate?: (tab: string) => void;
+  /** agentSettings 是 Agent 通道绑定的读写状态；缺省时不渲染设置区。 */
+  agentSettings?: UseOpsAgentSettingsResult;
 }
 
 /** OpsSidePanel 在消息区右侧滑出设置抽屉，收纳对话通道状态与旧 QQ 命令通道。 */
@@ -30,6 +34,7 @@ export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
   channelsError = '',
   QQCommandChannel,
   onNavigate,
+  agentSettings,
 }) => {
   // qqExpanded 表示旧 QQ 命令通道是否已展开，展开后才加载对应分片。
   const [qqExpanded, setQqExpanded] = React.useState(false);
@@ -64,8 +69,8 @@ export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-slate-500" />
             <div>
-              <h2 className="text-sm font-bold text-slate-900">通道与接入</h2>
-              <p className="text-[11px] text-slate-400">后台对话通道状态与旧命令通道</p>
+              <h2 className="text-sm font-bold text-slate-900">Agent 设置</h2>
+              <p className="text-[11px] text-slate-400">远程对话、推送通道与接入状态</p>
             </div>
           </div>
           <button
@@ -83,6 +88,8 @@ export const OpsSidePanel: React.FC<OpsSidePanelProps> = ({
             <h3 className="text-[11px] font-bold text-slate-400">对话通道</h3>
             <ChannelSelector channels={channels} loading={channelsLoading} error={channelsError} />
           </section>
+
+          {agentSettings ? <OpsAgentSettings settings={agentSettings} onNavigate={onNavigate} /> : null}
 
           <section aria-label="旧命令通道" className="space-y-2">
             <h3 className="text-[11px] font-bold text-slate-400">旧命令通道</h3>

@@ -218,3 +218,66 @@ export const toOpsToolStepView = (raw: OpsToolStepDTO): OpsToolStepView => ({
   status: typeof raw.status === 'string' ? raw.status : '',
   durationMs: Number(raw.duration_ms) || 0,
 });
+
+/** OpsAgentPushSettings 是运营事件的出站推送绑定；QQ 远程对话开关独立存放于集成配置。 */
+export interface OpsAgentPushSettings {
+  /** pushChannelIDs 是接收推送的通知渠道主键。 */
+  pushChannelIDs: number[];
+  /** pushReply 表示是否推送 Agent 回复。 */
+  pushReply: boolean;
+  /** pushActions 表示是否推送待确认动作。 */
+  pushActions: boolean;
+  /** pushFailures 表示是否推送回合失败。 */
+  pushFailures: boolean;
+}
+
+/** OpsNotifyChannelView 是推送通道可选项，来自通知渠道列表。 */
+export interface OpsNotifyChannelView {
+  /** id 是渠道主键。 */
+  id: number;
+  /** name 是渠道名称。 */
+  name: string;
+  /** type 是渠道协议类型，例如 feishu、qq、email。 */
+  type: string;
+  /** enabled 表示渠道本身是否启用；未启用的渠道推送会被服务端跳过。 */
+  enabled: boolean;
+}
+
+/** EMPTY_OPS_PUSH_SETTINGS 是未配置推送时的默认值。 */
+export const EMPTY_OPS_PUSH_SETTINGS: OpsAgentPushSettings = {
+  pushChannelIDs: [],
+  pushReply: false,
+  pushActions: true,
+  pushFailures: true,
+};
+
+/** toOpsPushSettings 把设置原文解析为推送绑定；空白或非法 JSON 回落默认值。 */
+export const toOpsPushSettings = (raw: string): OpsAgentPushSettings => {
+  if (!raw.trim()) return { ...EMPTY_OPS_PUSH_SETTINGS };
+  try {
+    // parsed 是原始 JSON 视图；非对象一律回落默认值。
+    const parsedRaw = JSON.parse(raw) as unknown;
+    if (typeof parsedRaw !== 'object' || parsedRaw === null || Array.isArray(parsedRaw)) return { ...EMPTY_OPS_PUSH_SETTINGS };
+    const parsed = parsedRaw as Record<string, unknown>;
+    // ids 是过滤掉非法主键后的渠道列表。
+    const ids = Array.isArray(parsed.push_channels)
+      ? parsed.push_channels.map(/* 映射回调把渠道值归一为正整数。 */ value => Number(value)).filter(/* 过滤回调只保留正整数。 */ value => Number.isInteger(value) && value > 0)
+      : [];
+    return {
+      pushChannelIDs: ids,
+      pushReply: parsed.push_reply === true,
+      pushActions: parsed.push_actions !== false,
+      pushFailures: parsed.push_failures !== false,
+    };
+  } catch {
+    return { ...EMPTY_OPS_PUSH_SETTINGS };
+  }
+};
+
+/** toOpsPushSettingsJSON 把推送绑定序列化为服务端存储的 JSON 文本。 */
+export const toOpsPushSettingsJSON = (settings: OpsAgentPushSettings): string => JSON.stringify({
+  push_channels: settings.pushChannelIDs,
+  push_reply: settings.pushReply,
+  push_actions: settings.pushActions,
+  push_failures: settings.pushFailures,
+});

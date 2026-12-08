@@ -1,8 +1,8 @@
 import { contractClient, runContractRequest } from '../../../shared/api-contract/client';
 import { ApiError } from '../../../shared/http/client';
 import type { RequestControlOptions } from '../../../shared/http/client';
-import { toOpsChannelView, toOpsPendingActionView, toOpsThreadMessageView, toOpsThreadView } from './models';
-import type { OpsChannelView, OpsPendingActionView, OpsThreadMessageView, OpsThreadView } from './models';
+import { toOpsChannelView, toOpsPendingActionView, toOpsPushSettings, toOpsPushSettingsJSON, toOpsThreadMessageView, toOpsThreadView } from './models';
+import type { OpsAgentPushSettings, OpsChannelView, OpsNotifyChannelView, OpsPendingActionView, OpsThreadMessageView, OpsThreadView } from './models';
 import type { OpsConversation,OpsConversationPage,OpsMessage,OpsMessagePage,OpsSendMessageResult } from './qq/models';
 
 // isQQConnectorReady 由本 feature 的 api adapter 统一转出，避免组件直接依赖 shared 契约模块。
@@ -271,4 +271,38 @@ export const cancelOpsTurn = async (threadId: number, options?: RequestControlOp
     params: { path: { id: threadId } },
     signal,
   }), options);
+};
+
+/** OPS_AGENT_CHANNELS_KEY 是运营 Agent 推送绑定的用户设置键，值为 JSON。 */
+const OPS_AGENT_CHANNELS_KEY = 'ops.agent_channels';
+
+/** getOpsAgentPushSettings 读取运营事件的出站推送绑定。 */
+export const getOpsAgentPushSettings = async (options?: RequestControlOptions): Promise<OpsAgentPushSettings> => {
+  // response 是 OpenAPI 约束的用户设置键值响应。
+  const response = await runContractRequest(/* signal 控制推送绑定读取的取消与超时。 */ signal => contractClient.GET('/api/v1/settings/user/{key}', {
+    params: { path: { key: OPS_AGENT_CHANNELS_KEY } },
+    signal,
+  }), options);
+  return toOpsPushSettings(typeof response.value === 'string' ? response.value : '');
+};
+
+/** saveOpsAgentPushSettings 保存运营事件的出站推送绑定。 */
+export const saveOpsAgentPushSettings = async (settings: OpsAgentPushSettings, options?: RequestControlOptions): Promise<void> => {
+  await runContractRequest(/* signal 控制推送绑定保存的取消与超时。 */ signal => putUserSetting('/api/v1/settings/user/{key}', {
+    params: { path: { key: OPS_AGENT_CHANNELS_KEY } },
+    body: { value: toOpsPushSettingsJSON(settings) },
+    signal,
+  }), options);
+};
+
+/** listOpsNotifyChannels 读取当前用户的通知渠道，供推送通道多选使用。 */
+export const listOpsNotifyChannels = async (options?: RequestControlOptions): Promise<OpsNotifyChannelView[]> => {
+  // rows 是通知渠道响应数组。
+  const rows = await runContractRequest(/* signal 控制通知渠道列表读取的取消与超时。 */ signal => contractClient.GET('/api/v1/notifications/channels', { signal }), options);
+  return (rows ?? []).map(/* 映射回调把渠道响应归一为可选项。 */ row => ({
+    id: Number(row.id) || 0,
+    name: typeof row.name === 'string' ? row.name : '',
+    type: typeof row.type === 'string' ? row.type : '',
+    enabled: row.enabled === true,
+  })).filter(/* 过滤回调剔除主键非法或空名的渠道。 */ row => row.id > 0 && row.name !== '');
 };
