@@ -323,7 +323,7 @@ export interface AdminStats {
   /** 管理员可见的用户总数。 */ total_users: number;
   /** 当前用户拥有的账号总数。 */ total_cookies: number;
   /** 已启用账号数量。 */ active_cookies: number;
-  /** 卡券组总数。 */ total_cards: number;
+  /** 卡券组（发货配置）总数。 */ total_card_groups: number;
   /** 关键词规则总数。 */ total_keywords: number;
   /** 订单总数。 */ total_orders: number;
 }
@@ -332,10 +332,10 @@ export interface AdminStats {
 export interface DashboardStats {
   /** 当前用户的账号总数。 */ total_cookies: number;
   /** 已启用账号数量。 */ active_cookies: number;
-  /** 卡券组总数。 */ total_cards: number;
+  /** 卡券组（发货配置）总数。 */ total_card_groups: number;
   /** 关键词规则总数。 */ total_keywords: number;
   /** 订单总数。 */ total_orders: number;
-  /** 可用卡券库存。 */ available_card_stock: number;
+  /** 可售卡密行数。 */ available_stock_lines: number;
 }
 
 /** 管理员全局统计响应。 */
