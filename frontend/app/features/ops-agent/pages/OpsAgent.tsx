@@ -101,7 +101,17 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
           <div className="mx-4 mt-3 rounded-lg border border-success-100 bg-success-50 px-3 py-2 text-xs text-success-700" role="status">{threadsState.notice}</div>
         ) : null}
         {agentRunning ? (
-          <div className="mx-4 mt-3 rounded-lg bg-warning-50 px-3 py-2 text-xs font-bold text-warning-800" role="status">Agent 正在处理</div>
+          <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-lg bg-warning-50 px-3 py-2 text-xs font-bold text-warning-800" role="status">
+            <span>Agent 正在处理（可取消）</span>
+            <button
+              type="button"
+              aria-label="取消当前回合"
+              onClick={/* 点击取消当前线程的在途回合。 */ () => void threadsState.cancelTurn()}
+              className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-warning-800 ring-1 ring-warning-200 hover:bg-warning-100"
+            >
+              取消
+            </button>
+          </div>
         ) : null}
 
         <OpsMessageList

@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { cancelOpsPendingAction,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,isOpsTurnConflict,sendOpsThreadMessage,setOpsAutoApprove } from './api';
+import { cancelOpsPendingAction,cancelOpsTurn,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,isOpsTurnConflict,sendOpsThreadMessage,setOpsAutoApprove } from './api';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from './models';
 import { EMPTY_STREAMING,applyDelta,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction,upsertToolStep } from './state';
 import type { OpsStreamingState } from './state';
@@ -67,6 +67,8 @@ export interface UseOpsThreadsResult {
   confirmAction: (actionId: number) => Promise<boolean>;
   /** cancelAction 取消指定待确认动作。 */
   cancelAction: (actionId: number) => Promise<boolean>;
+  /** cancelTurn 取消当前线程的在途回合；没有在途回合时返回 false。 */
+  cancelTurn: () => Promise<boolean>;
   /** refresh 重新读取线程列表并保留当前选中线程。 */
   refresh: () => void;
 }
@@ -322,6 +324,23 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
     }
   }, []);
 
+  /** cancelTurn 取消当前线程的在途回合，成功后立即清空运行状态与流式预览。 */
+  const cancelTurn = useCallback(/* 当前回调取消在途回合并收口界面状态。 */ async (): Promise<boolean> => {
+    // thread 是当前选中线程；今日占位线程尚未落库，没有可取消的回合。
+    const thread = selectedThreadRef.current;
+    if (!thread || thread.id <= 0) return false;
+    try {
+      await cancelOpsTurn(thread.id);
+      setAgentStatus('cancelled');
+      setStreaming(EMPTY_STREAMING);
+      return true;
+    } catch (/* reason 是取消失败或取消原因。 */ reason) {
+      if (isOpsAbortError(reason)) return false;
+      setError(opsErrorText(reason, '取消回合失败'));
+      return false;
+    }
+  }, []);
+
   /** confirmAction 确认并执行指定待确认动作。 */
   const confirmAction = useCallback(/* 当前回调以确认模式执行动作。 */ (actionId: number): Promise<boolean> => resolveAction(actionId, 'confirm'), [resolveAction]);
 
@@ -379,7 +398,7 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
   return {
     threads, selectedThread, messages, pendingActions, agentStatus, streaming,
     loading, messagesLoading, hasMoreMessages, sending, error, notice, draft, setDraft,
-    selectThread, loadOlderMessages, send, confirmAction, cancelAction, refresh,
+    selectThread, loadOlderMessages, send, confirmAction, cancelAction, cancelTurn, refresh,
   };
 };
 

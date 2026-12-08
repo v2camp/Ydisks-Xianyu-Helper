@@ -264,3 +264,11 @@ export const sendOpsMessage = async (conversationId: number, content: string, op
     conversation: toOpsConversation(response.conversation),
   };
 };
+
+/** cancelOpsTurn 取消指定线程的在途回合；服务端返回 cancelled 为真表示已取消。 */
+export const cancelOpsTurn = async (threadId: number, options?: RequestControlOptions): Promise<void> => {
+  await runContractRequest(/* signal 控制取消请求的取消与超时。 */ signal => contractClient.POST('/api/v1/agent/ops/threads/{id}/cancel', {
+    params: { path: { id: threadId } },
+    signal,
+  }), options);
+};

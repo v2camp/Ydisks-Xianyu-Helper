@@ -88,6 +88,7 @@ const buildThreadsState = (overrides: Partial<UseOpsThreadsResult> = {}): UseOps
   send: vi.fn(),
   confirmAction: vi.fn(),
   cancelAction: vi.fn(),
+  cancelTurn: vi.fn().mockResolvedValue(true),
   refresh: vi.fn(),
   ...overrides,
 });
@@ -166,11 +167,15 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     expect(input.disabled).toBe(true);
   });
 
-  test('Agent 运行中显示处理提示并禁用发送', /* 当前测试验证运行中互斥。 */ () => {
-    threadsHook.mockReturnValue(buildThreadsState({ agentStatus: 'running' }));
+  test('Agent 运行中显示处理提示、禁用发送并允许取消', /* 当前测试验证运行中互斥与取消入口。 */ () => {
+    // cancelTurn 是取消回合回调替身，用于断言按钮接线。
+    const cancelTurn = vi.fn().mockResolvedValue(true);
+    threadsHook.mockReturnValue(buildThreadsState({ agentStatus: 'running', cancelTurn }));
     renderOpsAgent();
-    expect(screen.getByText('Agent 正在处理')).toBeTruthy();
+    expect(screen.getByText('Agent 正在处理（可取消）')).toBeTruthy();
     expect((screen.getByPlaceholderText('输入消息，Enter 发送') as HTMLTextAreaElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '取消当前回合' }));
+    expect(cancelTurn).toHaveBeenCalledTimes(1);
   });
 
   test('确认卡片展示风险摘要并在点击确认时调用确认回调', /* 当前测试验证确认卡片与动作回调。 */ () => {

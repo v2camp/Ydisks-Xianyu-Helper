@@ -140,3 +140,85 @@ func TestRunTurnInjectsObserver(t *testing.T) {
 		t.Fatal("Runner 未收到观察者")
 	}
 }
+
+// TestCancelTurnRejectsOtherUserThread 验证跨用户取消按线程不存在处理，不泄露存在性。
+func TestCancelTurnRejectsOtherUserThread(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// service 是装配回合运行时的线程服务。
+	service := NewThreadServiceWithTurns(repository, &fakeThreadPublisher{}, context.Background(), ThreadServiceOptions{
+		Runner: &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{})},
+	})
+	defer service.Close()
+	// thread 是用户 7 的线程。
+	thread, err := repository.GetOrCreateThread(context.Background(), 7, "2026-12-08", 1000)
+	if err != nil {
+		t.Fatalf("建线程失败: %v", err)
+	}
+	if err := service.CancelTurn(context.Background(), 999, thread.ID); !errors.Is(err, ErrThreadNotFound) {
+		t.Fatalf("err = %v, want ErrThreadNotFound", err)
+	}
+}
+
+// TestCancelTurnWithoutRunningTurnReturnsNotRunning 验证没有在途回合时返回明确冲突。
+func TestCancelTurnWithoutRunningTurnReturnsNotRunning(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// service 是装配回合运行时的线程服务。
+	service := NewThreadServiceWithTurns(repository, &fakeThreadPublisher{}, context.Background(), ThreadServiceOptions{
+		Runner: &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{})},
+	})
+	defer service.Close()
+	// thread 是用户 7 的线程。
+	thread, err := repository.GetOrCreateThread(context.Background(), 7, "2026-12-08", 1000)
+	if err != nil {
+		t.Fatalf("建线程失败: %v", err)
+	}
+	if err := service.CancelTurn(context.Background(), 7, thread.ID); !errors.Is(err, ErrTurnNotRunning) {
+		t.Fatalf("err = %v, want ErrTurnNotRunning", err)
+	}
+}
+
+// TestCancelWinsOverLateReply 验证取消后迟到的回复不落库，只写已取消系统消息。
+// 这是「取消与落库竞态」的唯一出口：先判 ctx 再判 reply。
+func TestCancelWinsOverLateReply(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// publisher 是记录事件的测试发布器。
+	publisher := &fakeThreadPublisher{}
+	// runner 在取消后仍会返回一段正文，用于制造竞态。
+	runner := &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{}), reply: "迟到的回复"}
+	// service 是装配回合运行时的线程服务。
+	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
+	service.SetClock(func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) })
+	defer service.Close()
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "查销量"); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	<-runner.started
+	// threads 是当前用户的线程列表。
+	threads, err := service.Threads(context.Background(), 7, 10)
+	if err != nil || len(threads) == 0 {
+		t.Fatalf("读取线程失败: %v", err)
+	}
+	if err := service.CancelTurn(context.Background(), 7, threads[0].ID); err != nil {
+		t.Fatalf("取消失败: %v", err)
+	}
+	close(runner.release)
+	service.WaitTurns()
+	for _, message := range repository.snapshotMessages() {
+		if message.Actor == "agent" {
+			t.Fatalf("取消后仍落库了 agent 回复: %q", message.Content)
+		}
+	}
+	// found 表示是否写入了已取消系统消息。
+	found := false
+	for _, message := range repository.snapshotMessages() {
+		if message.Actor == "system" && message.Content == TurnErrorText(TurnErrorCancelled) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("缺少已取消系统消息: %+v", repository.snapshotMessages())
+	}
+}

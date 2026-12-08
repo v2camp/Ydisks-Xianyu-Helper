@@ -35,6 +35,8 @@ type opsThreadPortStub struct {
 	pendingActions []opschatapp.PendingAction
 	// confirmErr、cancelErr、pendingErr 是动作接口预设错误。
 	confirmErr, cancelErr, pendingErr error
+	// cancelTurnErr 是取消回合接口预设错误。
+	cancelTurnErr error
 	// err 是全部用例共用的预设失败原因。
 	err error
 }
@@ -77,6 +79,11 @@ func (s opsThreadPortStub) PendingActions(context.Context, int64, int64, int) ([
 	return s.pendingActions, s.pendingErr
 }
 
+// CancelTurn 返回预设错误。
+func (s opsThreadPortStub) CancelTurn(context.Context, int64, int64) error {
+	return s.cancelTurnErr
+}
+
 // newOpsThreadStubRouter 构造只含线程路由的测试路由器，并注入管理员会话。
 func newOpsThreadStubRouter(port opsThreadPortStub) http.Handler {
 	// server 是只持有线程应用端口的最小 Server。
@@ -97,6 +104,7 @@ func newOpsThreadStubRouter(port opsThreadPortStub) http.Handler {
 	router.Post("/api/v1/agent/ops/pending-actions/{id}/confirm", server.confirmOpsPendingAction)
 	router.Post("/api/v1/agent/ops/pending-actions/{id}/cancel", server.cancelOpsPendingAction)
 	router.Get("/api/v1/agent/ops/threads/{id}/pending-actions", server.opsPendingActions)
+	router.Post("/api/v1/agent/ops/threads/{id}/cancel", server.cancelOpsTurn)
 	return router
 }
 
@@ -313,5 +321,44 @@ func TestOpsThreadRealServerFlow(t *testing.T) {
 	assertOpenAPISuccessResponse(t, channelsRequest, channelsRecorder)
 	if !strings.Contains(channelsRecorder.Body.String(), `"channels"`) {
 		t.Fatalf("通道响应缺少 channels 字段: %s", channelsRecorder.Body.String())
+	}
+}
+
+// TestOpsThreadCancelTurn 验证取消接口成功返回 204，无在途回合返回 409，非法主键返回 400。
+func TestOpsThreadCancelTurn(t *testing.T) {
+	// okRouter 是成功取消的路由。
+	okRouter := newOpsThreadStubRouter(opsThreadPortStub{})
+	// okRequest 是成功取消请求。
+	okRequest := httptest.NewRequest(http.MethodPost, "/api/v1/agent/ops/threads/42/cancel", nil)
+	// okRecorder 捕获成功响应。
+	okRecorder := httptest.NewRecorder()
+	okRouter.ServeHTTP(okRecorder, okRequest)
+	if okRecorder.Code != http.StatusOK {
+		t.Fatalf("取消成功应 200，got %d body=%s", okRecorder.Code, okRecorder.Body.String())
+	}
+	if !strings.Contains(okRecorder.Body.String(), `"cancelled":true`) {
+		t.Fatalf("取消响应缺少 cancelled 字段: %s", okRecorder.Body.String())
+	}
+
+	// conflictRouter 是返回无在途回合的路由。
+	conflictRouter := newOpsThreadStubRouter(opsThreadPortStub{cancelTurnErr: opschatapp.ErrTurnNotRunning})
+	// conflictRequest 是冲突请求。
+	conflictRequest := httptest.NewRequest(http.MethodPost, "/api/v1/agent/ops/threads/42/cancel", nil)
+	// conflictRecorder 捕获冲突响应。
+	conflictRecorder := httptest.NewRecorder()
+	conflictRouter.ServeHTTP(conflictRecorder, conflictRequest)
+	if conflictRecorder.Code != http.StatusConflict {
+		t.Fatalf("无在途回合应 409，got %d body=%s", conflictRecorder.Code, conflictRecorder.Body.String())
+	}
+
+	// badRouter 是非法主键的路由。
+	badRouter := newOpsThreadStubRouter(opsThreadPortStub{})
+	// badRequest 是非法主键请求。
+	badRequest := httptest.NewRequest(http.MethodPost, "/api/v1/agent/ops/threads/abc/cancel", nil)
+	// badRecorder 捕获非法主键响应。
+	badRecorder := httptest.NewRecorder()
+	badRouter.ServeHTTP(badRecorder, badRequest)
+	if badRecorder.Code != http.StatusBadRequest {
+		t.Fatalf("非法主键应 400，got %d body=%s", badRecorder.Code, badRecorder.Body.String())
 	}
 }

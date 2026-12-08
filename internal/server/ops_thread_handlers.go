@@ -90,6 +90,12 @@ type opsChannelDTO struct {
 	Status string `json:"status"`
 }
 
+// opsCancelTurnResponse 是取消回合的响应。
+type opsCancelTurnResponse struct {
+	// Cancelled 表示回合已被取消。
+	Cancelled bool `json:"cancelled"`
+}
+
 // opsChannelListResponse 是通道列表响应。
 type opsChannelListResponse struct {
 	// Channels 是通道状态列表。
@@ -109,6 +115,7 @@ func (s *Server) mountVersionedOpsThreadRoutes(r chi.Router) {
 		r.Post("/api/v1/agent/ops/pending-actions/{id}/confirm", s.confirmOpsPendingAction)
 		r.Post("/api/v1/agent/ops/pending-actions/{id}/cancel", s.cancelOpsPendingAction)
 		r.Get("/api/v1/agent/ops/threads/{id}/pending-actions", s.opsPendingActions)
+		r.Post("/api/v1/agent/ops/threads/{id}/cancel", s.cancelOpsTurn)
 	})
 }
 
@@ -203,6 +210,23 @@ func (s *Server) opsChannels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// cancelOpsTurn 取消指定线程的在途回合；成功时无响应体。
+func (s *Server) cancelOpsTurn(w http.ResponseWriter, r *http.Request) {
+	// sess 是当前请求的认证会话，用于按用户隔离运营线程。
+	sess := auth.SessionFromContext(r.Context())
+	// threadID 是路径中的线程主键；非法值属于请求错误。
+	threadID, parseErr := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if parseErr != nil || threadID <= 0 {
+		writeErr(w, http.StatusBadRequest, "运营线程标识无效")
+		return
+	}
+	if err := s.opsThreadApplication().CancelTurn(r.Context(), sess.UserID, threadID); err != nil {
+		writeOpsThreadError(w, err, "取消运营回合失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, opsCancelTurnResponse{Cancelled: true})
+}
+
 // writeOpsThreadError 把线程应用错误映射为统一 HTTP 响应。
 func writeOpsThreadError(w http.ResponseWriter, err error, fallback string) {
 	switch {
@@ -212,6 +236,8 @@ func writeOpsThreadError(w http.ResponseWriter, err error, fallback string) {
 		writeErr(w, http.StatusNotFound, "运营线程不存在")
 	case errors.Is(err, opschatapp.ErrTurnInProgress):
 		writeErr(w, http.StatusConflict, "运营 Agent 正在处理上一条消息")
+	case errors.Is(err, opschatapp.ErrTurnNotRunning):
+		writeErr(w, http.StatusConflict, "当前线程没有在途回合")
 	case errors.Is(err, opschatapp.ErrPendingActionNotFound):
 		writeErr(w, http.StatusNotFound, "待确认动作不存在")
 	case errors.Is(err, opschatapp.ErrPendingActionExpired):

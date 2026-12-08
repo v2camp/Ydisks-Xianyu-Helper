@@ -11,6 +11,9 @@ import (
 // ErrTurnInProgress 表示当前线程已有 Agent 回合在运行。
 var ErrTurnInProgress = errors.New("运营 Agent 回合正在运行")
 
+// ErrTurnNotRunning 表示目标线程当前没有在途回合，无需取消。
+var ErrTurnNotRunning = errors.New("运营 Agent 没有在途回合")
+
 // TurnInput 是一次 Agent 回合的输入。
 type TurnInput struct {
 	// UserID 是线程所属管理员。
@@ -186,6 +189,31 @@ func (s *ThreadService) Close() {
 	s.closeActions()
 }
 
+// CancelTurn 取消指定线程的在途回合。
+// 线程不属于当前用户时按不存在处理，不泄露存在性；没有在途回合时返回 ErrTurnNotRunning。
+// 只取消上下文，不删除运行槽——清理由 finishTurn 统一完成，避免与落库竞态。
+func (s *ThreadService) CancelTurn(ctx context.Context, userID, threadID int64) error {
+	if s == nil || s.repository == nil || s.turns == nil || userID <= 0 || threadID <= 0 {
+		return ErrThreadNotFound
+	}
+	// 归属校验：读取失败统一按不存在处理，避免泄露他人线程。
+	if _, err := s.repository.GetThread(ctx, userID, threadID); err != nil {
+		return ErrThreadNotFound
+	}
+	s.turns.mu.Lock()
+	defer s.turns.mu.Unlock()
+	if s.turns.closed {
+		return ErrTurnNotRunning
+	}
+	// state、ok 是该线程的在途回合状态与命中标志。
+	state, ok := s.turns.running[threadID]
+	if !ok {
+		return ErrTurnNotRunning
+	}
+	state.cancel()
+	return nil
+}
+
 // WaitTurns 等待全部在途回合退出。
 // 仅用于测试与关停前的确定性同步：调用方必须保证不再有新的发送进来，
 // 否则 WaitGroup 的 Add 与 Wait 并发会 panic。
@@ -246,6 +274,14 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	}
 	// reply 是 Agent 最终回复。
 	reply, runErr := s.turns.runner.Run(ctx, turnInput)
+	// 取消优先于结果：被取消的回合即便 Runner 返回了正文，也不得落库，
+	// 否则界面会同时出现「已取消」与一条回复。
+	if ctx.Err() != nil {
+		status = "cancelled"
+		// 写入必须脱离已取消的上下文，否则仓储会因 ctx 取消而拒绝写入。
+		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
+		return
+	}
 	if runErr != nil {
 		status = "failed"
 		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(ClassifyTurnError(runErr)), "failed")
