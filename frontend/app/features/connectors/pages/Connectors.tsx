@@ -66,6 +66,12 @@ const Connectors: React.FC = () => {
   const qqReady = connectorReady(qqBotConnector, integrations.settings);
   // smtpConfigured 表示 SMTP 卡是否具备可发信的发件配置。
   const smtpConfigured = smtpReady(integrations.settings);
+  // qqChannelCount 是引用 QQ 机器人凭据的 QQ 通知渠道数量，用于把「谁依赖这份凭据」写进卡片。
+  const qqChannelCount = connectorState.channels.filter(/* 过滤回调只保留 QQ 类型的渠道。 */ channel => channel.type === 'qq').length;
+  // emailChannelCount 是引用共享 SMTP 发件配置的邮件渠道数量。
+  const emailChannelCount = connectorState.channels.filter(/* 过滤回调只保留邮件类型的渠道。 */ channel => channel.type === 'email').length;
+  // qqInboundOn 表示运营 Agent 的 QQ 入站是否已开启；开启时入站消息也复用这份机器人凭据。
+  const qqInboundOn = integrations.settings['qqbot.commands_enabled'] === true || integrations.settings['qqbot.agent_conversation'] === true;
   // 只有首次读取才用整块加载态替换卡片：保存成功后的回读必须让卡片与保存条留在原位，否则反馈会瞬间消失。
   // channelInitialLoading 表示渠道列表首次读取尚未完成。
   const channelInitialLoading = connectorState.loading && connectorState.channels.length === 0;
@@ -95,13 +101,13 @@ const Connectors: React.FC = () => {
         )}
       />
 
-      {/* 分区顺序：通知渠道在前，集成凭据在后；两者都以收起态示人，默认展示全部可配置项。 */}
+      {/* 分区顺序：先「一个目的地一条」的渠道，再「一次配置多处复用」的凭据；两者都以收起态示人。 */}
       <section className="space-y-4">
         <SectionHeader
           icon={PlugZap}
           tone="brand"
           title="通知渠道"
-          description="按渠道类型收起展示状态；展开可编辑、测试或新建该类渠道。渠道属于当前用户，对其全部闲鱼账号生效。"
+          description="一个渠道 = 一个推送目的地（群、设备、邮箱或单聊）。属于当前用户，对其全部闲鱼账号生效；渠道需要的 AppID、发件邮箱等上游凭据不在渠道里填，统一在下方「共享凭据」维护。"
         />
 
         <div className="ios-card rounded-xl px-5 py-4 bg-brand-50/50 border border-brand-100">
@@ -143,8 +149,8 @@ const Connectors: React.FC = () => {
         <SectionHeader
           icon={Sparkles}
           tone="slate"
-          title="当前用户的集成配置"
-          description="仅对当前本地用户生效；每张卡独立保存，密钥只加密保存在本机且不回显明文。"
+          title="共享凭据"
+          description="一次配置，多处复用：QQ 机器人、邮件发件与 AI 模型都在这里维护，上方渠道与运营 Agent 引用它们。仅当前用户可见，密钥加密保存在本机且不回显明文。"
         />
 
         <AsyncSection
@@ -158,7 +164,7 @@ const Connectors: React.FC = () => {
               id="integration-ai"
               icon={Sparkles}
               title="AI 模型与密钥"
-              description="当前用户的闲鱼账号共用这份模型配置；密钥只加密保存在本机。"
+              description="使用方：所有账号的 AI 自动回复（账号级开关与优惠上限在「账号管理」里设置）。"
               tone={integrations.loading ? 'loading' : aiReady ? 'ready' : 'missing'}
               statusText={integrations.loading ? '读取中' : aiReady ? '已就绪' : '未配置'}
               summary={aiReady ? `模型：${String(integrations.settings.ai_model ?? '')} · ${String(integrations.settings.ai_api_url ?? '')}` : '填写 API 地址、密钥与模型后可用'}
@@ -182,7 +188,7 @@ const Connectors: React.FC = () => {
               id="integration-qqbot"
               icon={qqBotConnector.icon}
               title="QQ 机器人"
-              description={qqBotConnector.summary}
+              description={`${qqBotConnector.summary} 使用方：${qqChannelCount} 个 QQ 通知渠道${qqInboundOn ? ' + 运营 Agent 入站' : ''}；凭据缺失时这些使用方一起失效。`}
               tone={integrations.loading ? 'loading' : qqReady ? 'ready' : 'missing'}
               statusText={integrations.loading ? '读取中' : qqReady ? '凭据已就绪' : '未配置'}
               summary={qqReady ? `AppID：${String(integrations.settings['qqbot.app_id'] ?? '')}` : '填写 AppID 与 AppSecret 后可发送 QQ 通知'}
@@ -206,7 +212,7 @@ const Connectors: React.FC = () => {
               id="integration-smtp"
               icon={Mail}
               title="邮件发送（SMTP）"
-              description="当前用户的邮件渠道统一使用这份发件配置；不再支持渠道级独立 SMTP。"
+              description={`使用方：${emailChannelCount} 个邮件渠道；改这里会同时影响它们，邮件渠道只填收件邮箱。`}
               tone={integrations.loading ? 'loading' : smtpConfigured ? 'ready' : 'missing'}
               statusText={integrations.loading ? '读取中' : smtpConfigured ? '已配置' : '未配置'}
               summary={smtpConfigured ? `发件邮箱：${String(integrations.settings.smtp_from_address || integrations.settings.smtp_user || '')}` : '填写发件服务器、账号与授权码后，邮件渠道才能发信'}

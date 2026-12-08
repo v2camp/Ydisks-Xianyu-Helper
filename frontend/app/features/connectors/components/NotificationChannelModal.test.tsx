@@ -85,7 +85,7 @@ describe('NotificationChannelModal 的凭据字段', /* 当前测试组验证渠
     expect(findField('to_email')?.value).toBe('receiver@example.com');
     expect(findField('smtp_server')).toBeNull();
     expect(findField('smtp_password')).toBeNull();
-    expect(screen.getByText('邮件渠道使用「当前用户的集成配置 → 邮件发送（SMTP）」中的发件配置，本弹窗只设置收件邮箱。')).toBeTruthy();
+    expect(screen.getByText('邮件渠道使用「共享凭据 → 邮件发送（SMTP）」中的发件配置，本弹窗只设置收件邮箱。')).toBeTruthy();
   });
 
   test('切换渠道类型时清空上一类型的凭据状态', /* typeSwitchCase 验证类型切换触发的重置。 */ () => {

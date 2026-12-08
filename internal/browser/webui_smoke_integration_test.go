@@ -605,13 +605,13 @@ func assertNotificationPages(t *testing.T, page playwright.Page, errors *e2eCons
 	waitE2EForText(t, page, "系统告警渠道", e2eNavigateTimeout)
 }
 
-// assertConnectorsPage 校验连接器页的通知渠道与用户级集成配置分区同时可用。
+// assertConnectorsPage 校验连接器页的通知渠道与共享凭据分区同时可用。
 func assertConnectorsPage(t *testing.T, page playwright.Page, errors *e2eConsoleErrors) {
 	t.Helper()
 	assertE2EPageRendered(t, page, errors, "/app/connectors")
-	// 两个分区同页证明通知渠道与支撑渠道的集成凭据都能从同一入口维护。
+	// 两个分区同页证明通知渠道与支撑渠道的上游凭据都能从同一入口维护。
 	waitE2EForText(t, page, "通知渠道", e2eNavigateTimeout)
-	waitE2EForText(t, page, "当前用户的集成配置", e2eNavigateTimeout)
+	waitE2EForText(t, page, "共享凭据", e2eNavigateTimeout)
 	// 全部配置卡默认收起，标题与状态徽章就是入口本身；保存条随卡片展开才出现，这里不再按保存条断言。
 	waitE2EForText(t, page, "AI 模型与密钥", e2eNavigateTimeout)
 	waitE2EForText(t, page, "邮件发送（SMTP）", e2eNavigateTimeout)
