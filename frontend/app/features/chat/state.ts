@@ -33,11 +33,28 @@ export const collectChatReadReceipts = (messages: ChatMessage[], chatID: string)
   }));
 
 /** 按搜索条件筛选会话列表。 */
-export const filterChatSessions = (sessions: ChatSession[], search: string, unreadOnly: boolean): ChatSession[] => {
+/** SessionFilter 是会话列表的过滤条件；各字段互相独立，同时满足才保留。 */
+export interface SessionFilter {
+  /** search 是用户、商品或最近消息的搜索关键词。 */
+  search: string;
+  /** unreadOnly 为真时只保留未读会话。 */
+  unreadOnly: boolean;
+  /** minAIReplyCount 是最小 AI 回复条数；0 表示不限制。 */
+  minAIReplyCount: number;
+  /** days 是最近消息的天数窗口；0 表示不限制。 */
+  days: number;
+}
+
+/** filterChatSessions 按关键词、未读、AI 回复条数与时间窗口过滤会话。 */
+export const filterChatSessions = (sessions: ChatSession[], filter: SessionFilter): ChatSession[] => {
   // keyword 搜索关键词。
-  const keyword = search.trim().toLowerCase();
+  const keyword = filter.search.trim().toLowerCase();
+  // since 是时间窗口下界（Unix 毫秒）；0 表示不限。
+  const since = filter.days > 0 ? Date.now() - filter.days * 24 * 60 * 60 * 1000 : 0;
   return sessions.filter(/* 当前回调处理集合中的单个元素。 */ session => {
-    if (unreadOnly && session.unread_count <= 0) return false;
+    if (filter.unreadOnly && session.unread_count <= 0) return false;
+    if (filter.minAIReplyCount > 0 && (session.ai_reply_count ?? 0) < filter.minAIReplyCount) return false;
+    if (since > 0 && session.last_message_at < since) return false;
     if (!keyword) return true;
     return [session.peer_name, session.peer_user_id, session.item_title, session.last_message]
       .some(/* 当前回调处理集合中的单个元素。 */ value => (value || '').toLowerCase().includes(keyword));

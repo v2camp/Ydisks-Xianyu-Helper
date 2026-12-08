@@ -36,6 +36,10 @@ export type ChatFeatureState = {
   search: string;
   /** 是否只显示未读会话。 */
   unreadOnly: boolean;
+  /** minAIReplyCount 是会话列表的最小 AI 回复条数过滤；0 表示不限。 */
+  minAIReplyCount: number;
+  /** sessionDays 是会话列表的最近消息天数窗口；0 表示不限。 */
+  sessionDays: number;
   /** 消息输入草稿。 */
   draft: string;
   /** 初始数据加载状态。 */

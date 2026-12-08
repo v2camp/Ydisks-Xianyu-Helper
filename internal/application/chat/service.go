@@ -102,6 +102,8 @@ type Session struct {
 	UnreadCount int
 	// AIPausedUntil 是会话级 AI 暂停截止时间：0=未暂停，-1=一直暂停，正数=Unix 秒。
 	AIPausedUntil int64
+	// AIReplyCount 是该会话已落库的 AI 自动回复条数，供列表标记与过滤使用。
+	AIReplyCount int64
 }
 
 // Identity 是平台身份查询返回的非敏感展示信息。
