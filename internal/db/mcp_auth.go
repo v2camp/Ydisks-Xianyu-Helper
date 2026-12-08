@@ -607,14 +607,12 @@ func (s *MCPAuthStore) TierSettings(ctx context.Context) (MCPTierSettings, error
 	}
 	// settings 是三档的原始落库值。
 	settings := DefaultMCPTierSettings()
-	// coreRaw 是核心档原始值；缺失时保留默认开启。
+	// coreRaw 是核心档原始值；"0" 表示显式关闭，空串或缺失表示尚未配置、保留默认开启。
 	coreRaw, err := s.settings.Get(ctx, mcpSettingTierCore)
 	if err != nil {
 		return MCPTierSettings{}, err
 	}
-	if strings.TrimSpace(coreRaw) != "" {
-		settings.Core = strings.TrimSpace(coreRaw) == mcpBoolTrue
-	}
+	settings.Core = strings.TrimSpace(coreRaw) != "0"
 	// optionalRaw 是按需档的原始值；缺失时保留默认关闭。
 	optionalRaw, optionalErr := s.settings.Get(ctx, mcpSettingTierOptional)
 	if optionalErr != nil {
@@ -630,7 +628,8 @@ func (s *MCPAuthStore) TierSettings(ctx context.Context) (MCPTierSettings, error
 	return settings, nil
 }
 
-// SetTierSettings 保存三档工具开放状态；真值写 "1"，假值写空串，变更对下一次请求生效。
+// SetTierSettings 保存三档工具开放状态，变更对下一次请求生效。
+// 核心档显式关闭写 "0"、开启写 "1"：空串在读取端表示「尚未配置」，不能用来表达关闭。
 func (s *MCPAuthStore) SetTierSettings(ctx context.Context, settings MCPTierSettings) error {
 	if s == nil || s.settings == nil {
 		return errors.New("MCP 仓储未初始化")
@@ -642,8 +641,13 @@ func (s *MCPAuthStore) SetTierSettings(ctx context.Context, settings MCPTierSett
 		}
 		return ""
 	}
+	// coreValue 是核心档落库值，必须显式写 "0" 或 "1" 以区分未配置与显式关闭。
+	coreValue := "0"
+	if settings.Core {
+		coreValue = mcpBoolTrue
+	}
 	// coreErr 是写入核心档开关的错误。
-	if coreErr := s.settings.Set(ctx, mcpSettingTierCore, boolValue(settings.Core)); coreErr != nil {
+	if coreErr := s.settings.Set(ctx, mcpSettingTierCore, coreValue); coreErr != nil {
 		return coreErr
 	}
 	// optionalErr 是写入按需档开关的错误。
