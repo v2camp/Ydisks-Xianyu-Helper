@@ -45,6 +45,8 @@ const (
 	// EventBusinessSilence 表示业务静默看门狗告警：进程健康但业务表长时间零事件。
 	// 这是进程级事件，由系统告警渠道投递给管理员，不再借用租户账号。
 	EventBusinessSilence = "business_silence"
+	// EventNotificationDeliveryBlocked 表示严重告警因无可用渠道而未能送达，只写入系统站内视图供管理员发现。
+	EventNotificationDeliveryBlocked = "notification_delivery_blocked"
 	// legacyNotifierOperationTimeout 是兼容无 Context 通知与等待入口的最长数据库或网络预算。
 	legacyNotifierOperationTimeout = 10 * time.Second
 )
@@ -338,6 +340,10 @@ func (n *Notifier) notifyEvent(ctx context.Context, ev NotificationEvent, idempo
 	if ev.Time.IsZero() {
 		ev.Time = time.Now()
 	}
+	// guidance 保存当前事件的原因与建议；站内正文与外部渠道共用同一份提示。
+	guidance := guidanceForEvent(ev.Type)
+	// ev 在落库与投递前补充引导文案，避免两个出口看到不同内容。
+	ev.Body = appendEventGuidance(ev.Body, guidance)
 	// scope 是归一化后的事件作用域；空值兼容为租户事件。
 	scope := strings.TrimSpace(ev.Scope)
 	if scope == "" {
@@ -395,7 +401,13 @@ func (n *Notifier) notifyEvent(ctx context.Context, ev NotificationEvent, idempo
 		return
 	}
 	if len(channels) == 0 {
-		n.logger.Info("通知事件未找到已启用渠道", "event_type", ev.Type, "account_id", ev.AccountID, "scope", scope)
+		// 严重告警没有接收人时必须留下 ERROR 级证据，并写入系统站点视图供管理员发现。
+		if ev.Level == "critical" {
+			n.logger.Error("严重告警未找到已启用渠道，未能送达", "event_type", ev.Type, "account_id", ev.AccountID, "scope", scope)
+			n.recordDeliveryBlocked(ctx, ev, eventTitle)
+		} else {
+			n.logger.Warn("通知事件未找到已启用渠道", "event_type", ev.Type, "account_id", ev.AccountID, "scope", scope)
+		}
 		return
 	}
 	// full 用于本次流程后续判断的full
@@ -444,6 +456,28 @@ func (n *Notifier) notifyEvent(ctx context.Context, ev NotificationEvent, idempo
 		} else {
 			n.logger.Info("通知已发送", "channel", ch.Type, "channel_id", ch.ID, "event_type", ev.Type)
 		}
+	}
+}
+
+// recordDeliveryBlocked 在严重告警无渠道时写入一条系统站内事件，按类型与日期聚合避免噪音。
+// ctx 是本次通知的生命周期上下文；ev 是未能投递的原始事件；eventTitle 是展示标题。
+func (n *Notifier) recordDeliveryBlocked(ctx context.Context, ev NotificationEvent, eventTitle string) {
+	if n == nil || n.repository == nil {
+		return
+	}
+	// guidance 保存投递受阻的原因与建议，保证升级事件本身也可直接操作。
+	guidance := guidanceForEvent(EventNotificationDeliveryBlocked)
+	// escalation 保存升级文案，不把买家或订单正文复制到系统视图。
+	escalation := fmt.Sprintf("严重告警「%s」没有可用通知渠道，未能送达任何接收人。\n原因：%s\n建议：%s\n事件类型：%s；账号：%s。", eventTitle, guidance.Reason, guidance.Advice, ev.Type, ev.AccountID)
+	// dedupeKey 按事件类型与日期聚合，避免同类告警反复产生系统事件。
+	dedupeKey := fmt.Sprintf("delivery-blocked:%s:%s", ev.Time.Format("2006-01-02"), ev.Type)
+	// recordErr 保存系统升级事件写入结果。
+	if recordErr := n.repository.RecordEvent(ctx, db.NotificationEventInput{
+		Scope: db.NotificationScopeSystem, EventType: EventNotificationDeliveryBlocked,
+		Level: "critical", Title: "严重告警投递受阻", Body: escalation,
+		DedupeKey: dedupeKey, CreatedAt: ev.Time,
+	}); recordErr != nil {
+		n.logger.Warn("记录告警投递受阻事件失败", "event_type", ev.Type, "err", logsafe.Error(recordErr))
 	}
 }
 
@@ -627,6 +661,8 @@ func eventLabel(eventType string) string {
 		return "需要人工处理"
 	case EventBusinessSilence:
 		return "业务静默"
+	case EventNotificationDeliveryBlocked:
+		return "告警投递受阻"
 	case EventSystemError:
 		return "账号异常（未分类）"
 	default:
