@@ -87,7 +87,7 @@ func guidanceForEvent(eventType string) EventGuidance {
 	case EventNotificationDeliveryBlocked:
 		return EventGuidance{
 			Reason: "系统产生了严重告警，但没有配置任何通知渠道，告警无法送达。",
-			Advice: "请到「连接器」页新建并启用一个通知渠道（钉钉、飞书、邮件或 QQ）。",
+			Advice: "请到「接入与通知」页新建并启用一个通知渠道（钉钉、飞书、邮件或 QQ）。",
 		}
 	default:
 		return EventGuidance{}
