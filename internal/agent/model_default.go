@@ -8,7 +8,9 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -178,4 +180,122 @@ func fromOpenAIToolCalls(calls []openai.ToolCall) []ToolCall {
 		converted = append(converted, ToolCall{ID: call.ID, Name: call.Function.Name, Args: args})
 	}
 	return converted
+}
+
+// streamCallAccumulator 按 Index 累积单个工具调用的分片字段。
+// name 必须拼接而非赋值：部分 OpenAI 兼容实现会把工具名拆成多帧下发。
+type streamCallAccumulator struct {
+	// id 是调用标识，可能只在首帧出现。
+	id string
+	// name 是工具名分片，需按到达顺序拼接。
+	name strings.Builder
+	// args 是入参 JSON 分片，需按到达顺序拼接后再解析。
+	args strings.Builder
+}
+
+// StepStream 以流式方式执行一次补全，边收边回调累积正文。
+// 已收到正文后连接中断不视为失败：返回已收到的正文，避免把有效回复判成错误。
+// onProgress 为 nil 时只累积不回调。
+func (DefaultModelClient) StepStream(ctx context.Context, req StepRequest, onProgress func(accumulated string)) (StepResult, error) {
+	// clientCfg 是按请求解析出的客户端配置；BaseURL 为空时沿用 go-openai 默认地址。
+	clientCfg := openai.DefaultConfig(req.APIKey)
+	if req.BaseURL != "" {
+		clientCfg.BaseURL = req.BaseURL
+	}
+	// httpClient、httpErr 分别是按目标地址校验后的受控 HTTP 客户端及其构造失败原因。
+	httpClient, httpErr := newModelHTTPClient(clientCfg.BaseURL)
+	if httpErr != nil {
+		return StepResult{}, fmt.Errorf("模型接口地址无效: %w", httpErr)
+	}
+	clientCfg.HTTPClient = httpClient
+	// client 是本次补全使用的 OpenAI 兼容客户端。
+	client := openai.NewClientWithConfig(clientCfg)
+
+	// timeout 是本次补全的收口预算；调用方未指定时回落到默认值。
+	timeout := req.Timeout
+	if timeout <= 0 {
+		timeout = modelStepTimeout
+	}
+	// streamCtx、cancel 是本次流式补全的有限收口预算，禁止使用脱离调用方的根 Context。
+	streamCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	// stream、err 分别是流式响应与建连失败原因。
+	stream, err := client.CreateChatCompletionStream(streamCtx, openai.ChatCompletionRequest{
+		Model:       req.Model,
+		Messages:    toOpenAIMessages(req.Messages),
+		Tools:       toOpenAITools(req.Tools),
+		Temperature: req.Temperature,
+	})
+	if err != nil {
+		return StepResult{}, fmt.Errorf("模型流式调用失败: %w", err)
+	}
+	defer stream.Close()
+
+	// content 是累积的正文。
+	var content strings.Builder
+	// accumulators 按 Index 保存工具调用分片。
+	accumulators := make(map[int]*streamCallAccumulator)
+	// order 记录 Index 的首次出现顺序，保证工具回执顺序稳定。
+	order := make([]int, 0, 4)
+
+	for {
+		// resp、recvErr 分别是本帧响应与接收失败原因。
+		resp, recvErr := stream.Recv()
+		if errors.Is(recvErr, io.EOF) {
+			break
+		}
+		if recvErr != nil {
+			// 已收到正文时容忍尾帧缺失，把已收到的内容当作结果返回。
+			if content.Len() > 0 {
+				break
+			}
+			return StepResult{}, fmt.Errorf("模型流式接收失败: %w", recvErr)
+		}
+		if len(resp.Choices) == 0 {
+			continue
+		}
+		// delta 是本帧的增量内容。
+		delta := resp.Choices[0].Delta
+		if delta.Content != "" {
+			content.WriteString(delta.Content)
+			if onProgress != nil {
+				onProgress(content.String())
+			}
+		}
+		// call 是本帧携带的工具调用分片。
+		for _, call := range delta.ToolCalls {
+			// index 是该分片归属的工具调用序号；缺失时按 0 处理。
+			index := 0
+			if call.Index != nil {
+				index = *call.Index
+			}
+			// accumulator、ok 是该序号已有的累积器与命中标志。
+			accumulator, ok := accumulators[index]
+			if !ok {
+				accumulator = &streamCallAccumulator{}
+				accumulators[index] = accumulator
+				order = append(order, index)
+			}
+			if call.ID != "" {
+				accumulator.id = call.ID
+			}
+			accumulator.name.WriteString(call.Function.Name)
+			accumulator.args.WriteString(call.Function.Arguments)
+		}
+	}
+
+	// calls 是按首次出现顺序还原的工具调用。
+	calls := make([]ToolCall, 0, len(order))
+	for _, index := range order {
+		// accumulator 是该序号累积完成的分片。
+		accumulator := accumulators[index]
+		// args 是解析后的入参；解析失败时保持 nil，交由业务侧按缺参拒绝。
+		var args map[string]any
+		if strings.TrimSpace(accumulator.args.String()) != "" {
+			_ = json.Unmarshal([]byte(accumulator.args.String()), &args)
+		}
+		calls = append(calls, ToolCall{ID: accumulator.id, Name: accumulator.name.String(), Args: args})
+	}
+	return StepResult{Content: strings.TrimSpace(content.String()), ToolCalls: calls}, nil
 }

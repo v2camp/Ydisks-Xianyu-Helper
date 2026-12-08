@@ -33,20 +33,29 @@ type Loop struct {
 	model  ModelClient
 	tools  ToolSource
 	budget Budget
-	logger *slog.Logger
+	// observer 接收过程事件；nil 时循环不产生任何中间事件，也不走流式补全。
+	observer Observer
+	logger   *slog.Logger
 }
 
 // NewLoop 构造循环。model 为 nil 时 Run 直接返回错误并由上层回落；
 // tools 为 nil 时循环退化为单次问答（不携带任何工具声明）。
 func NewLoop(model ModelClient, tools ToolSource, budget Budget, logger *slog.Logger) *Loop {
+	return NewLoopWithObserver(model, tools, budget, nil, logger)
+}
+
+// NewLoopWithObserver 构造带过程观察者的循环。
+// observer 为 nil 时行为与 NewLoop 完全一致：不回调、不走流式。
+func NewLoopWithObserver(model ModelClient, tools ToolSource, budget Budget, observer Observer, logger *slog.Logger) *Loop {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Loop{
-		model:  model,
-		tools:  tools,
-		budget: budget.normalized(),
-		logger: logger.With("subsys", "support-agent"),
+		model:    model,
+		tools:    tools,
+		budget:   budget.normalized(),
+		observer: observer,
+		logger:   logger.With("subsys", "support-agent"),
 	}
 }
 
@@ -82,7 +91,7 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 			stepTools = available
 		}
 		// result、err 分别是本回合的模型结果与调用失败原因。
-		result, err := l.model.Step(loopCtx, StepRequest{
+		result, err := l.step(loopCtx, StepRequest{
 			APIKey:      req.APIKey,
 			BaseURL:     req.BaseURL,
 			Model:       req.Model,
@@ -90,7 +99,7 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 			Messages:    messages,
 			Tools:       stepTools,
 			Timeout:     l.budget.StepTimeout,
-		})
+		}, round)
 		if err != nil {
 			return "", err
 		}
@@ -105,6 +114,18 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 		messages = append(messages, l.executeRound(loopCtx, session, result.ToolCalls)...)
 	}
 	return "", ErrBudgetExhausted
+}
+
+// step 执行一次模型补全：有观察者且模型支持流式时走流式，否则一次性补全。
+// 走流式的前提是观察者非空——没有观察者时流式没有收益，只会多占连接。
+func (l *Loop) step(ctx context.Context, req StepRequest, round int) (StepResult, error) {
+	if l.observer != nil {
+		l.observer.OnRound(round)
+		if streaming, ok := l.model.(StreamingModelClient); ok {
+			return streaming.StepStream(ctx, req, l.observer.OnProgress)
+		}
+	}
+	return l.model.Step(ctx, req)
 }
 
 // availableTools 返回本会话被放行的工具声明；工具层缺失或无可用工具时返回 nil。
