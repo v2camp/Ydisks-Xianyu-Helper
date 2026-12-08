@@ -75,7 +75,7 @@ func TestAnalyticsRepositoryCoversClosedDatabaseOperations(t *testing.T) {
 		}(),
 		func() error {
 			// err 表示卡券库存统计在关闭数据库后的底层错误。
-			_, err := repository.AvailableCardStock(ctx, 1)
+			_, err := repository.AvailableStockLines(ctx, 1)
 			return err
 		}(),
 		func() error {

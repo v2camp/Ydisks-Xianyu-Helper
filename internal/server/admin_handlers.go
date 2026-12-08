@@ -92,7 +92,7 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, adminStatsResponse{
 		TotalUsers: stats.TotalUsers, TotalCookies: stats.TotalCookies, ActiveCookies: stats.ActiveCookies,
-		TotalCards: stats.TotalCards, TotalKeywords: stats.TotalKeywords, TotalOrders: stats.TotalOrders,
+		TotalCardGroups: stats.TotalCardGroups, TotalKeywords: stats.TotalKeywords, TotalOrders: stats.TotalOrders,
 		// 统计响应继续保留原有字段名称，兼容管理员仪表盘。
 		// DTO 字段由具名结构统一维护，避免动态 map 漏字段。
 		// 所有统计值均来自当前数据库快照。

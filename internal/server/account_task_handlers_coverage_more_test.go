@@ -201,7 +201,7 @@ type analyticsHandlerCoveragePort struct {
 
 // DashboardStats 返回覆盖字段的仪表盘结果或预置错误。
 func (port *analyticsHandlerCoveragePort) DashboardStats(context.Context, int64) (analyticsapp.DashboardStats, error) {
-	return analyticsapp.DashboardStats{TotalCookies: 1, ActiveCookies: 1, TotalCards: 2, AvailableCardStock: 3, TotalKeywords: 4, TotalOrders: 5}, port.dashboardErr
+	return analyticsapp.DashboardStats{TotalCookies: 1, ActiveCookies: 1, TotalCardGroups: 2, AvailableStockLines: 3, TotalKeywords: 4, TotalOrders: 5}, port.dashboardErr
 }
 
 // OrderAnalytics 返回覆盖列表映射的订单分析结果或预置错误。
@@ -315,7 +315,7 @@ func (port *adminHandlerCoveragePort) DeleteUser(context.Context, int64, int64) 
 
 // Stats 返回覆盖响应字段的管理员统计或预置错误。
 func (port *adminHandlerCoveragePort) Stats(context.Context) (adminapp.Stats, error) {
-	return adminapp.Stats{TotalUsers: 1, TotalCookies: 2, ActiveCookies: 1, TotalCards: 3, TotalKeywords: 4, TotalOrders: 5}, port.statsErr
+	return adminapp.Stats{TotalUsers: 1, TotalCookies: 2, ActiveCookies: 1, TotalCardGroups: 3, TotalKeywords: 4, TotalOrders: 5}, port.statsErr
 }
 
 // TestAdminHandlersCoverApplicationSuccessAndErrors 验证管理员 handler 的映射和应用错误状态码。

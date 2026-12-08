@@ -191,7 +191,7 @@ func TestAdminStatsWithOrders(t *testing.T) {
 	// stats 用于本次流程后续判断的stats
 	var stats map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &stats)
-	if stats["total_orders"] != float64(1) || stats["total_cards"] != float64(1) {
+	if stats["total_orders"] != float64(1) || stats["total_card_groups"] != float64(1) {
 		t.Fatalf("stats 异常: %+v", stats)
 	}
 }

@@ -55,7 +55,7 @@ func (e *Endpoint) registerDailyInspectionPrompt() {
 			"请按以下顺序完成今日巡检，并在每一步给出结论与异常清单：",
 			"1. 调用 system_ping 与 settings_get_system 确认服务可用、MCP 服务已启用且关键开关符合预期。",
 			"2. 调用 account_list 查看归属账号；对 enabled=false 或 paused_until 未过期的账号说明原因。",
-			"3. 调用 analytics_dashboard 获取账号、卡密库存、关键词与订单计数，标记数量为 0 或明显偏离常态的项。",
+			"3. 调用 analytics_dashboard 获取账号、卡券组、可售卡密行数、关键词与订单计数，标记数量为 0 或明显偏离常态的项；其中 total_card_groups 是卡券组（发货配置）总数、available_stock_lines 仅统计启用且 type=data 组的非空卡密行数，二者口径不同，available_stock_lines=0 不代表缺货，须结合 card_list 判断是否有 data 组后再下结论。",
 			"4. 调用 automation_issue_list 列出 needs_review 运行与死信任务；每条给出建议处置方式（重试或人工核对）。",
 			"5. 调用 order_list（status=pending_ship）查看待发货订单，确认是否有长时间未发货的订单。",
 			"6. 调用 card_list 检查卡密库存行数，对低于 5 行的卡券组标记为需要补货。",

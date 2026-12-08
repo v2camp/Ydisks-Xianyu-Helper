@@ -75,7 +75,7 @@ func TestAdminStatsAndUserList(t *testing.T) {
 			{ID: 1, Username: "admin", Email: "admin@example.com", IsActive: true, IsAdmin: true, CookieCount: 2, CreatedAt: "2026-01-01"},
 			{ID: 2, Username: "operator", IsActive: false, IsAdmin: false, CookieCount: 5},
 		},
-		stats: adminapp.Stats{TotalUsers: 2, TotalCookies: 7, ActiveCookies: 6, TotalCards: 3, TotalKeywords: 9, TotalOrders: 42},
+		stats: adminapp.Stats{TotalUsers: 2, TotalCookies: 7, ActiveCookies: 6, TotalCardGroups: 3, TotalKeywords: 9, TotalOrders: 42},
 	}
 	// endpoint、ctx 是管理员工具端点与身份上下文。
 	endpoint, ctx := newAdminToolEndpoint(t, fake)

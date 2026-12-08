@@ -47,7 +47,7 @@ func (r *AnalyticsRepository) DashboardStats(ctx context.Context, userID int64) 
 		case "cookies":
 			stats.TotalCookies = count
 		case "cards":
-			stats.TotalCards = count
+			stats.TotalCardGroups = count
 		case "keywords":
 			stats.TotalKeywords = count
 		case "orders":
@@ -67,8 +67,8 @@ func (r *AnalyticsRepository) DashboardStats(ctx context.Context, userID int64) 
 	return stats, nil
 }
 
-// AvailableCardStock 计算启用数据卡密组中的非空卡密行数，不向应用层传递卡密内容。
-func (r *AnalyticsRepository) AvailableCardStock(ctx context.Context, userID int64) (int64, error) {
+// AvailableStockLines 计算启用数据卡密组中的非空卡密行数，不向应用层传递卡密内容。
+func (r *AnalyticsRepository) AvailableStockLines(ctx context.Context, userID int64) (int64, error) {
 	if r == nil || r.store == nil || r.store.Cards == nil {
 		return 0, db.ErrNotFound
 	}

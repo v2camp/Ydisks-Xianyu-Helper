@@ -184,13 +184,13 @@ func TestDashboardStatsAreAvailableAndScopedToCurrentUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	// key 表示当前遍历过程中的key
-	for _, key := range []string{"total_cookies", "active_cookies", "total_cards", "total_keywords", "total_orders"} {
+	for _, key := range []string{"total_cookies", "active_cookies", "total_card_groups", "total_keywords", "total_orders"} {
 		if stats[key] != 1 {
 			t.Fatalf("%s=%d want 1; stats=%+v", key, stats[key], stats)
 		}
 	}
-	if stats["available_card_stock"] != 2 {
-		t.Fatalf("available_card_stock=%d want 2; stats=%+v", stats["available_card_stock"], stats)
+	if stats["available_stock_lines"] != 2 {
+		t.Fatalf("available_stock_lines=%d want 2; stats=%+v", stats["available_stock_lines"], stats)
 	}
 
 	// adminReq 用于本次流程后续判断的adminReq

@@ -41,10 +41,10 @@ type DashboardStats struct {
 	TotalCookies int64
 	// ActiveCookies 是没有明确禁用记录的账号数。
 	ActiveCookies int64
-	// TotalCards 是用户卡密组总数。
-	TotalCards int64
-	// AvailableCardStock 是启用数据卡密组中的非空卡密行数。
-	AvailableCardStock int64
+	// TotalCardGroups 是用户卡券组（发货配置）总数，含 text/api/image/data 全部类型，不代表可售卡密行数。
+	TotalCardGroups int64
+	// AvailableStockLines 是启用且 type=data 卡券组内的非空卡密行数；text/api/image 组是话术或接口配置，不逐行消耗、不计入。
+	AvailableStockLines int64
 	// TotalKeywords 是用户关键词规则总数。
 	TotalKeywords int64
 	// TotalOrders 是用户未删除订单总数。
@@ -233,8 +233,8 @@ type ValidOrder struct {
 type Repository interface {
 	// DashboardStats 返回用户范围内的仪表盘计数。
 	DashboardStats(ctx context.Context, userID int64) (DashboardStats, error)
-	// AvailableCardStock 返回用户启用数据卡密组中的可用卡密行数。
-	AvailableCardStock(ctx context.Context, userID int64) (int64, error)
+	// AvailableStockLines 返回用户启用数据卡密组中的可用卡密行数。
+	AvailableStockLines(ctx context.Context, userID int64) (int64, error)
 	// QueryRevenue 返回收益汇总。
 	QueryRevenue(ctx context.Context, filter Filter) (RevenueStats, error)
 	// QueryDaily 返回订单日期聚合所需的原始记录。
