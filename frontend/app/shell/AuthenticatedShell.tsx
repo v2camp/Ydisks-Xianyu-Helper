@@ -53,8 +53,8 @@ const PublishSpecsEditor = lazy(/* 规格编辑器随商品页面路由加载。
 const PublishImagesEditor = lazy(/* 图片编辑器随商品页面路由加载。 */ () => import('../features/items/components/PublishImagesEditor').then(/* module 提供图片编辑器的具名导出。 */ module => ({ default: module.PublishImagesEditor })));
 // Settings 是按需加载的系统设置页面，仅在管理员访问时加载。
 const Settings = lazy(/* Settings 页面按路由激活时加载。 */ () => import('../features/settings/pages/Settings'));
-// CustomerAgent 是按需加载的客服 Agent 页面，仅在管理员访问时加载。
-const CustomerAgent = lazy(/* CustomerAgent 页面按路由激活时加载。 */ () => import('../features/settings/pages/CustomerAgent'));
+// CustomerAgentPanel 是聊天抽屉内的客服配置面板，按需加载以免进入聊天主分片。
+const CustomerAgentPanel = lazy(/* 客服配置面板在抽屉切到配置页签时加载。 */ () => import('../features/settings/components/CustomerAgentPanel'));
 // OpsAgent 是按需加载的运营 Agent 页面，仅在管理员访问时加载。
 const OpsAgent = lazy(/* OpsAgent 页面按路由激活时加载。 */ () => import('../features/ops-agent/pages/OpsAgent'));
 // QQCommandChannelSection 在运营页展开旧 QQ 折叠区后按需加载，避免 QQ 会话代码进入运营主分片。
@@ -122,7 +122,7 @@ export const AppContent: React.FC<AppContentProps> = ({
         <Chat
           customerAgentConfig={isAdmin ? (
             <Suspense fallback={<div className="py-6 text-center text-xs text-slate-400" role="status">客服配置加载中…</div>}>
-              <CustomerAgent embedded onNavigate={onNavigate} />
+              <CustomerAgentPanel onNavigate={onNavigate} />
             </Suspense>
           ) : undefined}
         />
@@ -139,7 +139,6 @@ export const AppContent: React.FC<AppContentProps> = ({
       case 'notifications': return <NotificationCenter />;
       case 'system-alerts': return isAdmin ? <SystemAlerts /> : <Dashboard />;
       case 'settings': return isAdmin ? <Settings /> : <Dashboard />;
-      case 'customer-agent': return isAdmin ? <CustomerAgent onNavigate={onNavigate} /> : <Dashboard />;
       case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQCommandChannel={QQCommandChannelSection} /> : <Dashboard />;
       default: return <Dashboard />;
     }

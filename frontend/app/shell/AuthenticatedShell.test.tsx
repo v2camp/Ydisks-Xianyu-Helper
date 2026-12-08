@@ -17,10 +17,10 @@ vi.mock('../features/settings/pages/Settings', /* settingsMockFactory 提供设�
   return { default: SettingsMock };
 });
 
-vi.mock('../features/settings/pages/CustomerAgent', /* customerAgentMockFactory 提供客服 Agent 页面的轻量替身。 */ () => {
-  // CustomerAgentMock 渲染客服 Agent 页面标识，验证管理员权限分支。
-  const CustomerAgentMock: React.FC = () => <div data-testid="customer-agent-page">客服 Agent</div>;
-  return { default: CustomerAgentMock };
+vi.mock('../features/settings/components/CustomerAgentPanel', /* customerAgentPanelMockFactory 提供抽屉内客服配置面板的轻量替身。 */ () => {
+  // CustomerAgentPanelMock 渲染面板标识，用于确认聊天抽屉注入的不是空节点。
+  const CustomerAgentPanelMock: React.FC = () => <div data-testid="customer-agent-panel">客服配置</div>;
+  return { default: CustomerAgentPanelMock };
 });
 
 vi.mock('../features/ops-agent/pages/OpsAgent', /* opsAgentMockFactory 提供运营 Agent 页面的轻量替身。 */ () => {
@@ -101,42 +101,6 @@ describe('AuthenticatedShell 页面组合行为', /* 当前回调验证权限回
     );
 
     await waitFor(/* settingsAssertion 等待设置页面懒加载完成。 */ () => expect(screen.getByTestId('settings-page')).toBeTruthy());
-  });
-
-  test('非管理员访问客服 Agent 页时回退到仪表盘', /* 当前回调验证非管理员的客服 Agent 页权限回退。 */ async () => {
-    // appContentModule 表示动态加载的页面组合模块。
-    const appContentModule = await loadAppContent();
-    // AppContentComponent 表示动态模块导出的页面组合组件。
-    const AppContentComponent = appContentModule.AppContent;
-    render(
-      <AppContentComponent
-        activeTab="customer-agent"
-        isAdmin={false}
-        onConfigureDelivery={/* configureTargetAction 接收商品规则目标。 */ () => undefined}
-        onDeliveryTargetHandled={/* handledAction 表示规则目标已消费。 */ () => undefined}
-      />,
-    );
-
-    await waitFor(/* dashboardAssertion 等待仪表盘懒加载完成。 */ () => expect(screen.getByTestId('dashboard-page')).toBeTruthy());
-    expect(screen.queryByTestId('customer-agent-page')).toBeNull();
-  });
-
-  test('管理员访问客服 Agent 页时加载页面', /* 当前回调验证管理员客服 Agent 页面加载。 */ async () => {
-    // appContentModule 表示动态加载的页面组合模块。
-    const appContentModule = await loadAppContent();
-    // AppContentComponent 表示动态模块导出的页面组合组件。
-    const AppContentComponent = appContentModule.AppContent;
-    render(
-      <AppContentComponent
-        activeTab="customer-agent"
-        isAdmin
-        onConfigureDelivery={/* configureTargetAction 接收商品规则目标。 */ () => undefined}
-        onDeliveryTargetHandled={/* handledAction 表示规则目标已消费。 */ () => undefined}
-      />,
-    );
-
-    await waitFor(/* customerAgentAssertion 等待客服 Agent 页面懒加载完成。 */ () => expect(screen.getByTestId('customer-agent-page')).toBeTruthy());
-    expect(screen.queryByTestId('settings-page')).toBeNull();
   });
 
   test('非管理员访问运营 Agent 页时回退到仪表盘', /* 当前回调验证运营 Agent 页仅对管理员开放。 */ async () => {
