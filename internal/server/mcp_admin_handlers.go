@@ -124,8 +124,8 @@ func (s *Server) mcpStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, mcpStatusResponse{
-		Enabled:                status.Enabled,
-		AllowNonLoopback:       status.AllowNonLoopback,
+		Enabled:          status.Enabled,
+		AllowNonLoopback: status.AllowNonLoopback,
 		Tiers: mcpTierSettingsDTO{
 			Core: status.Tiers.Core, Optional: status.Tiers.Optional, Restricted: status.Tiers.Restricted,
 		},
