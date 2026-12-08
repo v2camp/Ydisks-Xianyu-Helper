@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -376,6 +377,35 @@ func assertE2EPageRendered(t *testing.T, page playwright.Page, errors *e2eConsol
 	assertNoE2EConsoleErrors(t, page, errors)
 }
 
+// e2eNumericText 匹配纯数字文本，用于校验统计卡确实渲染出数值而非空文本。
+var e2eNumericText = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+
+// assertDashboardCardValueIsNumeric 断言仪表盘指定标题的统计卡显示数字。
+// 字段名不匹配时 React 会把 undefined 渲染为空文本，既不报错也不白屏，
+// 普通挂载断言会放过；这里直接校验数值节点，堵住该盲区。
+func assertDashboardCardValueIsNumeric(t *testing.T, page playwright.Page, errors *e2eConsoleErrors, title string) {
+	t.Helper()
+	// card 按标题文案定位统计卡容器；:has-text 是 Playwright 文本选择器，不依赖组件内部结构。
+	card := page.Locator(fmt.Sprintf("div.ios-card:has-text('%s')", title)).First()
+	// valueNode 是卡片内的数值节点。
+	valueNode := card.Locator("h3").First()
+	if waitErr := valueNode.WaitFor(playwright.LocatorWaitForOptions{State: playwright.WaitForSelectorStateAttached, Timeout: playwright.Float(float64(e2eNavigateTimeout.Milliseconds()))}); waitErr != nil {
+		failE2EWithScreenshot(t, page, fmt.Sprintf("等待统计卡 %q 失败: %v", title, waitErr))
+	}
+	// 数据异步加载，轮询到数值呈现数字为止；空文本说明字段未取到值。
+	deadline := time.Now().Add(e2eNavigateTimeout)
+	for time.Now().Before(deadline) {
+		text, textErr := valueNode.InnerText()
+		if textErr == nil && e2eNumericText.MatchString(strings.TrimSpace(text)) {
+			assertNoE2EConsoleErrors(t, page, errors)
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	actual, _ := valueNode.InnerText()
+	failE2EWithScreenshot(t, page, fmt.Sprintf("统计卡 %q 数值非数字: %q（疑似字段名不匹配渲染成空）", title, strings.TrimSpace(actual)))
+}
+
 // waitE2ERendered 轮询直到 React 应用真正挂载出内容，避免整页导航后的渲染竞态。
 func waitE2ERendered(t *testing.T, page playwright.Page, path string) {
 	t.Helper()
@@ -462,11 +492,18 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 
 	// 关键页面逐页冒烟；每个页面断言 React 挂载、路由停留与无控制台错误。
 	assertE2EPageRendered(t, page, errors, "/app/dashboard")
+	// 仪表盘统计卡必须在场且显示数字：字段名不匹配时 undefined 渲染为空文本，挂载断言抓不到。
+	assertDashboardCardValueIsNumeric(t, page, errors, "库存卡密余量")
 	assertE2EPageRendered(t, page, errors, "/app/accounts")
 	// 规则页是历史白屏回归的高风险页面，必须在页面级断言中保持无错误。
 	assertE2EPageRendered(t, page, errors, "/app/rules")
 	assertE2EPageRendered(t, page, errors, "/app/cards")
 	assertE2EPageRendered(t, page, errors, "/app/orders")
+	// 会话、商品、发货模板与运维 Agent 四页补齐路由覆盖，避免整页回归逃过冒烟。
+	assertE2EPageRendered(t, page, errors, "/app/chat")
+	assertE2EPageRendered(t, page, errors, "/app/items")
+	assertE2EPageRendered(t, page, errors, "/app/delivery-templates")
+	assertE2EPageRendered(t, page, errors, "/app/ops-agent")
 	// 设置页仅管理员可进入，进入成功即证明管理员会话与路由权限均正常。
 	assertE2EPageRendered(t, page, errors, "/app/settings")
 	// MCP 服务卡是设置页的入站服务入口；卡片动线跑通证明前端产物与后端接口同时在线。
@@ -654,4 +691,25 @@ func assertMCPServiceCardFlow(t *testing.T, page playwright.Page, errors *e2eCon
 		failE2EWithScreenshot(t, page, fmt.Sprintf("令牌明文未渲染: value=%q err=%v", tokenValue, tokenErr))
 	}
 	assertNoE2EConsoleErrors(t, page, errors)
+}
+
+// TestE2ENumericText 锁定统计卡数值判据：数字文本通过，空文本与 undefined/NaN 必须失败。
+// 空文本正是字段名不匹配时 React 渲染 undefined 的结果，此用例保证断言真能抓住该回归。
+func TestE2ENumericText(t *testing.T) {
+	// cases 是待判定文本与期望结果；键为输入，值为是否视为合法数值。
+	cases := map[string]bool{
+		"0":         true,
+		"22":        true,
+		"-3":        true,
+		"0.5":       true,
+		"":          false,
+		"undefined": false,
+		"NaN":       false,
+		"--":        false,
+	}
+	for input, want := range cases {
+		if got := e2eNumericText.MatchString(strings.TrimSpace(input)); got != want {
+			t.Fatalf("数值判据 %q = %v，期望 %v", input, got, want)
+		}
+	}
 }
