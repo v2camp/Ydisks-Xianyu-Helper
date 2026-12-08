@@ -24,6 +24,7 @@ func TestStepStreamAccumulatesTextAndToolCalls(t *testing.T) {
 			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"order_","arguments":"{\"ac"}}]}}]}`,
 			`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"list","arguments":"count\":3}"}}]}}]}`,
 		}
+		// f 是当前下发的 SSE 帧。
 		for _, f := range frames {
 			fmt.Fprintf(w, "data: %s\n\n", f)
 		}
@@ -33,6 +34,7 @@ func TestStepStreamAccumulatesTextAndToolCalls(t *testing.T) {
 
 	// lastProgress 是最后一次进度回调收到的累积正文。
 	var lastProgress string
+	// err 是本次调用的失败原因。
 	result, err := DefaultModelClient{}.StepStream(context.Background(), StepRequest{
 		APIKey: "k", BaseURL: srv.URL, Model: "m", Timeout: 5 * time.Second,
 	}, func(accumulated string) { lastProgress = accumulated })
@@ -66,6 +68,7 @@ func TestStepStreamKeepsPartialContentOnDisconnect(t *testing.T) {
 		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"部分"}}]}`+"\n\n")
 	}))
 	defer srv.Close()
+	// err 是本次调用的失败原因。
 	result, err := DefaultModelClient{}.StepStream(context.Background(), StepRequest{
 		APIKey: "k", BaseURL: srv.URL, Model: "m", Timeout: 5 * time.Second,
 	}, func(string) {})
@@ -85,6 +88,7 @@ func TestStepStreamReturnsErrorWithoutContent(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer srv.Close()
+	// err 是本次调用的失败原因。
 	if _, err := (DefaultModelClient{}).StepStream(context.Background(), StepRequest{
 		APIKey: "k", BaseURL: srv.URL, Model: "m", Timeout: 5 * time.Second,
 	}, func(string) {}); err == nil {

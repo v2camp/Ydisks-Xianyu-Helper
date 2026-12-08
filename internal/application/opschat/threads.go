@@ -179,6 +179,8 @@ type ThreadService struct {
 	autoApprove AutoApproveReader
 	// actionsRuntime 是免授权后台执行的生命周期；nil 表示不执行后台动作。
 	actionsRuntime *actionRuntime
+	// turnLogs 是回合埋点写入端口；nil 表示不记录。
+	turnLogs TurnLogRepository
 }
 
 // NewThreadService 构造线程应用服务。

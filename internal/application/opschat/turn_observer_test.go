@@ -29,6 +29,7 @@ func (p *blockingPublisher) Publish(_ int64, _ ThreadEvent) {
 func countType(events []ThreadEvent, kind string) int {
 	// total 是命中数量。
 	total := 0
+	// event 是当前遍历的事件。
 	for _, event := range events {
 		if event.Type == kind {
 			total++
@@ -41,6 +42,7 @@ func countType(events []ThreadEvent, kind string) int {
 func TestPublisherObserverFiltersSensitiveArgs(t *testing.T) {
 	// publisher 是记录事件的测试发布器。
 	publisher := &fakeThreadPublisher{}
+	// obs 是待测试的过程观察者。
 	obs := newPublisherTurnObserver(publisher, 7, 42, time.Now)
 	obs.OnToolStart("item_update", "c1", map[string]any{
 		"item_id": "abc", "cookie": "secret-cookie", "api_key": "sk-xxx",
@@ -68,11 +70,13 @@ func TestPublisherObserverThrottlesDelta(t *testing.T) {
 	publisher := &fakeThreadPublisher{}
 	// now 是可控时钟的当前值。
 	now := time.Unix(0, 0)
+	// obs 是待测试的过程观察者。
 	obs := newPublisherTurnObserver(publisher, 7, 42, func() time.Time { return now })
 	obs.OnDelta("a")
 	now = now.Add(10 * time.Millisecond)
 	obs.OnDelta("ab")
 	obs.Close()
+	// got 是实际返回值。
 	if got := countType(publisher.events, "ops.delta"); got != 1 {
 		t.Fatalf("delta 帧数 = %d, want 1（80ms 内应节流）", got)
 	}
@@ -82,14 +86,17 @@ func TestPublisherObserverThrottlesDelta(t *testing.T) {
 func TestPublisherObserverDropsDeltaWhenQueueFull(t *testing.T) {
 	// blocked 是永不消费的发布者。
 	blocked := &blockingPublisher{started: make(chan struct{}), release: make(chan struct{})}
+	// obs 是待测试的过程观察者。
 	obs := newPublisherTurnObserver(blocked, 7, 42, time.Now)
 	// 关闭节流，专测队列满时的丢弃。
 	obs.minInterval = 0
 	// 先让 worker 卡在第一次发布上，把队列留空。
 	obs.OnDelta("warmup")
 	<-blocked.started
+	// done 在投递循环结束后关闭。
 	done := make(chan struct{})
 	go func() {
+		// i 是本次调用的序号。
 		for i := 0; i < 50; i++ {
 			obs.OnDelta(strings.Repeat("x", i+1))
 		}
@@ -108,6 +115,7 @@ func TestPublisherObserverDropsDeltaWhenQueueFull(t *testing.T) {
 func TestPublisherObserverStats(t *testing.T) {
 	// publisher 是记录事件的测试发布器。
 	publisher := &fakeThreadPublisher{}
+	// obs 是待测试的过程观察者。
 	obs := newPublisherTurnObserver(publisher, 7, 42, time.Now)
 	obs.OnRound(0)
 	obs.OnRound(1)
@@ -130,6 +138,7 @@ func TestPublisherObserverStats(t *testing.T) {
 func TestPublisherObserverToolEndUpdatesStatus(t *testing.T) {
 	// publisher 是记录事件的测试发布器。
 	publisher := &fakeThreadPublisher{}
+	// obs 是待测试的过程观察者。
 	obs := newPublisherTurnObserver(publisher, 7, 42, time.Now)
 	obs.OnToolEnd("c1", "failed", 80, "账号离线")
 	obs.Close()
@@ -147,6 +156,7 @@ func TestPublisherObserverToolEndUpdatesStatus(t *testing.T) {
 func TestSummarizeArgsTruncatesLongValues(t *testing.T) {
 	// long 是远超单值上限的字符串。
 	long := strings.Repeat("字", 200)
+	// summary 是脱敏后的参数摘要。
 	summary := summarizeArgs(map[string]any{"note": long})
 	if len([]rune(summary)) > 240 {
 		t.Fatalf("摘要长度 = %d，未被截断", len([]rune(summary)))

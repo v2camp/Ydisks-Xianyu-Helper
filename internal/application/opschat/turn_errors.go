@@ -76,8 +76,35 @@ func ClassifyTurnError(err error) TurnErrorKind {
 
 // TurnErrorText 返回分类对应的管理员可见文案；未知分类回落通用文案。
 func TurnErrorText(kind TurnErrorKind) string {
+	// ok 表示是否命中。
 	if text, ok := turnErrorTexts[kind]; ok {
 		return text
 	}
 	return turnErrorTexts[TurnErrorUnknown]
+}
+
+// TurnLogEntry 是一次回合的埋点记录；只用于统计与排查，不参与业务判定。
+type TurnLogEntry struct {
+	// UserID 是线程所属管理员。
+	UserID int64
+	// ThreadID 是所属线程主键。
+	ThreadID int64
+	// Status 是回合终态：completed、failed 或 cancelled。
+	Status string
+	// ErrorKind 是失败分类；成功时为空串。
+	ErrorKind TurnErrorKind
+	// RoundsUsed 是实际发生的模型补全轮次。
+	RoundsUsed int
+	// ToolCalls 是实际发起的工具调用次数。
+	ToolCalls int
+	// DurationMS 是回合耗时毫秒数。
+	DurationMS int64
+	// CreatedAt 是回合结束时刻 Unix 毫秒。
+	CreatedAt int64
+}
+
+// TurnLogRepository 定义回合埋点的最小写入能力；nil 表示不记录。
+type TurnLogRepository interface {
+	// AppendTurnLog 追加一条回合埋点。
+	AppendTurnLog(ctx context.Context, entry TurnLogEntry) error
 }

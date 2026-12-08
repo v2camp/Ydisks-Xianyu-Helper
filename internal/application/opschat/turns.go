@@ -4,6 +4,7 @@ package opschat
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 )
@@ -68,6 +69,8 @@ type ThreadServiceOptions struct {
 	Policy ActionPolicy
 	// AutoApprove 是免授权开关读取端口；nil 视为关闭。
 	AutoApprove AutoApproveReader
+	// TurnLogs 是回合埋点写入端口；nil 表示不记录。
+	TurnLogs TurnLogRepository
 }
 
 // NewThreadServiceWithTurns 构造带 Agent 回合与写动作能力的线程服务。
@@ -79,6 +82,7 @@ func NewThreadServiceWithTurns(repository ThreadRepository, publisher ThreadPubl
 	service.executor = options.Executor
 	service.policy = options.Policy
 	service.autoApprove = options.AutoApprove
+	service.turnLogs = options.TurnLogs
 	if lifecycle == nil {
 		return service
 	}
@@ -248,21 +252,34 @@ func (s *ThreadService) closeTurns() {
 // runTurn 在独立协程内执行回合、写入回复并发布终态。
 // 调用方必须在启动协程前完成 wg.Add(1)，本函数只负责 Done。
 func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
+	// startedAt 是回合开始时刻，用于埋点耗时。
+	startedAt := s.now()
 	if s.turns != nil {
 		defer s.turns.wg.Done()
 	}
-	// status 是本回合终态，默认 completed；失败路径改为 failed。
+	// status 是本回合终态，默认 completed；失败路径改为 failed 或 cancelled。
 	status := "completed"
-	defer func() { s.finishTurn(ctx, threadID, userID, status) }()
+	// kind 是本回合的失败分类；成功时为空串。
+	kind := TurnErrorKind("")
+	// observer 是本回合的过程观察者；无发布端口时为空，Runner 会退化为不观察。
+	var observer *publisherTurnObserver
+	// rounds、tools 是观察者累计的轮次与工具调用次数，供埋点读取。
+	rounds, tools := 0, 0
+	defer func() {
+		if observer != nil {
+			rounds, tools = observer.Stats()
+		}
+		s.appendTurnLog(ctx, threadID, userID, status, kind, rounds, tools, s.now().Sub(startedAt).Milliseconds())
+		s.finishTurn(ctx, threadID, userID, status)
+	}()
 	// history 是回合输入的历史消息。
 	page, err := s.repository.ListMessages(ctx, userID, threadID, 0, 30)
 	if err != nil {
 		status = "failed"
+		kind = TurnErrorUnknown
 		s.appendSystemMessage(ctx, threadID, userID, "读取会话历史失败，请稍后重试。", "failed")
 		return
 	}
-	// observer 是本回合的过程观察者；无发布端口时为空，Runner 会退化为不观察。
-	var observer *publisherTurnObserver
 	if s.publisher != nil {
 		observer = newPublisherTurnObserver(s.publisher, userID, threadID, s.now)
 		defer observer.Close()
@@ -278,17 +295,20 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	// 否则界面会同时出现「已取消」与一条回复。
 	if ctx.Err() != nil {
 		status = "cancelled"
+		kind = TurnErrorCancelled
 		// 写入必须脱离已取消的上下文，否则仓储会因 ctx 取消而拒绝写入。
 		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
 		return
 	}
 	if runErr != nil {
 		status = "failed"
-		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(ClassifyTurnError(runErr)), "failed")
+		kind = ClassifyTurnError(runErr)
+		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(kind), "failed")
 		return
 	}
 	if strings.TrimSpace(reply) == "" {
 		status = "failed"
+		kind = TurnErrorUnknown
 		s.appendSystemMessage(ctx, threadID, userID, "运营 Agent 未返回内容。", "failed")
 		return
 	}
@@ -298,10 +318,28 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	}, s.now().UnixMilli())
 	if appendErr != nil {
 		status = "failed"
+		kind = TurnErrorUnknown
 		return
 	}
 	if s.publisher != nil {
 		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: threadID, Message: &stored})
+	}
+}
+
+// appendTurnLog 写入回合埋点；未装配仓储或写入失败只记日志，不覆盖业务结果。
+func (s *ThreadService) appendTurnLog(ctx context.Context, threadID, userID int64, status string, kind TurnErrorKind, rounds, tools int, durationMS int64) {
+	if s == nil || s.turnLogs == nil {
+		return
+	}
+	// entry 是本次回合的埋点记录。
+	entry := TurnLogEntry{
+		UserID: userID, ThreadID: threadID, Status: status, ErrorKind: kind,
+		RoundsUsed: rounds, ToolCalls: tools, DurationMS: durationMS,
+		CreatedAt: s.now().UnixMilli(),
+	}
+	// 埋点是尽力而为：回合已取消时仍要写入，因此脱离取消上下文。
+	if err := s.turnLogs.AppendTurnLog(context.WithoutCancel(ctx), entry); err != nil {
+		slog.Default().Warn("写入运营回合埋点失败", "thread_id", threadID, "err", err)
 	}
 }
 

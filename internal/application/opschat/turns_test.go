@@ -85,6 +85,7 @@ func TestRunTurnWritesClassifiedFailureMessage(t *testing.T) {
 	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
 	service.SetClock(func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) })
 	defer service.Close()
+	// err 是本次调用的失败原因。
 	if _, _, err := service.SendAdminMessage(context.Background(), 7, "跑一个复杂任务"); err != nil {
 		t.Fatalf("发送失败: %v", err)
 	}
@@ -92,8 +93,10 @@ func TestRunTurnWritesClassifiedFailureMessage(t *testing.T) {
 	close(runner.release)
 	// want 是该分类应写入的系统消息正文。
 	want := TurnErrorText(TurnErrorBudgetExhausted)
+	// deadline 是等待落库的截止时刻。
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
+		// message 是当前遍历的消息。
 		for _, message := range repository.snapshotMessages() {
 			if message.Actor != "system" {
 				continue
@@ -132,6 +135,7 @@ func TestRunTurnInjectsObserver(t *testing.T) {
 	// service 是装配回合运行时的线程服务。
 	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
 	defer service.Close()
+	// err 是本次调用的失败原因。
 	if _, _, err := service.SendAdminMessage(context.Background(), 7, "查销量"); err != nil {
 		t.Fatalf("发送失败: %v", err)
 	}
@@ -155,6 +159,7 @@ func TestCancelTurnRejectsOtherUserThread(t *testing.T) {
 	if err != nil {
 		t.Fatalf("建线程失败: %v", err)
 	}
+	// err 是本次调用的失败原因。
 	if err := service.CancelTurn(context.Background(), 999, thread.ID); !errors.Is(err, ErrThreadNotFound) {
 		t.Fatalf("err = %v, want ErrThreadNotFound", err)
 	}
@@ -174,6 +179,7 @@ func TestCancelTurnWithoutRunningTurnReturnsNotRunning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("建线程失败: %v", err)
 	}
+	// err 是本次调用的失败原因。
 	if err := service.CancelTurn(context.Background(), 7, thread.ID); !errors.Is(err, ErrTurnNotRunning) {
 		t.Fatalf("err = %v, want ErrTurnNotRunning", err)
 	}
@@ -192,6 +198,7 @@ func TestCancelWinsOverLateReply(t *testing.T) {
 	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
 	service.SetClock(func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) })
 	defer service.Close()
+	// err 是本次调用的失败原因。
 	if _, _, err := service.SendAdminMessage(context.Background(), 7, "查销量"); err != nil {
 		t.Fatalf("发送失败: %v", err)
 	}
@@ -201,11 +208,13 @@ func TestCancelWinsOverLateReply(t *testing.T) {
 	if err != nil || len(threads) == 0 {
 		t.Fatalf("读取线程失败: %v", err)
 	}
+	// err 是本次调用的失败原因。
 	if err := service.CancelTurn(context.Background(), 7, threads[0].ID); err != nil {
 		t.Fatalf("取消失败: %v", err)
 	}
 	close(runner.release)
 	service.WaitTurns()
+	// message 是当前遍历的消息。
 	for _, message := range repository.snapshotMessages() {
 		if message.Actor == "agent" {
 			t.Fatalf("取消后仍落库了 agent 回复: %q", message.Content)
@@ -213,6 +222,7 @@ func TestCancelWinsOverLateReply(t *testing.T) {
 	}
 	// found 表示是否写入了已取消系统消息。
 	found := false
+	// message 是当前遍历的消息。
 	for _, message := range repository.snapshotMessages() {
 		if message.Actor == "system" && message.Content == TurnErrorText(TurnErrorCancelled) {
 			found = true
@@ -220,5 +230,79 @@ func TestCancelWinsOverLateReply(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("缺少已取消系统消息: %+v", repository.snapshotMessages())
+	}
+}
+
+// fakeTurnLogRepository 记录写入的回合埋点。
+type fakeTurnLogRepository struct {
+	// entries 是按顺序收到的埋点。
+	entries []TurnLogEntry
+	// err 是恒定返回的写入失败原因。
+	err error
+}
+
+// AppendTurnLog 记录一条埋点。
+func (r *fakeTurnLogRepository) AppendTurnLog(_ context.Context, entry TurnLogEntry) error {
+	r.entries = append(r.entries, entry)
+	return r.err
+}
+
+// TestRunTurnWritesTurnLog 验证回合结束写入埋点，含终态、分类与耗时。
+func TestRunTurnWritesTurnLog(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// runner 是固定返回预算耗尽的回合替身。
+	runner := &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{}), err: ErrTurnBudgetExhausted}
+	// logs 是记录埋点的替身。
+	logs := &fakeTurnLogRepository{}
+	// service 是装配回合运行时与埋点的线程服务。
+	service := NewThreadServiceWithTurns(repository, &fakeThreadPublisher{}, context.Background(), ThreadServiceOptions{
+		Runner: runner, TurnLogs: logs,
+	})
+	service.SetClock(func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) })
+	defer service.Close()
+	// err 是本次调用的失败原因。
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "跑一个复杂任务"); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	<-runner.started
+	close(runner.release)
+	service.WaitTurns()
+	if len(logs.entries) != 1 {
+		t.Fatalf("埋点条数 = %d, want 1", len(logs.entries))
+	}
+	// entry 是本次回合的埋点。
+	entry := logs.entries[0]
+	if entry.Status != "failed" || entry.ErrorKind != TurnErrorBudgetExhausted {
+		t.Fatalf("entry = %+v", entry)
+	}
+	if entry.UserID != 7 || entry.ThreadID <= 0 {
+		t.Fatalf("归属字段错误: %+v", entry)
+	}
+}
+
+// TestRunTurnWritesTurnLogOnSuccess 验证成功回合也写埋点且分类为空。
+func TestRunTurnWritesTurnLogOnSuccess(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// runner 是返回固定回复的回合替身。
+	runner := &fakeTurnRunner{started: make(chan struct{}), release: make(chan struct{}), reply: "完成"}
+	// logs 是记录埋点的替身。
+	logs := &fakeTurnLogRepository{}
+	// service 是装配回合运行时与埋点的线程服务。
+	service := NewThreadServiceWithTurns(repository, &fakeThreadPublisher{}, context.Background(), ThreadServiceOptions{
+		Runner: runner, TurnLogs: logs,
+	})
+	service.SetClock(func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) })
+	defer service.Close()
+	// err 是本次调用的失败原因。
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "查销量"); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	<-runner.started
+	close(runner.release)
+	service.WaitTurns()
+	if len(logs.entries) != 1 || logs.entries[0].Status != "completed" || logs.entries[0].ErrorKind != "" {
+		t.Fatalf("entries = %+v", logs.entries)
 	}
 }

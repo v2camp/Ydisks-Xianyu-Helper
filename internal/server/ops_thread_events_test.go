@@ -126,6 +126,7 @@ func TestOpsThreadEventProviderEncodesDelta(t *testing.T) {
 	case frame := <-frames: // frame 是适配器编码后的原始 JSON 帧。
 		// decoded 是解析后的帧字段。
 		var decoded map[string]any
+		// err 是本次调用的失败原因。
 		if err := json.Unmarshal(frame, &decoded); err != nil {
 			t.Fatalf("增量帧编码错误: %s err=%v", frame, err)
 		}
@@ -157,6 +158,7 @@ func TestOpsThreadEventProviderEncodesToolStep(t *testing.T) {
 	case frame := <-frames: // frame 是适配器编码后的原始 JSON 帧。
 		// decoded 是解析后的帧字段。
 		var decoded map[string]any
+		// err 是本次调用的失败原因。
 		if err := json.Unmarshal(frame, &decoded); err != nil {
 			t.Fatalf("工具帧编码错误: %s err=%v", frame, err)
 		}

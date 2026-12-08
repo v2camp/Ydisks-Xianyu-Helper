@@ -220,6 +220,7 @@ func (s *Server) cancelOpsTurn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "运营线程标识无效")
 		return
 	}
+	// err 是本次调用的失败原因。
 	if err := s.opsThreadApplication().CancelTurn(r.Context(), sess.UserID, threadID); err != nil {
 		writeOpsThreadError(w, err, "取消运营回合失败")
 		return

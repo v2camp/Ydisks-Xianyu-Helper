@@ -104,12 +104,14 @@ func (o *publisherTurnObserver) deliver() {
 			// 关闭后把已入队的事件发完，避免丢失工具结果。
 			for {
 				select {
+				// event 是当前遍历的事件。
 				case event := <-o.queue:
 					o.publish(event)
 				default:
 					return
 				}
 			}
+		// event 是当前遍历的事件。
 		case event := <-o.queue:
 			o.publish(event)
 		}
@@ -229,6 +231,7 @@ func summarizeArgs(args map[string]any) string {
 	}
 	// keys 是过滤后的参数名，排序保证摘要稳定可比。
 	keys := make([]string, 0, len(args))
+	// key 是当前遍历的参数名。
 	for key := range args {
 		if isSensitiveArgKey(key) {
 			continue
@@ -238,6 +241,7 @@ func summarizeArgs(args map[string]any) string {
 	sort.Strings(keys)
 	// parts 是「键=值」片段。
 	parts := make([]string, 0, len(keys))
+	// key 是当前遍历的参数名。
 	for _, key := range keys {
 		parts = append(parts, key+"="+truncateRunes(formatArgValue(args[key]), argValueLimit))
 	}
@@ -248,6 +252,7 @@ func summarizeArgs(args map[string]any) string {
 func isSensitiveArgKey(key string) bool {
 	// lower 是统一小写后的参数名。
 	lower := strings.ToLower(key)
+	// sensitive 是当前遍历的敏感键片段。
 	for _, sensitive := range sensitiveArgKeys {
 		if strings.Contains(lower, sensitive) {
 			return true
@@ -258,6 +263,7 @@ func isSensitiveArgKey(key string) bool {
 
 // formatArgValue 把参数值格式化为单行文本。
 func formatArgValue(value any) string {
+	// typed 是断言后的具体类型值。
 	switch typed := value.(type) {
 	case nil:
 		return ""

@@ -287,6 +287,7 @@ func (DefaultModelClient) StepStream(ctx context.Context, req StepRequest, onPro
 
 	// calls 是按首次出现顺序还原的工具调用。
 	calls := make([]ToolCall, 0, len(order))
+	// index 是当前遍历的位置。
 	for _, index := range order {
 		// accumulator 是该序号累积完成的分片。
 		accumulator := accumulators[index]

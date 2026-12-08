@@ -121,6 +121,7 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 func (l *Loop) step(ctx context.Context, req StepRequest, round int) (StepResult, error) {
 	if l.observer != nil {
 		l.observer.OnRound(round)
+		// ok 表示是否命中。
 		if streaming, ok := l.model.(StreamingModelClient); ok {
 			return streaming.StepStream(ctx, req, l.observer.OnProgress)
 		}

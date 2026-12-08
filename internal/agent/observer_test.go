@@ -60,7 +60,9 @@ func TestLoopReportsToolEventsToObserver(t *testing.T) {
 	tools, _, _ := newTestTools(t)
 	// observer 是记录过程事件的观察者。
 	observer := &recordingObserver{}
+	// loop 是待测试的循环实例。
 	loop := NewLoopWithObserver(model, tools, Budget{}, observer, nil)
+	// err 是本次调用的失败原因。
 	reply, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
 	if err != nil || reply != "已为你查到订单" {
 		t.Fatalf("reply=%q err=%v", reply, err)
@@ -90,7 +92,9 @@ func TestLoopReportsToolFailureToObserver(t *testing.T) {
 	tools, _, _ := newTestTools(t)
 	// observer 是记录过程事件的观察者。
 	observer := &recordingObserver{}
+	// loop 是待测试的循环实例。
 	loop := NewLoopWithObserver(model, tools, Budget{}, observer, nil)
+	// err 是本次调用的失败原因。
 	if _, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request()); err != nil {
 		t.Fatalf("工具失败不应中断循环: %v", err)
 	}
@@ -103,7 +107,9 @@ func TestLoopReportsToolFailureToObserver(t *testing.T) {
 func TestLoopWithoutObserverSkipsStreaming(t *testing.T) {
 	// model 是同时支持 Step 与 StepStream 的替身。
 	model := &dualModeModel{}
+	// loop 是待测试的循环实例。
 	loop := NewLoop(model, nil, Budget{}, nil)
+	// err 是本次调用的失败原因。
 	if _, err := loop.Run(context.Background(), Session{}, request()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}

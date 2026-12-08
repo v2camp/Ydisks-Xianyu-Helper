@@ -49,8 +49,13 @@ func buildOpsThreadService(dependencies Dependencies, publisher opschatapp.Threa
 	if dependencies.TransportApplications != nil {
 		settingsService = dependencies.TransportApplications.Settings
 	}
+	// turnLogs 是回合埋点端口；仓储缺失时保持 nil，服务按不记录处理。
+	var turnLogs opschatapp.TurnLogRepository
+	if dependencies.OpsTurnLogs != nil {
+		turnLogs = dependencies.OpsTurnLogs
+	}
 	return opschatapp.NewThreadServiceWithTurns(repository, publisher, dependencies.LifecycleContext(), opschatapp.ThreadServiceOptions{
 		Runner: dependencies.OpsAgentRunner, Actions: repository, Executor: dependencies.OpsActionExecutor,
-		Policy: policy, AutoApprove: newOpsAutoApproveReader(settingsService),
+		Policy: policy, AutoApprove: newOpsAutoApproveReader(settingsService), TurnLogs: turnLogs,
 	})
 }

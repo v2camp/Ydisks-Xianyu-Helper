@@ -298,6 +298,7 @@ func TestOpsAgentRunnerMapsConfigErrorToUnavailable(t *testing.T) {
 	runner := &opsAgentRunner{store: store, logger: slog.Default(), model: &fakeOpsModel{reply: "x"}, budget: opsAgentBudget()}
 	runner.registryOnce.Do(func() {})
 	runner.registry = toolkit.NewRegistry()
+	// err 是本次调用的失败原因。
 	_, err := runner.Run(context.Background(), opschatapp.TurnInput{UserID: userID, ThreadID: 1})
 	if !errors.Is(err, opschatapp.ErrTurnModelUnavailable) {
 		t.Fatalf("err = %v, want ErrTurnModelUnavailable", err)
@@ -310,9 +311,11 @@ func TestOpsAgentRunnerMapsBudgetExhaustion(t *testing.T) {
 	store, userID := newOpsAgentTestStore(t)
 	// ctx 是写入测试配置使用的上下文。
 	ctx := context.Background()
+	// err 是本次调用的失败原因。
 	if err := store.UserSettings.SetForUser(ctx, userID, "ai_api_key", "sk-test"); err != nil {
 		t.Fatalf("写入密钥失败: %v", err)
 	}
+	// err 是本次调用的失败原因。
 	if err := store.UserSettings.SetForUser(ctx, userID, "ai_model", "qwen-test"); err != nil {
 		t.Fatalf("写入模型失败: %v", err)
 	}
@@ -323,6 +326,7 @@ func TestOpsAgentRunnerMapsBudgetExhaustion(t *testing.T) {
 	}
 	runner.registryOnce.Do(func() {})
 	runner.registry = toolkit.NewRegistry()
+	// err 是本次调用的失败原因。
 	_, err := runner.Run(ctx, opschatapp.TurnInput{UserID: userID, ThreadID: 1})
 	if !errors.Is(err, opschatapp.ErrTurnBudgetExhausted) {
 		t.Fatalf("err = %v, want ErrTurnBudgetExhausted", err)

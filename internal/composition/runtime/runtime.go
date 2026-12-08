@@ -196,7 +196,8 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 		MTopClient: platformDependencies.MTOPClient, LongLoginClient: platformDependencies.LongLoginClient, QRLogin: platformDependencies.QRLoginService(),
 		UpdateRunningCookie: updateRunningCookie, SessionRecovery: sessionRecovery, LifecycleContext: lifecycleCoordinator.Context,
 		OpsChat: infrastructure.Store.OpsChat, OpsChatSender: buildOpsChatSender(infrastructure.Store, lifecycleCoordinator.Context),
-		OpsThreads: infrastructure.Store.OpsThreads,
+		OpsThreads:  infrastructure.Store.OpsThreads,
+		OpsTurnLogs: infrastructure.Store.OpsTurnLogs,
 		// opsAgentRunner 延迟读取 services，避免应用服务晚于账号运行时构造的顺序环。
 		OpsAgentRunner:    buildOpsAgentRunnerPort(infrastructure.Store, func() *composition.Services { return services }, lifecycleCoordinator.Context, infrastructure.Logger),
 		OpsActionExecutor: opsActionExecutor,
