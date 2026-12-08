@@ -581,14 +581,14 @@ func assertE2ERedirectedToDashboard(t *testing.T, page playwright.Page, errors *
 	assertNoE2EConsoleErrors(t, page, errors)
 }
 
-// assertMemberConnectorsPage 断言非管理员可看到自己的用户级通知渠道与集成配置。
+// assertMemberConnectorsPage 断言非管理员可看到自己的用户级通知渠道与共享凭据。
 func assertMemberConnectorsPage(t *testing.T, page playwright.Page, errors *e2eConsoleErrors) {
 	t.Helper()
 	assertE2EPageRendered(t, page, errors, "/app/connectors")
 	// 「通知渠道」是所有登录用户可见的用户级分区，缺失说明页面骨架或渠道列表渲染中断。
 	waitE2EForText(t, page, "通知渠道", e2eNavigateTimeout)
-	// 用户级集成配置对非管理员同样开放；标题缺失说明权限门禁误伤了普通用户。
-	waitE2EForText(t, page, "当前用户的集成配置", e2eNavigateTimeout)
+	// 共享凭据对非管理员同样开放；标题缺失说明权限门禁误伤了普通用户。
+	waitE2EForText(t, page, "共享凭据", e2eNavigateTimeout)
 	assertNoE2EConsoleErrors(t, page, errors)
 }
 
