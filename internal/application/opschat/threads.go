@@ -179,6 +179,10 @@ type ThreadService struct {
 	actionsRuntime *actionRuntime
 	// turnLogs 是回合埋点写入端口；nil 表示不记录。
 	turnLogs TurnLogRepository
+	// notifier 是外部通道推送端口；nil 表示不推送。
+	notifier OpsNotifier
+	// push 是推送协程的生命周期；nil 表示不启动推送。
+	push *pushRuntime
 }
 
 // NewThreadService 构造线程应用服务。
@@ -224,15 +228,49 @@ func (s *ThreadService) Messages(ctx context.Context, userID, threadID, beforeID
 	return s.repository.ListMessages(ctx, userID, threadID, beforeID, limit)
 }
 
-// SendAdminMessage 向今日线程追加一条管理员消息并发布事件。
+// SendAdminMessage 向今日线程追加一条管理员消息并启动异步回合。
 func (s *ThreadService) SendAdminMessage(ctx context.Context, userID int64, content string) (ThreadMessage, Thread, error) {
+	// message、thread 是落库后的管理员消息与线程快照；reply 由异步回合产生，此处丢弃。
+	message, thread, _, err := s.sendMessage(ctx, userID, "web", content, false)
+	return message, thread, err
+}
+
+// SendRemoteMessage 把外部通道的消息写入今日线程并同步执行回合，返回应回给该通道的文本。
+// channel 是来源通道标识；回合失败或被占用时返回可读提示而不是底层错误。
+func (s *ThreadService) SendRemoteMessage(ctx context.Context, userID int64, channel, content string) (string, error) {
 	if s == nil || s.repository == nil || userID <= 0 {
-		return ThreadMessage{}, Thread{}, ErrThreadNotFound
+		return "", ErrThreadNotFound
+	}
+	// message 是落库后的管理员消息；reply 是本回合返回给远程通道的文本。
+	message, _, reply, err := s.sendMessage(ctx, userID, channel, content, true)
+	if err != nil {
+		if errors.Is(err, ErrTurnInProgress) {
+			return "上一条消息还在处理中，请稍后再发。", nil
+		}
+		return "", err
+	}
+	_ = message
+	if strings.TrimSpace(reply) == "" {
+		return "已收到，但没有产生回复内容。", nil
+	}
+	return reply, nil
+}
+
+// sendMessage 是 Web 与远程通道共用的编排：校验正文、取建今日线程、文本确认指令、落库与回合。
+// synchronous 为真时在调用方协程内执行回合并返回 Agent 回复文本；为假时启动异步回合并返回空串。
+func (s *ThreadService) sendMessage(ctx context.Context, userID int64, channel, content string, synchronous bool) (ThreadMessage, Thread, string, error) {
+	if s == nil || s.repository == nil || userID <= 0 {
+		return ThreadMessage{}, Thread{}, "", ErrThreadNotFound
 	}
 	// text 是去除首尾空白后的正文。
 	text := strings.TrimSpace(content)
 	if text == "" || utf8.RuneCountInString(text) > maxThreadMessageRunes {
-		return ThreadMessage{}, Thread{}, ErrInvalidThreadContent
+		return ThreadMessage{}, Thread{}, "", ErrInvalidThreadContent
+	}
+	// source 是归一后的来源通道；缺省按 Web 处理。
+	source := strings.TrimSpace(channel)
+	if source == "" {
+		source = "web"
 	}
 	// now 是本次写入时刻；线程日期使用服务器本地日期。
 	now := s.now()
@@ -241,41 +279,68 @@ func (s *ThreadService) SendAdminMessage(ctx context.Context, userID int64, cont
 	// thread、err 是今日线程快照及取建错误。
 	thread, err := s.repository.GetOrCreateThread(ctx, userID, now.Format("2006-01-02"), at)
 	if err != nil {
-		return ThreadMessage{}, Thread{}, err
+		return ThreadMessage{}, Thread{}, "", err
 	}
-	// turnCtx 是本次回合上下文；未装配回合运行时时保持 Plan 2A 的纯落库行为。
-	var turnCtx context.Context
-	if s.turns != nil {
-		// started 表示本次是否成功占用线程单飞槽。
-		var started bool
-		turnCtx, started = s.startTurn(thread.ID)
-		if !started {
-			return ThreadMessage{}, Thread{}, ErrTurnInProgress
-		}
-	}
-	// message、updated 是落库后的消息与线程快照；err 是写入错误。
-	message, updated, err := s.repository.AppendMessage(ctx, userID, ThreadMessage{
-		ThreadID: thread.ID, Actor: "admin", SourceChannel: "web", Direction: "inbound", Content: text, Status: "sent",
+	// message、updated 是落库后的消息与线程快照；appendErr 是写入错误。
+	message, updated, appendErr := s.repository.AppendMessage(ctx, userID, ThreadMessage{
+		ThreadID: thread.ID, Actor: "admin", SourceChannel: source, Direction: "inbound", Content: text, Status: "sent",
 	}, at)
-	if err != nil {
-		// 已占用单飞槽时释放，避免线程永久卡在 ErrTurnInProgress。
-		if turnCtx != nil {
-			s.finishTurn(ctx, thread.ID, userID, "failed")
-		}
-		return ThreadMessage{}, Thread{}, err
+	if appendErr != nil {
+		return ThreadMessage{}, Thread{}, "", appendErr
 	}
 	if s.publisher != nil {
 		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: thread.ID, Message: &message})
 	}
-	if s.turns != nil {
-		if s.publisher != nil {
-			s.publisher.Publish(userID, ThreadEvent{Type: "ops.agent_status", ThreadID: thread.ID, Status: "running"})
-		}
-		// 启动前先登记等待计数，避免 Close 与协程启动竞态漏等。
-		s.turns.wg.Add(1)
-		go s.runTurn(turnCtx, thread.ID, userID)
+	// 文本确认指令不触发模型回合：直接执行或取消对应待确认动作。
+	if command, isCommand := parseActionCommand(text); isCommand {
+		// reply、commandErr 是文本指令的执行结果与错误。
+		reply, commandErr := s.runActionCommand(ctx, userID, thread.ID, source, command)
+		return message, updated, reply, commandErr
 	}
-	return message, updated, nil
+	if s.turns == nil {
+		return message, updated, "", nil
+	}
+	// parent 是回合上下文父节点：同步调用继承调用方预算，异步调用沿用进程生命周期。
+	var parent context.Context
+	if synchronous {
+		parent = ctx
+	}
+	// turnCtx 是本次回合上下文；started 表示是否成功占用线程单飞槽。
+	turnCtx, started := s.startTurn(parent, thread.ID)
+	if !started {
+		return ThreadMessage{}, Thread{}, "", ErrTurnInProgress
+	}
+	if s.publisher != nil {
+		s.publisher.Publish(userID, ThreadEvent{Type: "ops.agent_status", ThreadID: thread.ID, Status: "running"})
+	}
+	// 启动前先登记等待计数，避免 Close 与协程启动竞态漏等。
+	s.turns.wg.Add(1)
+	if synchronous {
+		return message, updated, s.runTurn(turnCtx, thread.ID, userID, source), nil
+	}
+	go s.runTurn(turnCtx, thread.ID, userID, source)
+	return message, updated, "", nil
+}
+
+// runActionCommand 执行文本确认指令并返回回给调用方的文本。
+// 失败原因会作为系统消息写入线程，保证 Web 端能看到同一次指令的结果。
+func (s *ThreadService) runActionCommand(ctx context.Context, userID, threadID int64, channel string, command actionCommand) (string, error) {
+	// action 是执行或取消后的动作快照。
+	var action PendingAction
+	// actErr 是确认或取消返回的错误。
+	var actErr error
+	if command.Cancel {
+		action, actErr = s.CancelPendingAction(ctx, userID, command.ActionID)
+	} else {
+		action, actErr = s.ConfirmPendingAction(ctx, userID, command.ActionID)
+	}
+	if actErr != nil {
+		// text 是可读的失败原因。
+		text := actionCommandFailure(command, actErr)
+		s.appendSystemMessage(ctx, threadID, userID, channel, text, "failed")
+		return text, nil
+	}
+	return actionCommandReply(action, command), nil
 }
 
 // Channels 返回通道选择器状态；Web 始终可用，外部通道按端点状态展示。

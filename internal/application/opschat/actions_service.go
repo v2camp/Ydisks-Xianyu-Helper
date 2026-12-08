@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"xianyu-go/internal/capability"
@@ -75,6 +76,12 @@ func (s *ThreadService) Propose(ctx context.Context, input ProposalInput) (Propo
 		s.publisher.Publish(input.UserID, ThreadEvent{Type: "ops.message", ThreadID: input.ThreadID, Message: &message})
 	}
 	s.publishPendingAction(input.UserID, action)
+	// 待确认动作是远程通道唯一能感知的写操作入口：推送里带上编号与文本确认方式。
+	s.pushEvent(ctx, OpsPushEvent{
+		UserID: input.UserID, ThreadID: input.ThreadID, Kind: OpsPushAction,
+		Title: fmt.Sprintf("待确认动作 #%d", action.ID),
+		Body:  fmt.Sprintf("%s（风险 %s）\n%s\n回复「确认 %d」执行，回复「取消 %d」驳回。", action.ToolName, action.Risk, action.Summary, action.ID, action.ID),
+	})
 	// result 是提议结果；默认等待管理员确认。
 	result := ProposalResult{Action: action}
 	if !s.autoApproveOn(ctx, input.UserID) {

@@ -28,6 +28,8 @@ const (
 	settingQQBotCommandsEnabled = "qqbot.commands_enabled"
 	// settingQQBotCommandOpenIDs 是入站命令发送者白名单的系统设置键。
 	settingQQBotCommandOpenIDs = "qqbot.command_openids"
+	// settingQQBotAgentConversation 是 QQ 消息进入运营 Agent 对话的开关键。
+	settingQQBotAgentConversation = "qqbot.agent_conversation"
 	// settingQQBotAppID 是 QQ 连接器机器人的 AppID 设置键。
 	settingQQBotAppID = "qqbot.app_id"
 	// settingQQBotAppSecret 是 QQ 连接器机器人的 AppSecret 设置键，属敏感键只可带审计读取。
@@ -67,6 +69,8 @@ type QQBotDependencies struct {
 	Clock func() time.Time
 	// OpsChat 是运营对话应用服务，用于记录入站/出站消息；nil 时只执行命令不留痕。
 	OpsChat *opschatapp.Service
+	// OpsThreads 是运营 Agent 线程服务，用于把 QQ 消息接入后台对话；nil 时只执行命令。
+	OpsThreads *opschatapp.ThreadService
 }
 
 // qqSalesReader 把订单分析服务适配为 QQ 入站命令的当日销量端口。
@@ -479,6 +483,10 @@ func NewQQBotGateway(ctx context.Context, dependencies QQBotDependencies) *qqbot
 	if dependencies.OpsChat != nil {
 		gateway.SetRecorder(opsChatRecorder{service: dependencies.OpsChat, userID: userID, logger: dependencies.Logger})
 	}
+	// 运营 Agent 线程服务已装配时把非命令文本接入后台对话；未装配时仍按命令服务处理。
+	if dependencies.OpsThreads != nil {
+		gateway.SetOpsChat(opsChatResponder{store: dependencies.Store, threads: dependencies.OpsThreads, userID: userID, logger: dependencies.Logger})
+	}
 	return gateway
 }
 
@@ -497,7 +505,7 @@ func addQQBotGatewayComponent(coordinator *lifecycle.Coordinator, infrastructure
 	dependencies := QQBotDependencies{
 		Store: infrastructure.Store, Analytics: ports.Analytics, Summaries: ports.AccountSummaries,
 		Chat: ports.Chat, AccountRuntime: ports.AccountRuntime, Issues: ports.AutomationIssues,
-		DatabaseHealth: ping, Logger: infrastructure.Logger, OpsChat: ports.OpsChat,
+		DatabaseHealth: ping, Logger: infrastructure.Logger, OpsChat: ports.OpsChat, OpsThreads: ports.OpsThreads,
 	}
 	// manager 是用户级 QQ 网关的唯一拥有者。
 	manager := qqbot.NewManager(
@@ -561,6 +569,9 @@ func buildQQBotGatewayForUser(ctx context.Context, cfg qqbot.ManagedUserConfig, 
 	gateway := qqbot.NewGateway(cfg.AppID, cfg.AppSecret, service)
 	if dependencies.OpsChat != nil {
 		gateway.SetRecorder(opsChatRecorder{service: dependencies.OpsChat, userID: cfg.UserID, logger: dependencies.Logger})
+	}
+	if dependencies.OpsThreads != nil {
+		gateway.SetOpsChat(opsChatResponder{store: dependencies.Store, threads: dependencies.OpsThreads, userID: cfg.UserID, logger: dependencies.Logger})
 	}
 	return gateway, nil
 }
@@ -630,9 +641,14 @@ func (s qqUserConfigSource) ListManagedUsers(ctx context.Context) ([]qqbot.Manag
 	configs := make([]qqbot.ManagedUserConfig, 0, len(userIDs))
 	// userID 是当前待检查的启用用户。
 	for _, userID := range userIDs {
-		// enabled 是该用户的入站命令总开关。
+		// enabled 是该用户的入站命令总开关；agentConversation 是远程对话开关。
 		enabled, readErr := s.store.UserSettings.GetForUser(ctx, userID, settingQQBotCommandsEnabled)
-		if readErr != nil || !isTruthySetting(enabled) {
+		if readErr != nil {
+			continue
+		}
+		// agentRaw 是远程对话开关原文；读取失败按关闭处理。
+		agentRaw, _ := s.store.UserSettings.GetForUser(ctx, userID, settingQQBotAgentConversation)
+		if !isTruthySetting(enabled) && !isTruthySetting(agentRaw) {
 			continue
 		}
 		// appID 是机器人接入标识；缺失时跳过该用户。
@@ -648,7 +664,7 @@ func (s qqUserConfigSource) ListManagedUsers(ctx context.Context) ([]qqbot.Manag
 		// openIDs 是白名单原文；空白名单仍启动网关但拒绝所有发送者，保持既有语义。
 		openIDs, _ := s.store.UserSettings.GetForUser(ctx, userID, settingQQBotCommandOpenIDs)
 		// fingerprint 只保存哈希，避免把密钥写入可观察状态。
-		fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.TrimSpace(appID)+"\x00"+strings.TrimSpace(appSecret)+"\x00"+openIDs)))
+		fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.TrimSpace(appID)+"\x00"+strings.TrimSpace(appSecret)+"\x00"+openIDs+"\x00"+agentRaw)))
 		configs = append(configs, qqbot.ManagedUserConfig{
 			UserID: userID, AppID: strings.TrimSpace(appID), AppSecret: strings.TrimSpace(appSecret), Fingerprint: fingerprint,
 		})
