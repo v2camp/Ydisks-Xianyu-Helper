@@ -149,7 +149,7 @@ func TestResourceListAndRead(t *testing.T) {
 	// dashboardResult 是概览资源内容，键名必须与 analytics_dashboard 工具一致。
 	dashboardResult := readResource(t, endpoint, ctx, resourceURIDashboard)
 	// fragment 是概览资源中必须出现的计数片段。
-	for _, fragment := range []string{`"total_accounts":2`, `"active_accounts":1`, `"available_stock_lines":7`, `"total_orders":9`} {
+	for _, fragment := range []string{`"total_accounts":2`, `"active_accounts":1`, `"total_card_groups":3`, `"available_stock_lines":7`, `"total_orders":9`} {
 		if !strings.Contains(dashboardResult, fragment) {
 			t.Fatalf("dashboard 资源缺少 %s: %s", fragment, dashboardResult)
 		}

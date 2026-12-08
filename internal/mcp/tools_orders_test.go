@@ -246,7 +246,7 @@ func TestAnalyticsDashboardMapping(t *testing.T) {
 	}
 	// text 是仪表盘 JSON。
 	text := resultJSON(t, result)
-	if !strings.Contains(text, `"total_orders":5`) || !strings.Contains(text, `"available_stock_lines":0`) {
+	if !strings.Contains(text, `"total_orders":5`) || !strings.Contains(text, `"total_card_groups":3`) || !strings.Contains(text, `"available_stock_lines":0`) {
 		t.Fatalf("仪表盘映射异常: %s", text)
 	}
 }
