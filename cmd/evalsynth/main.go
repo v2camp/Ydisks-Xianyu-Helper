@@ -295,7 +295,10 @@ func writeSamples(path string, samples []evalharness.Sample) error {
 		if err != nil {
 			return fmt.Errorf("序列化样本失败: %w", err)
 		}
-		fmt.Fprintf(f, "%s\n", blob)
+		// writeErr 是写入样本文件失败原因。
+		if _, writeErr := fmt.Fprintf(f, "%s\n", blob); writeErr != nil {
+			return fmt.Errorf("写入样本文件失败: %w", writeErr)
+		}
 	}
 	return nil
 }

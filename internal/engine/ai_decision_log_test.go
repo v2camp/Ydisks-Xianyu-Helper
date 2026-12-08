@@ -121,7 +121,9 @@ func TestScopeFingerprintChangesWithConfig(t *testing.T) {
 	if scopeFingerprint("raw", base) == scopeFingerprint("raw", widened) {
 		t.Error("负向词变化必须改变指纹")
 	}
-	if scopeFingerprint("raw", base) != scopeFingerprint("raw", base) {
-		t.Error("相同配置的指纹必须稳定")
+	// copyConfig 是与 base 内容相同但独立构造的配置，用于验证指纹只依赖内容。
+	copyConfig := aiScopeConfig{Negative: "退款", Intents: []aiIntentConfig{{ID: "delivery", Enabled: true, AI: true, Match: "网盘"}}}
+	if scopeFingerprint("raw", base) != scopeFingerprint("raw", copyConfig) {
+		t.Error("内容相同的配置指纹必须一致")
 	}
 }

@@ -149,3 +149,29 @@ func TestOpsPendingActionCancel(t *testing.T) {
 		t.Fatalf("重复取消应返回已处理，实际=%v", againErr)
 	}
 }
+
+// TestCreatePendingActionUsesExplicitTimestamp 验证显式传入的 at 覆盖动作自带的 CreatedAt。
+// 该参数存在即表示「写入时刻可由调用方指定」，忽略它会让两处时间来源静默分叉。
+func TestCreatePendingActionUsesExplicitTimestamp(t *testing.T) {
+	// s、cleanup 是隔离的 SQLite 测试库与关闭函数。
+	s, cleanup := newTestDB(t)
+	defer cleanup()
+	// ctx 是测试上下文。
+	ctx := context.Background()
+	// thread 是动作所属的今日线程。
+	thread, err := s.OpsThreads.GetOrCreateThread(ctx, 7, "2026-12-06", 1000)
+	if err != nil {
+		t.Fatalf("创建线程失败: %v", err)
+	}
+	// action 是带旧 CreatedAt 但显式指定写入时刻的动作。
+	action, createErr := s.OpsThreads.CreatePendingAction(ctx, OpsPendingAction{
+		UserID: 7, ThreadID: thread.ID, ToolName: "item_update", ArgumentsJSON: `{}`,
+		Summary: "更新商品", Risk: "write", Status: "pending", CreatedAt: 1000, ExpiresAt: 61000,
+	}, 2000)
+	if createErr != nil {
+		t.Fatalf("创建动作失败: %v", createErr)
+	}
+	if action.CreatedAt != 2000 {
+		t.Fatalf("CreatedAt = %d, want 2000（显式 at 必须优先）", action.CreatedAt)
+	}
+}

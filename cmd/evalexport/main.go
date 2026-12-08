@@ -14,6 +14,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -539,48 +540,59 @@ func writeReport(path, maskedDSN string, sessions []*exportedSession) error {
 	if err != nil {
 		return fmt.Errorf("创建报告文件失败: %w", err)
 	}
-	defer f.Close()
+	// w 是带缓冲的写入器：几十处写入点的错误由一次 Flush 统一校验，
+	// 避免在每个格式化调用处重复判断同一个磁盘错误。
+	w := bufio.NewWriter(f)
 
-	fmt.Fprintf(f, "# 客服 Agent 事故样本全记录\n\n")
-	fmt.Fprintf(f, "> 数据库：`%s`\n", maskedDSN)
-	fmt.Fprintf(f, "> 导出时间：%s\n", time.Now().Format("2006-01-02 15:04:05"))
-	fmt.Fprintf(f, "> 会话数：%d\n", len(sessions))
-	fmt.Fprintf(f, "\n> **合规警示**：本文件含生产对话原文，属敏感数据，禁止提交进版本库或外发。\n")
-	fmt.Fprintf(f, "> 事故标签为启发式初筛，进入样本库前必须人工确认。\n\n")
-	fmt.Fprintf(f, "---\n\n")
+	_, _ = fmt.Fprintf(w, "# 客服 Agent 事故样本全记录\n\n")
+	_, _ = fmt.Fprintf(w, "> 数据库：`%s`\n", maskedDSN)
+	_, _ = fmt.Fprintf(w, "> 导出时间：%s\n", time.Now().Format("2006-01-02 15:04:05"))
+	_, _ = fmt.Fprintf(w, "> 会话数：%d\n", len(sessions))
+	_, _ = fmt.Fprintf(w, "\n> **合规警示**：本文件含生产对话原文，属敏感数据，禁止提交进版本库或外发。\n")
+	_, _ = fmt.Fprintf(w, "> 事故标签为启发式初筛，进入样本库前必须人工确认。\n\n")
+	_, _ = fmt.Fprintf(w, "---\n\n")
 
 	// idx、session 是样本序号与当前会话。
 	for idx, session := range sessions {
-		writeSessionReport(f, idx+1, session)
+		writeSessionReport(w, idx+1, session)
+	}
+	// flushErr 是缓冲刷盘失败原因。
+	if flushErr := w.Flush(); flushErr != nil {
+		_ = f.Close()
+		return fmt.Errorf("写入报告文件失败: %w", flushErr)
+	}
+	// closeErr 是关闭文件失败原因。
+	if closeErr := f.Close(); closeErr != nil {
+		return fmt.Errorf("关闭报告文件失败: %w", closeErr)
 	}
 	return nil
 }
 
 // writeSessionReport 写出单个会话的完整记录块。
-func writeSessionReport(f *os.File, index int, session *exportedSession) {
-	fmt.Fprintf(f, "## 样本 %03d · %s\n\n", index, strings.Join(session.Verdicts, ", "))
-	fmt.Fprintf(f, "| 项 | 值 |\n|---|---|\n")
-	fmt.Fprintf(f, "| 账号 | `%s` |\n", session.CookieID)
-	fmt.Fprintf(f, "| 会话 | `%s` |\n", session.ChatID)
-	fmt.Fprintf(f, "| 商品 | `%s` |\n", orNone(session.ItemID))
-	fmt.Fprintf(f, "| 消息数 | %d |\n", len(session.Messages))
-	fmt.Fprintf(f, "| AI 轮次 | %d |\n", len(session.AITurns))
-	fmt.Fprintf(f, "\n")
+func writeSessionReport(w *bufio.Writer, index int, session *exportedSession) {
+	_, _ = fmt.Fprintf(w, "## 样本 %03d · %s\n\n", index, strings.Join(session.Verdicts, ", "))
+	_, _ = fmt.Fprintf(w, "| 项 | 值 |\n|---|---|\n")
+	_, _ = fmt.Fprintf(w, "| 账号 | `%s` |\n", session.CookieID)
+	_, _ = fmt.Fprintf(w, "| 会话 | `%s` |\n", session.ChatID)
+	_, _ = fmt.Fprintf(w, "| 商品 | `%s` |\n", orNone(session.ItemID))
+	_, _ = fmt.Fprintf(w, "| 消息数 | %d |\n", len(session.Messages))
+	_, _ = fmt.Fprintf(w, "| AI 轮次 | %d |\n", len(session.AITurns))
+	_, _ = fmt.Fprintf(w, "\n")
 
 	if len(session.AutoRuns) > 0 {
-		fmt.Fprintf(f, "### 自动化运行\n\n")
-		fmt.Fprintf(f, "| 运行 | 触发 | 状态 | 尝试 | 订单 | 失败原因 |\n|---|---|---|---|---|---|\n")
+		_, _ = fmt.Fprintf(w, "### 自动化运行\n\n")
+		_, _ = fmt.Fprintf(w, "| 运行 | 触发 | 状态 | 尝试 | 订单 | 失败原因 |\n|---|---|---|---|---|---|\n")
 		// run 是当前遍历到的运行记录。
 		for _, run := range session.AutoRuns {
-			fmt.Fprintf(f, "| %d | %s | %s | %d | `%s` | %s |\n",
+			_, _ = fmt.Fprintf(w, "| %d | %s | %s | %d | `%s` | %s |\n",
 				run.ID, run.TriggerType, run.Status, run.AttemptCount, orNone(run.OrderID), orNone(run.ErrorMessage))
 		}
-		fmt.Fprintf(f, "\n")
+		_, _ = fmt.Fprintf(w, "\n")
 	}
 
-	fmt.Fprintf(f, "### 对话全记录\n\n")
+	_, _ = fmt.Fprintf(w, "### 对话全记录\n\n")
 	if len(session.Messages) == 0 {
-		fmt.Fprintf(f, "（该会话无聊天记录落库）\n\n")
+		_, _ = fmt.Fprintf(w, "（该会话无聊天记录落库）\n\n")
 	}
 	// i、item 是消息序号与会话消息。
 	for i, item := range session.Messages {
@@ -589,38 +601,38 @@ func writeSessionReport(f *os.File, index int, session *exportedSession) {
 		if item.Direction == "outgoing" {
 			who = "卖家"
 		}
-		fmt.Fprintf(f, "**%d. %s** · %s · %s\n\n", i+1, who, item.MessageType, formatMillis(item.SentAt))
-		fmt.Fprintf(f, "> %s\n\n", indentQuote(item.Content))
+		_, _ = fmt.Fprintf(w, "**%d. %s** · %s · %s\n\n", i+1, who, item.MessageType, formatMillis(item.SentAt))
+		_, _ = fmt.Fprintf(w, "> %s\n\n", indentQuote(item.Content))
 	}
 
-	fmt.Fprintf(f, "### 系统提示（按生产链路重建）\n\n")
+	_, _ = fmt.Fprintf(w, "### 系统提示（按生产链路重建）\n\n")
 	if session.Snapshot == nil {
-		fmt.Fprintf(f, "无法重建：%s\n\n", orNone(session.SnapshotErr))
-		fmt.Fprintf(f, "---\n\n")
+		_, _ = fmt.Fprintf(w, "无法重建：%s\n\n", orNone(session.SnapshotErr))
+		_, _ = fmt.Fprintf(w, "---\n\n")
 		return
 	}
 	// snap 是重建出的提示快照。
 	snap := session.Snapshot
-	fmt.Fprintf(f, "| 项 | 值 |\n|---|---|\n")
-	fmt.Fprintf(f, "| 模型 | `%s` |\n", snap.Model)
-	fmt.Fprintf(f, "| 是否接管 | %v |\n", snap.Takeover)
-	fmt.Fprintf(f, "| 命中意图 | %s |\n", orNone(strings.Join(snap.HitIntents, ", ")))
-	fmt.Fprintf(f, "| 意图标签 | `%s` |\n", snap.Intent)
-	fmt.Fprintf(f, "| 商品标价 | %.2f 元 |\n", snap.ItemPrice)
-	fmt.Fprintf(f, "| 最低可成交价 | %.2f 元 |\n", snap.MinimumPrice)
-	fmt.Fprintf(f, "| 砍价轮次 | %d（在限内=%v） |\n", snap.BargainCount, snap.WithinBargainLimit)
-	fmt.Fprintf(f, "| 历史轮次 | %d |\n", len(snap.History))
+	_, _ = fmt.Fprintf(w, "| 项 | 值 |\n|---|---|\n")
+	_, _ = fmt.Fprintf(w, "| 模型 | `%s` |\n", snap.Model)
+	_, _ = fmt.Fprintf(w, "| 是否接管 | %v |\n", snap.Takeover)
+	_, _ = fmt.Fprintf(w, "| 命中意图 | %s |\n", orNone(strings.Join(snap.HitIntents, ", ")))
+	_, _ = fmt.Fprintf(w, "| 意图标签 | `%s` |\n", snap.Intent)
+	_, _ = fmt.Fprintf(w, "| 商品标价 | %.2f 元 |\n", snap.ItemPrice)
+	_, _ = fmt.Fprintf(w, "| 最低可成交价 | %.2f 元 |\n", snap.MinimumPrice)
+	_, _ = fmt.Fprintf(w, "| 砍价轮次 | %d（在限内=%v） |\n", snap.BargainCount, snap.WithinBargainLimit)
+	_, _ = fmt.Fprintf(w, "| 历史轮次 | %d |\n", len(snap.History))
 	if len(snap.Warnings) > 0 {
-		fmt.Fprintf(f, "| 读取告警 | %s |\n", strings.Join(snap.Warnings, "；"))
+		_, _ = fmt.Fprintf(w, "| 读取告警 | %s |\n", strings.Join(snap.Warnings, "；"))
 	}
-	fmt.Fprintf(f, "\n触发消息（重建所用）：\n\n> %s\n\n", indentQuote(snap.MessageText))
+	_, _ = fmt.Fprintf(w, "\n触发消息（重建所用）：\n\n> %s\n\n", indentQuote(snap.MessageText))
 
-	fmt.Fprintf(f, "完整 system 提示：\n\n```text\n%s\n```\n\n", snap.SystemPrompt)
+	_, _ = fmt.Fprintf(w, "完整 system 提示：\n\n```text\n%s\n```\n\n", snap.SystemPrompt)
 
 	if snap.KnowledgeContext != "" {
-		fmt.Fprintf(f, "本次注入的知识上下文：\n\n```text\n%s\n```\n\n", snap.KnowledgeContext)
+		_, _ = fmt.Fprintf(w, "本次注入的知识上下文：\n\n```text\n%s\n```\n\n", snap.KnowledgeContext)
 	}
-	fmt.Fprintf(f, "---\n\n")
+	_, _ = fmt.Fprintf(w, "---\n\n")
 }
 
 // writeSamples 写出结构化样本；账号与会话标识经哈希脱敏，正文保留以维持语义完整。
@@ -655,7 +667,10 @@ func writeSamples(path string, sessions []*exportedSession) error {
 		if err != nil {
 			return fmt.Errorf("序列化样本失败: %w", err)
 		}
-		fmt.Fprintf(f, "%s\n", blob)
+		// writeErr 是写入样本文件失败原因。
+		if _, writeErr := fmt.Fprintf(f, "%s\n", blob); writeErr != nil {
+			return fmt.Errorf("写入样本文件失败: %w", writeErr)
+		}
 	}
 	return nil
 }

@@ -186,8 +186,8 @@ func TestItemBackfillRequestedOnMissingItem(t *testing.T) {
 	}
 	fixture.waitFinished(t)
 	waitForCondition(t, func() bool { return fixture.callCount() == 1 })
-	if fixture.localOwnershipHandlerFixture.role.RoleSource != "platform_unresolved" {
-		t.Fatalf("商品缺失未固定待同步标记: role=%+v", fixture.localOwnershipHandlerFixture.role)
+	if fixture.role.RoleSource != "platform_unresolved" {
+		t.Fatalf("商品缺失未固定待同步标记: role=%+v", fixture.role)
 	}
 	// records 是回补链路写入的归因记录。
 	records := fixture.recordsCopy()
@@ -301,8 +301,8 @@ func TestItemBackfillRecoveryAfterSuccess(t *testing.T) {
 	if secondAllowed := dispatcher.canAutoReply(context.Background(), itemBackfillTestMessage("item-late")); !secondAllowed {
 		t.Fatal("回补成功后应恢复卖家自动回复")
 	}
-	if fixture.localOwnershipHandlerFixture.role.AccountRole != "seller" || fixture.localOwnershipHandlerFixture.role.RoleSource != "local_item" {
-		t.Fatalf("回补成功后未写入卖家角色: %+v", fixture.localOwnershipHandlerFixture.role)
+	if fixture.role.AccountRole != "seller" || fixture.role.RoleSource != "local_item" {
+		t.Fatalf("回补成功后未写入卖家角色: %+v", fixture.role)
 	}
 	if fixture.callCount() != 1 {
 		t.Fatalf("回补成功后又重复触发: calls=%d", fixture.callCount())
