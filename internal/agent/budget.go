@@ -22,6 +22,10 @@ const (
 	defaultToolTimeout = 8 * time.Second
 	// defaultStepTimeout 是单次模型补全的预算。
 	defaultStepTimeout = 20 * time.Second
+	// maxAbortThreshold 是提前终止阈值的上限。
+	// 客服链路总预算 25s、单次 20s，若直接用 StepTimeout/2=10s，剩 9s 时
+	// 本可完成的短补全会被误判为预算耗尽，因此阈值封顶到 5 秒。
+	maxAbortThreshold = 5 * time.Second
 )
 
 // Budget 是客服 Agent 循环的步数与时长预算。
@@ -38,6 +42,17 @@ type Budget struct {
 	// StepTimeout 是单次模型补全的预算；调用方必须保证
 	// TotalTimeout 至少能容纳 MaxRounds+1 次补全，否则循环会在中途提前耗尽。
 	StepTimeout time.Duration
+}
+
+// abortThreshold 返回剩余预算的提前终止阈值：半次补全预算与 5 秒取小。
+// 阈值只用于避免把时间耗到超时，不是可用预算的下界。
+func (b Budget) abortThreshold() time.Duration {
+	// half 是半次补全预算。
+	half := b.StepTimeout / 2
+	if half > maxAbortThreshold {
+		return maxAbortThreshold
+	}
+	return half
 }
 
 // normalized 返回补齐零值后的预算，保证每次循环都有确定的上界。

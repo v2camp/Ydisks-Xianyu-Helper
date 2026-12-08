@@ -21,12 +21,12 @@ func TestBudgetStepTimeoutDefault(t *testing.T) {
 }
 
 // TestLoopStopsWhenRemainingBudgetTooShort 验证剩余预算不足一次补全时提前返回预算耗尽。
-// 5 秒总预算小于 20 秒单次预算的一半，循环必须在调用模型前终止。
+// 3 秒总预算低于提前终止阈值，循环必须在调用模型前终止。
 func TestLoopStopsWhenRemainingBudgetTooShort(t *testing.T) {
 	// model 是记录调用次数的模型替身；提前终止时不应被调用。
 	model := &scriptedModel{}
 	// loop 是待测试的循环实例。
-	loop := NewLoop(model, nil, Budget{StepTimeout: 20 * time.Second, TotalTimeout: 5 * time.Second}, nil)
+	loop := NewLoop(model, nil, Budget{StepTimeout: 20 * time.Second, TotalTimeout: 3 * time.Second}, nil)
 	// err 是本次调用的失败原因。
 	_, err := loop.Run(context.Background(), Session{}, engine.GenerateRequest{Current: "hi"})
 	if !errors.Is(err, ErrBudgetExhausted) {
@@ -34,5 +34,20 @@ func TestLoopStopsWhenRemainingBudgetTooShort(t *testing.T) {
 	}
 	if len(model.requests) != 0 {
 		t.Fatalf("提前终止前仍调用了模型 %d 次", len(model.requests))
+	}
+}
+
+// TestLoopKeepsRunningWhenRemainingBudgetCoversShortCall 验证剩余预算足够一次短补全时不提前终止。
+// 客服链路总预算 25s、单次 20s：剩 9s 时旧阈值（StepTimeout/2=10s）会误判预算耗尽，
+// 但 9s 足以完成一次正常补全，不应放弃。
+func TestLoopKeepsRunningWhenRemainingBudgetCoversShortCall(t *testing.T) {
+	// model 是直接作答的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "ok"}}}
+	// loop 是待测试的循环实例。
+	loop := NewLoop(model, nil, Budget{TotalTimeout: 9 * time.Second, StepTimeout: 20 * time.Second}, nil)
+	// reply、err 是循环输出与失败原因。
+	reply, err := loop.Run(context.Background(), Session{}, engine.GenerateRequest{Current: "hi"})
+	if err != nil || reply != "ok" {
+		t.Fatalf("reply=%q err=%v，剩余 9s 足以完成一次补全，不应提前终止", reply, err)
 	}
 }

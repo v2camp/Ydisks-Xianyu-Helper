@@ -95,3 +95,28 @@ func TestStepStreamReturnsErrorWithoutContent(t *testing.T) {
 		t.Fatal("无正文且接口失败时必须返回错误")
 	}
 }
+
+// TestStepStreamDropsPartialToolCallsOnDisconnect 验证断连时不返回半截工具调用。
+// 半截的工具名与参数会被当成真实调用执行，产生一次无意义的失败调用。
+func TestStepStreamDropsPartialToolCallsOnDisconnect(t *testing.T) {
+	// srv 先发一帧正文，再发一帧残缺工具调用就断开，不写 [DONE]。
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"部分"}}]}`+"\n\n")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"order_","arguments":"{\"ac"}}]}}]}`+"\n\n")
+	}))
+	defer srv.Close()
+	// result、err 是流式补全结果与失败原因。
+	result, err := DefaultModelClient{}.StepStream(context.Background(), StepRequest{
+		APIKey: "k", BaseURL: srv.URL, Model: "m", Timeout: 5 * time.Second,
+	}, func(string) {})
+	if err != nil {
+		t.Fatalf("已收到正文时不应报错: %v", err)
+	}
+	if result.Content != "部分" {
+		t.Fatalf("content = %q, want 部分", result.Content)
+	}
+	if len(result.ToolCalls) != 0 {
+		t.Fatalf("断连时的半截工具调用必须丢弃: %+v", result.ToolCalls)
+	}
+}

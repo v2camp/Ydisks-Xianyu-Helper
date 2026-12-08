@@ -8,6 +8,7 @@ package opschat
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -189,8 +190,21 @@ func (o *publisherTurnObserver) OnToolEnd(callID, status string, durationMS int6
 	o.mu.Unlock()
 	o.push(ThreadEvent{Type: "ops.tool_result", ThreadID: o.threadID, Tool: &ToolStep{
 		CallID: callID, Status: status, DurationMS: durationMS,
-		ResultSummary: truncateRunes(resultSummary, resultSummaryLimit),
+		ResultSummary: truncateRunes(redactSensitiveText(resultSummary), resultSummaryLimit),
 	}})
+}
+
+// sensitiveTextPattern 匹配「敏感键=值」或「敏感键: 值」形态的文本片段。
+// 工具结果摘要无法按结构脱敏，只能按常见凭证形态做替换。
+var sensitiveTextPattern = regexp.MustCompile(`(?i)\b(cookie|token|api_key|apikey|password|secret|authorization)\b\s*[=:]\s*\S+`)
+
+// redactSensitiveText 把文本中的敏感键值对替换为「键=***」。
+// 这不是完备的脱敏，只覆盖凭证以键值对形态出现在结果里的常见情形。
+func redactSensitiveText(text string) string {
+	if text == "" {
+		return ""
+	}
+	return sensitiveTextPattern.ReplaceAllString(text, "${1}=***")
 }
 
 // push 阻塞投递事件；关闭后立即放弃，不向已关闭通道发送。

@@ -248,6 +248,10 @@ func (DefaultModelClient) StepStream(ctx context.Context, req StepRequest, onPro
 		if recvErr != nil {
 			// 已收到正文时容忍尾帧缺失，把已收到的内容当作结果返回。
 			if content.Len() > 0 {
+				// 断连时的工具调用可能是半截：工具名或参数只到一半，
+				// 执行它只会产生一次无意义的失败调用，因此整体丢弃。
+				accumulators = make(map[int]*streamCallAccumulator)
+				order = order[:0]
 				break
 			}
 			return StepResult{}, fmt.Errorf("模型流式接收失败: %w", recvErr)
@@ -291,12 +295,22 @@ func (DefaultModelClient) StepStream(ctx context.Context, req StepRequest, onPro
 	for _, index := range order {
 		// accumulator 是该序号累积完成的分片。
 		accumulator := accumulators[index]
-		// args 是解析后的入参；解析失败时保持 nil，交由业务侧按缺参拒绝。
-		var args map[string]any
-		if strings.TrimSpace(accumulator.args.String()) != "" {
-			_ = json.Unmarshal([]byte(accumulator.args.String()), &args)
+		// name 是累积后的工具名；为空说明分片不完整。
+		name := accumulator.name.String()
+		if name == "" {
+			continue
 		}
-		calls = append(calls, ToolCall{ID: accumulator.id, Name: accumulator.name.String(), Args: args})
+		// args 是解析后的入参；空参数表示该工具不接受入参。
+		var args map[string]any
+		// raw 是待解析的参数原文；空串表示无入参。
+		if raw := strings.TrimSpace(accumulator.args.String()); raw != "" {
+			// decodeErr 是参数解析失败原因。
+			if decodeErr := json.Unmarshal([]byte(raw), &args); decodeErr != nil {
+				// 参数不是合法 JSON 对象，说明分片被截断，丢弃该调用。
+				continue
+			}
+		}
+		calls = append(calls, ToolCall{ID: accumulator.id, Name: name, Args: args})
 	}
 	return StepResult{Content: strings.TrimSpace(content.String()), ToolCalls: calls}, nil
 }

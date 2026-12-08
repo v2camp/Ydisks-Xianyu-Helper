@@ -162,3 +162,28 @@ func TestSummarizeArgsTruncatesLongValues(t *testing.T) {
 		t.Fatalf("摘要长度 = %d，未被截断", len([]rune(summary)))
 	}
 }
+
+// TestPublisherObserverRedactsSensitiveResultSummary 验证工具结果摘要里的凭证形态被脱敏。
+// 当前白名单工具不返回凭证，但不变式必须有测试保护：将来加入返回凭证的工具即为泄露。
+func TestPublisherObserverRedactsSensitiveResultSummary(t *testing.T) {
+	// publisher 是记录事件的测试发布器。
+	publisher := &fakeThreadPublisher{}
+	// obs 是待测试的过程观察者。
+	obs := newPublisherTurnObserver(publisher, 7, 42, time.Now)
+	obs.OnToolEnd("c1", "failed", 80, "请求失败 cookie=abc123 token:xyz789 password = pw001")
+	obs.Close()
+	if len(publisher.events) != 1 {
+		t.Fatalf("events = %+v", publisher.events)
+	}
+	// summary 是脱敏后的结果摘要。
+	summary := publisher.events[0].Tool.ResultSummary
+	// secret 是当前待检查的敏感值。
+	for _, secret := range []string{"abc123", "xyz789", "pw001"} {
+		if strings.Contains(summary, secret) {
+			t.Fatalf("敏感值 %q 进入结果摘要: %s", secret, summary)
+		}
+	}
+	if !strings.Contains(summary, "请求失败") {
+		t.Fatalf("非敏感内容丢失: %s", summary)
+	}
+}

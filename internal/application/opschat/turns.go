@@ -312,6 +312,15 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 		s.appendSystemMessage(ctx, threadID, userID, "运营 Agent 未返回内容。", "failed")
 		return
 	}
+	// 落库前复检：取消可能在 Runner 返回与写入之间到达。
+	// 这一步只缩小窗口，无法彻底消除；彻底互斥需要与 CancelTurn 共用一把锁，
+	// 代价是取消请求被落库 I/O 阻塞。此处以「取消优先」为准。
+	if ctx.Err() != nil {
+		status = "cancelled"
+		kind = TurnErrorCancelled
+		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
+		return
+	}
 	// stored 是已落库的 Agent 回复。
 	stored, _, appendErr := s.repository.AppendMessage(ctx, userID, ThreadMessage{
 		ThreadID: threadID, Actor: "agent", SourceChannel: "web", Direction: "outbound", Content: reply, Status: "sent",
