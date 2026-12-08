@@ -10243,6 +10243,7 @@ components:
         last_message_at: {type: integer}
         unread_count: {type: integer}
         ai_paused_until: {type: integer, description: 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒}
+        ai_reply_count: {type: integer, description: 会话内 AI 自动回复条数，供列表标记与过滤}
     AISimulateRequest:
       type: object
       required: [account_id, message]

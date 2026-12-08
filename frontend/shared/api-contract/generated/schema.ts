@@ -3492,6 +3492,8 @@ export interface components {
             unread_count: number;
             /** @description 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒 */
             ai_paused_until?: number;
+            /** @description 会话内 AI 自动回复条数，供列表标记与过滤 */
+            ai_reply_count?: number;
         };
         AISimulateRequest: {
             account_id: string;

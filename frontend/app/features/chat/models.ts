@@ -103,6 +103,8 @@ export interface ChatSession {
 	unread_count: number;
 	/** 会话级 AI 暂停截止：0=未暂停，-1=一直暂停，正数=Unix 秒；旧响应缺失按未暂停处理。 */
 	ai_paused_until?: number;
+	/** 会话内 AI 自动回复条数；旧响应缺失按 0 处理。 */
+	ai_reply_count?: number;
 }
 
 /** 由当前 feature adapter 归一后的 ChatMessage UI 模型；不直接暴露 HTTP DTO。 */

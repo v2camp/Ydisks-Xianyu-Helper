@@ -29,8 +29,8 @@ test('Chat 已读回执排除系统消息和平台内部消息',
 test('Chat 会话筛选和历史消息合并保持账号内顺序',
   // 会话状态测试验证搜索、未读筛选和历史消息去重语义。
   () => {
-    expect(filterChatSessions(sessionFixture, '张三', false)).toHaveLength(1);
-    expect(filterChatSessions(sessionFixture, '', true)).toEqual([sessionFixture[0]]);
+    expect(filterChatSessions(sessionFixture, { search: '张三', unreadOnly: false, minAIReplyCount: 0, days: 0 })).toHaveLength(1);
+    expect(filterChatSessions(sessionFixture, { search: '', unreadOnly: true, minAIReplyCount: 0, days: 0 })).toEqual([sessionFixture[0]]);
     expect(mergeOlderMessages([messageFixture], [{ ...messageFixture, id: 0, message_key: 'm0', content: '更早' }])).toHaveLength(2);
   });
 test('Chat 实时消息替换同键记录并拒绝过期请求',
@@ -65,9 +65,9 @@ test('Chat 后续入站消息确认此前已发送出站消息为已读',
 test('Chat 状态工具覆盖追加消息、搜索字段和时间格式化',
   // 边界场景测试验证新消息追加、不同搜索字段和取消错误识别。
   () => {
-    expect(filterChatSessions(sessionFixture, 'B2', false)).toEqual([sessionFixture[1]]);
-    expect(filterChatSessions(sessionFixture, '已发货', false)).toEqual([sessionFixture[1]]);
-    expect(filterChatSessions(sessionFixture, '不存在', false)).toEqual([]);
+    expect(filterChatSessions(sessionFixture, { search: 'B2', unreadOnly: false, minAIReplyCount: 0, days: 0 })).toEqual([sessionFixture[1]]);
+    expect(filterChatSessions(sessionFixture, { search: '已发货', unreadOnly: false, minAIReplyCount: 0, days: 0 })).toEqual([sessionFixture[1]]);
+    expect(filterChatSessions(sessionFixture, { search: '不存在', unreadOnly: false, minAIReplyCount: 0, days: 0 })).toEqual([]);
     // incoming 是没有出现在当前列表中的实时消息。
     const incoming = { ...messageFixture, message_key: 'm2', content: '新消息' };
     expect(mergeLiveMessage([messageFixture], incoming)).toEqual([messageFixture, incoming]);
@@ -120,4 +120,23 @@ test('会话级暂停按三值语义判定生效',
     expect(isAIPaused(nowSeconds - 1, nowMs)).toBe(false);
     expect(isAIPaused(nowSeconds + 60, nowMs)).toBe(true);
     expect(isAIPaused(-1, nowMs)).toBe(true);
+  });
+
+test('会话过滤支持 AI 回复条数下限与天数窗口',
+  // 验证「AI 回复数 >= n」与「最近 N 天」两个维度可叠加，且与未读、关键词互相独立。
+  () => {
+    // now 是构造时间窗口的当前时刻。
+    const now = Date.now();
+    // sessions 覆盖高 AI 数、低 AI 数、陈旧与未读四种形态。
+    const sessions = [
+      { ...sessionFixture[0], ai_reply_count: 5, last_message_at: now - 1000, unread_count: 2 },
+      { ...sessionFixture[1], ai_reply_count: 1, last_message_at: now - 1000, unread_count: 0 },
+      { ...sessionFixture[0], chat_id: 'c3', ai_reply_count: 9, last_message_at: now - 40 * 24 * 60 * 60 * 1000, unread_count: 0 },
+    ];
+    // base 是只含关键词与未读的基线条件。
+    const base = { search: '', unreadOnly: false, minAIReplyCount: 0, days: 0 };
+    expect(filterChatSessions(sessions, { ...base, minAIReplyCount: 3 }).map(/* 当前回调取出会话标识。 */ s => s.chat_id)).toEqual(['c1', 'c3']);
+    expect(filterChatSessions(sessions, { ...base, days: 7 }).map(/* 当前回调取出会话标识。 */ s => s.chat_id)).toEqual(['c1', 'c2']);
+    expect(filterChatSessions(sessions, { ...base, minAIReplyCount: 3, days: 7 }).map(/* 当前回调取出会话标识。 */ s => s.chat_id)).toEqual(['c1']);
+    expect(filterChatSessions(sessions, { ...base, minAIReplyCount: 3, unreadOnly: true })).toHaveLength(1);
   });

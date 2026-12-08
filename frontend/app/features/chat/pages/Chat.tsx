@@ -32,9 +32,9 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
   // chatState 是 Chat feature Hook 提供的状态、引用和交互动作。
   const {
     accounts, activeAccountID, activeChatID, activeAccount, selectedSession, filteredSessions,
-    messages, search, unreadOnly, draft, loading, messagesLoading, olderLoading, hasOlder, contactsLoading,
+    messages, search, unreadOnly, minAIReplyCount, sessionDays, draft, loading, messagesLoading, olderLoading, hasOlder, contactsLoading,
     hasMoreContacts, emojiOpen, sending, error, sendNotice, liveState, pendingImage, scrollRef, imageInputRef, setActiveAccountID,
-    setActiveChatID, setSearch, setUnreadOnly, setDraft, setEmojiOpen, reloadSessions, loadMoreContacts,
+    setActiveChatID, setSearch, setUnreadOnly, setMinAIReplyCount, setSessionDays, setDraft, setEmojiOpen, reloadSessions, loadMoreContacts,
     loadOlderMessages, handleMessageScroll, handleSend, handleQuickReply, handleImage, handlePastedImages, confirmSendImage, closeImagePreview, retrySend, retryAvailable,
     deletingChatID, deleteError, deleteConversation, clearDeleteError, acceptOutgoingMessage, unreadForAccount, emojiURL, xianyuEmojis, renderXianyuText, formatClock, messageTime,
   } = useChat();
@@ -54,6 +54,8 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
   const [quickReplyPanelOpen, setQuickReplyPanelOpen] = React.useState(false);
   // agentPanelOpen 控制右侧客服抽屉的展开状态；页面卸载后恢复默认收起。
   const [agentPanelOpen, setAgentPanelOpen] = React.useState(false);
+  // highlightedMessageKey 是被跳转定位后短暂高亮的消息键；空串表示无高亮。
+  const [highlightedMessageKey, setHighlightedMessageKey] = React.useState('');
   // agentPanelTab 是抽屉当前页签：诊断或配置。
   const [agentPanelTab, setAgentPanelTab] = React.useState<'diagnosis' | 'config' | 'simulate'>('diagnosis');
   // itemPickerOpen 控制当前会话的居中商品选择弹窗。
@@ -86,6 +88,20 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
 		const deleted = await deleteConversation(deleteTarget.account_id, deleteTarget.chat_id);
 		if (deleted) setDeleteTarget(null);
 	}, [deleteConversation, deleteTarget]);
+
+  // loadedAIMessages 是已加载消息里的 AI 回复，按时间正序，供头部逐条跳转。
+  const loadedAIMessages = React.useMemo(/* 当前回调筛出可跳转的 AI 回复。 */ () => messages.filter(/* message 是当前待判定的消息。 */ message => isAIMessage(message)), [messages]);
+
+  /** jumpToAIMessage 滚动定位到指定消息并短暂高亮，便于人工核对该条 AI 话术。 */
+  const jumpToAIMessage = React.useCallback(/* 当前回调按消息键定位并高亮一条 AI 回复。 */ (messageKey: string): void => {
+    if (!messageKey) return;
+    // target 是对应消息的气泡容器；未渲染时保持当前滚动位置。
+    const target = scrollRef.current?.querySelector(`[data-testid="chat-message-${messageKey}"]`);
+    if (!target) return;
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setHighlightedMessageKey(messageKey);
+    window.setTimeout(/* 短暂高亮后恢复常态，避免整页残留标记。 */ () => setHighlightedMessageKey(''), 2000);
+  }, [scrollRef]);
 
   return (
     <>
@@ -127,12 +143,37 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
                 <input value={search} onChange={/* 当前回调处理用户交互或异步状态变化。 */ event => setSearch(event.target.value)} placeholder="搜索用户、商品或消息"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100" />
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button type="button" onClick={/* 当前回调处理用户交互或异步状态变化。 */ () => setUnreadOnly(/* 当前回调处理用户交互或异步状态变化。 */ value => !value)}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${unreadOnly ? 'bg-brand-100 text-brand-700' : 'text-slate-500 hover:bg-slate-100'}`}>
                   {unreadOnly ? '只看未读' : '全部会话'}
                 </button>
-                <button type="button" title="刷新会话" onClick={/* 当前回调处理用户交互或异步状态变化。 */ () => void reloadSessions(activeAccountID)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                {/* AI 条数下限：只看机器人回复过一定次数的会话，便于集中排查 AI 话术。 */}
+                <label className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-slate-500" title="只看 AI 回复条数不少于该值的会话">
+                  AI ≥
+                  <input
+                    type="number"
+                    min={0}
+                    value={minAIReplyCount || ''}
+                    onChange={/* 输入变化更新 AI 回复条数下限，空值视为不限。 */ event => setMinAIReplyCount(Math.max(0, Number(event.target.value) || 0))}
+                    aria-label="AI 回复条数下限"
+                    placeholder="不限"
+                    className="h-7 w-14 rounded-lg border border-slate-200 bg-white px-2 text-center text-xs outline-none focus:border-brand-400"
+                  />
+                </label>
+                {/* 时间窗口：按最近消息日期收窄列表，与 AI 条数、未读、关键词叠加生效。 */}
+                <select
+                  value={sessionDays}
+                  onChange={/* 选择变化更新最近消息天数窗口，0 表示不限。 */ event => setSessionDays(Number(event.target.value))}
+                  aria-label="最近消息时间范围"
+                  className="h-7 rounded-lg border border-slate-200 bg-white px-1.5 text-xs text-slate-600 outline-none focus:border-brand-400"
+                >
+                  <option value={0}>全部时间</option>
+                  <option value={1}>今天</option>
+                  <option value={7}>近 7 天</option>
+                  <option value={30}>近 30 天</option>
+                </select>
+                <button type="button" title="刷新会话" onClick={/* 当前回调处理用户交互或异步状态变化。 */ () => void reloadSessions(activeAccountID)} className="ml-auto rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                   <RefreshCw className="h-4 w-4" />
                 </button>
               </div>
@@ -142,7 +183,7 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
                 <ConversationListItem key={session.chat_id} session={session} active={session.chat_id === activeChatID} formatClock={formatClock} onSelect={/* 当前回调切换当前聊天。 */ () => setActiveChatID(session.chat_id)} onDelete={/* 当前回调打开会话删除确认框且不触发选择按钮。 */ () => openDeleteDialog(session)} deleteDisabled={sending && session.chat_id === activeChatID} />
               ))}
               {filteredSessions.length === 0 && <div className="px-6 py-16 text-center text-sm text-slate-400">当前账号暂无匹配会话</div>}
-              {hasMoreContacts && !search && !unreadOnly && <div className="flex justify-center p-4">
+              {hasMoreContacts && !search && !unreadOnly && minAIReplyCount === 0 && sessionDays === 0 && <div className="flex justify-center p-4">
                 <button type="button" onClick={/* 当前回调处理用户交互或异步状态变化。 */ () => void loadMoreContacts()} disabled={contactsLoading}
                   className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-500 shadow-sm hover:border-brand-200 hover:text-brand-600 disabled:opacity-50">
                   {contactsLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{contactsLoading ? '正在加载' : '加载更多历史联系人'}
@@ -162,11 +203,28 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
           </div>
         ) : selectedSession ? (
           <>
-            <div className="flex h-20 shrink-0 items-start border-b border-slate-200 bg-white px-5 pt-4">
+            <div className="flex h-20 shrink-0 items-start gap-3 border-b border-slate-200 bg-white px-5 pt-4">
               <div className="min-w-0">
                 <div className="truncate text-sm font-black text-slate-950">{selectedSession.peer_name || selectedSession.peer_user_id}</div>
                 <div className="mt-0.5 flex flex-col text-xs text-slate-500"><span>用户 ID：</span><span className="truncate">{selectedSession.peer_user_id}</span></div>
               </div>
+              {/* 头部 AI 标记与逐条跳转：总数来自会话摘要，可选项只覆盖已加载消息。 */}
+              {(selectedSession.ai_reply_count ?? 0) > 0 && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[10px] font-bold text-accent-800" title="本会话 AI 自动回复总条数">AI 回复 {selectedSession.ai_reply_count}</span>
+                  <select
+                    value=""
+                    onChange={/* 选择一条 AI 回复即滚动定位到该消息。 */ event => jumpToAIMessage(event.target.value)}
+                    aria-label="跳转到 AI 回复"
+                    className="h-7 max-w-[11rem] rounded-lg border border-slate-200 bg-white px-1.5 text-[11px] text-slate-600 outline-none focus:border-brand-400"
+                  >
+                    <option value="">跳到第几条（已加载 {loadedAIMessages.length}）</option>
+                    {loadedAIMessages.map(/* message 是当前可跳转的 AI 回复。 */ (message, index) => (
+                      <option key={message.message_key} value={message.message_key}>{`第 ${index + 1} 条 · ${messageTime(message.sent_at)}`}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <span className={`ml-auto rounded-full px-2.5 py-1 text-[10px] font-bold ${activeAccount?.runtime_state === 'online' ? 'bg-success-50 text-success-700' : 'bg-slate-100 text-slate-500'}`}>
                 {activeAccount?.runtime_state === 'online' ? '账号在线' : '账号离线'}
               </span>
@@ -210,7 +268,7 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
                 // bareMessage 表示媒体与商品消息自带视觉样式，不再套文本气泡背景。
                 const bareMessage = message.message_type === 'item' || message.message_type === 'image' || message.message_type === 'video' || message.message_type === 'audio';
                 return (
-                  <MessageBubble key={message.message_key} role={outgoing ? 'outgoing' : 'incoming'} author={author} authorBadge={showAIBadge ? <span className={`px-1.5 py-0.5 text-[9px] font-bold ${CHIP_TONE_STYLES.ai}`}>AI</span> : undefined} avatar={avatar} timestamp={messageTime(message.sent_at)} status={status} bare={bareMessage} tone={isAI ? 'ai' : 'default'} testId={`chat-message-${message.message_key}`}>
+                  <MessageBubble key={message.message_key} className={highlightedMessageKey === message.message_key ? 'rounded-2xl ring-2 ring-accent-400' : undefined} role={outgoing ? 'outgoing' : 'incoming'} author={author} authorBadge={showAIBadge ? <span className={`px-1.5 py-0.5 text-[9px] font-bold ${CHIP_TONE_STYLES.ai}`}>AI</span> : undefined} avatar={avatar} timestamp={messageTime(message.sent_at)} status={status} bare={bareMessage} tone={isAI ? 'ai' : 'default'} testId={`chat-message-${message.message_key}`}>
                     {message.message_type === 'item' ? (
                       <ItemMessageCard content={message.content} outgoing={outgoing} />
                     ) : message.message_type === 'image' ? (

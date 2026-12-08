@@ -27,6 +27,8 @@ export interface MessageBubbleProps {
   bare?: boolean;
   /** tone 是本人消息的气泡语气；对方与系统消息忽略该字段。 */
   tone?: MessageTone;
+  /** className 是外层容器的附加类名，供调用方做定位高亮等临时标记。 */
+  className?: string;
   /** contentClassName 是内容容器的额外样式。 */
   contentClassName?: string;
   /** testId 是测试定位标识。 */
@@ -44,12 +46,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   children,
   bare = false,
   tone = 'default',
+  className,
   contentClassName,
   testId,
 }) => {
   if (role === 'system') {
     return (
-      <div className="flex justify-center py-1" data-testid={testId}>
+      <div className={`flex justify-center py-1 ${className ?? ''}`} data-testid={testId}>
         <div className={`max-w-[82%] whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-center text-xs leading-5 text-slate-500 ${contentClassName ?? ''}`}>
           {children}
           {timestamp ? <div className="mt-1 text-[10px] text-slate-400">{timestamp}</div> : null}
@@ -62,7 +65,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const outgoing = role === 'outgoing';
 
   return (
-    <div className={`flex items-end gap-2.5 ${outgoing ? 'justify-end' : 'justify-start'}`} data-testid={testId}>
+    <div className={`flex items-end gap-2.5 ${outgoing ? 'justify-end' : 'justify-start'} ${className ?? ''}`} data-testid={testId}>
       {!outgoing && avatar ? <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-slate-200 ring-2 ring-white">{avatar}</div> : null}
       <div className={`max-w-[72%] ${outgoing ? 'items-end' : 'items-start'} flex flex-col`}>
         {author ? <div className="mb-1 flex items-center gap-1 px-1 text-[10px] font-semibold text-slate-400">{author}{authorBadge}</div> : null}

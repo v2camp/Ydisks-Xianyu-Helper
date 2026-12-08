@@ -35,6 +35,10 @@ export type UseChatResult = ChatFeatureState & {
   setSearch: React.Dispatch<React.SetStateAction<string>>;
   /** 更新未读筛选。 */
   setUnreadOnly: React.Dispatch<React.SetStateAction<boolean>>;
+  /** setMinAIReplyCount 设置会话列表的最小 AI 回复条数过滤。 */
+  setMinAIReplyCount: React.Dispatch<React.SetStateAction<number>>;
+  /** setSessionDays 设置会话列表的最近消息天数窗口。 */
+  setSessionDays: React.Dispatch<React.SetStateAction<number>>;
   /** 更新消息草稿。 */
   setDraft: React.Dispatch<React.SetStateAction<string>>;
   /** 更新表情选择器状态。 */
@@ -103,6 +107,10 @@ export const useChat = (): UseChatResult => {
   const [search, setSearch] = useState('');
   // unreadOnly 控制是否仅展示未读会话。
   const [unreadOnly, setUnreadOnly] = useState(false);
+  // minAIReplyCount 是会话列表的最小 AI 回复条数过滤，0 表示不限。
+  const [minAIReplyCount, setMinAIReplyCount] = useState(0);
+  // sessionDays 是会话列表的最近消息天数窗口，0 表示不限。
+  const [sessionDays, setSessionDays] = useState(0);
   // draft 保存待发送文本。
   const [draft, setDraft] = useState('');
   // pendingImage 保存等待用户确认的本地图片和临时预览地址。
@@ -583,7 +591,10 @@ export const useChat = (): UseChatResult => {
   // selectedSession 处理当前选择（ed会话）。
   const selectedSession = activeSessions.find(/* 当前回调处理集合中的单个元素。 */ session => session.chat_id === activeChatID);
   // filteredSessions 过滤后的会话列表，负责当前功能中的对应处理。
-  const filteredSessions = useMemo(/* 当前回调计算并缓存派生数据。 */ () => filterChatSessions(activeSessions, search, unreadOnly), [activeSessions, search, unreadOnly]);
+  const filteredSessions = useMemo(
+    /* 当前回调按关键词、未读、AI 回复条数与天数窗口过滤会话。 */ () => filterChatSessions(activeSessions, { search, unreadOnly, minAIReplyCount, days: sessionDays }),
+    [activeSessions, search, unreadOnly, minAIReplyCount, sessionDays],
+  );
   // unreadForAccount unreadFor账号，负责当前功能中的对应处理。
   const unreadForAccount = useCallback(/* 当前回调处理集合中的单个元素。 */ (accountID: string) => (sessionsByAccount[accountID] || []).reduce(/* 当前回调处理集合中的单个元素。 */ (sum, session) => sum + session.unread_count, 0), [sessionsByAccount]);
 
@@ -858,8 +869,8 @@ export const useChat = (): UseChatResult => {
 	}, []);
 
   return {
-    accounts, activeAccountID, activeSessions, selectedSession, activeAccount, messages, search, unreadOnly, draft, loading, messagesLoading, olderLoading, hasOlder, contactsLoading, hasMoreContacts: platformHasMoreContacts[activeAccountID] === true || storedHasMoreContacts[activeAccountID] === true, emojiOpen, sending, error, sendNotice, liveState, pendingImage,
-    activeChatID, filteredSessions, scrollRef, imageInputRef, setActiveAccountID, setActiveChatID, setSearch, setUnreadOnly, setDraft, setEmojiOpen,
+    accounts, activeAccountID, activeSessions, selectedSession, activeAccount, messages, search, unreadOnly, minAIReplyCount, sessionDays, draft, loading, messagesLoading, olderLoading, hasOlder, contactsLoading, hasMoreContacts: platformHasMoreContacts[activeAccountID] === true || storedHasMoreContacts[activeAccountID] === true, emojiOpen, sending, error, sendNotice, liveState, pendingImage,
+    activeChatID, filteredSessions, scrollRef, imageInputRef, setActiveAccountID, setActiveChatID, setSearch, setUnreadOnly, setMinAIReplyCount, setSessionDays, setDraft, setEmojiOpen,
 		reloadSessions, loadMoreContacts, loadOlderMessages, handleMessageScroll, handleSend, handleQuickReply, handleImage, handlePastedImages, confirmSendImage, closeImagePreview, retrySend, retryAvailable: Boolean(retryText || retryImage), deletingChatID, deleteError, deleteConversation, clearDeleteError, acceptOutgoingMessage, unreadForAccount,
     emojiURL, xianyuEmojis, renderXianyuText, formatClock, messageTime,
   };

@@ -40,3 +40,17 @@ describe('ConversationListItem', /* 当前测试组验证会话选择与悬停�
 		expect(onDelete).not.toHaveBeenCalled();
 	});
 });
+
+describe('ConversationListItem AI 标记', /* 用例组验证 AI 回复条数与暂停标记互不影响。 */ () => {
+  test('AI 回复条数大于零时展示计数徽标', /* 验证 0 条不占位、非零展示具体条数。 */ () => {
+    // session 是有 4 条 AI 回复的会话摘要。
+    const session: ChatSession = { account_id: 'acc', chat_id: 'c1', peer_user_id: 'b1', peer_name: '买家', item_title: '', item_image_url: '', last_message: '在', last_message_at: 1, unread_count: 0, ai_reply_count: 4 };
+    render(<ConversationListItem session={session} active={false} formatClock={/* 当前回调提供稳定时间文本。 */ () => '10:00'} onSelect={/* 当前回调保持选择操作为空。 */ () => {}} onDelete={/* 当前回调保持删除操作为空。 */ () => {}} />);
+    expect(screen.getByText('AI 4')).toBeTruthy();
+    cleanup();
+    // zero 是 AI 回复为 0 的会话摘要，不应出现徽标。
+    const zero: ChatSession = { ...session, chat_id: 'c2', ai_reply_count: 0 };
+    render(<ConversationListItem session={zero} active={false} formatClock={/* 当前回调提供稳定时间文本。 */ () => '10:00'} onSelect={/* 当前回调保持选择操作为空。 */ () => {}} onDelete={/* 当前回调保持删除操作为空。 */ () => {}} />);
+    expect(screen.queryByText(/^AI \d+$/)).toBeNull();
+  });
+});
