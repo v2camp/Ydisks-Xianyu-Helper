@@ -50,9 +50,9 @@
 /.worktree/
 
 # Local agent working data (session notes and memory, never part of the deliverable)
-# 项目级 skill 是可共享的交付物，随仓库入库；其余本地状态仍忽略。
-/.workbuddy/*
-!/.workbuddy/skills/
+# skill 源码在 docs/skills/；.workbuddy/skills 与 .agents/skills 只是本地发行软链，不入库。
+/.workbuddy/
+/.agents/
 
 # Brainstorming visual companion scratch (mockup fragments only render inside its server)
 /.superpowers/
