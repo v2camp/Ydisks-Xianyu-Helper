@@ -54,4 +54,9 @@ describe('PendingActionCard', /* 当前测试组验证确认卡片的可操作�
     expect((screen.getByRole('button', { name: '确认执行' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '取消' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  test('待确认动作展示剩余有效期', /* 当前测试验证倒计时文案随基准时间变化。 */ () => {
+    render(<PendingActionCard action={{ ...pendingAction, expiresAt: 1_000 + 125_000 }} onConfirm={vi.fn()} onCancel={vi.fn()} now={1_000} />);
+    expect(screen.getByText('2 分钟后过期')).toBeTruthy();
+  });
 });

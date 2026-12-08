@@ -137,9 +137,15 @@ const buildIntegrationsState = (overrides: Partial<UserIntegrationsState> = {}):
 /** renderOpsAgent 渲染运营页并注入真实旧 QQ 通道区，覆盖折叠后按需渲染入口。 */
 const renderOpsAgent = (): ReturnType<typeof render> => render(<OpsAgent QQCommandChannel={QQCommandChannelSection} />);
 
-/** expandQQSection 展开旧 QQ 命令通道折叠区，触发按需组件渲染。 */
+/** openSidePanel 展开通道与接入设置抽屉，通道状态与旧 QQ 区都在抽屉内。 */
+const openSidePanel = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: '通道与接入设置' }));
+};
+
+/** expandQQSection 在抽屉内展开旧 QQ 命令通道折叠区，触发按需组件渲染。 */
 const expandQQSection = (): void => {
-  fireEvent.click(screen.getByText('QQ 命令通道（现有）'));
+  openSidePanel();
+  fireEvent.click(screen.getByText('QQ 命令通道'));
 };
 
 afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
@@ -153,31 +159,43 @@ beforeEach(/* 当前回调重置各 Hook 替身的默认返回值。 */ () => {
 });
 
 describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、运行中禁用、确认卡片与通道状态。 */ () => {
-  test('渲染今日线程、消息、输入框、通道选择器与免授权开关', /* 当前测试验证页面主体结构。 */ () => {
+  test('渲染今日线程、消息、输入区与免授权开关', /* 当前测试验证页面主体结构。 */ () => {
     renderOpsAgent();
-    expect(screen.getByText(todayLabel)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '运营 Agent' })).toBeTruthy();
+    expect(screen.getAllByTestId('thread-date-item').length).toBeGreaterThan(0);
     expect(screen.getByText('管理员消息')).toBeTruthy();
-    expect(screen.getByPlaceholderText('输入消息，Enter 发送')).toBeTruthy();
-    expect(screen.getByTestId('channel-selector')).toBeTruthy();
+    expect(screen.getByPlaceholderText('输入指令，Enter 发送')).toBeTruthy();
     expect(screen.getByRole('switch', { name: '免授权执行' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '刷新会话列表' })).toBeTruthy();
   });
 
-  test('选中历史线程时输入框禁用并显示历史只读提示', /* 当前测试验证历史线程只读。 */ () => {
-    threadsHook.mockReturnValue(buildThreadsState({ selectedThread: historicalThread, messages: [], pendingActions: [] }));
+  test('选中历史线程时输入框禁用并提示切回今天', /* 当前测试验证历史线程只读与回到今天的入口。 */ () => {
+    // selectThread 是线程切换回调替身，用于断言回到今天按钮接线。
+    const selectThread = vi.fn();
+    threadsHook.mockReturnValue(buildThreadsState({ selectedThread: historicalThread, messages: [], pendingActions: [], selectThread }));
     renderOpsAgent();
     // input 是历史线程下的输入框，必须禁用并给出只读提示。
     const input = screen.getByPlaceholderText('历史会话只读') as HTMLTextAreaElement;
     expect(input.disabled).toBe(true);
+    expect(screen.getByText('历史会话只读，切回今天才能继续对话')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '回到今天' }));
+    expect(selectThread).toHaveBeenCalledWith(todayThread);
   });
 
-  test('Agent 运行中显示处理提示、禁用发送并允许取消', /* 当前测试验证运行中互斥与取消入口。 */ () => {
+  test('Agent 运行中给出处理状态、保留输入并允许停止', /* 当前测试验证运行中互斥与停止入口。 */ () => {
     // cancelTurn 是取消回合回调替身，用于断言按钮接线。
     const cancelTurn = vi.fn().mockResolvedValue(true);
-    threadsHook.mockReturnValue(buildThreadsState({ agentStatus: 'running', cancelTurn }));
+    // send 是发送回调替身，用于断言运行中回车不发送。
+    const send = vi.fn().mockResolvedValue(true);
+    threadsHook.mockReturnValue(buildThreadsState({ agentStatus: 'running', cancelTurn, send }));
     renderOpsAgent();
-    expect(screen.getByText('Agent 正在处理（可取消）')).toBeTruthy();
-    expect((screen.getByPlaceholderText('输入消息，Enter 发送') as HTMLTextAreaElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: '取消当前回合' }));
+    expect(screen.getByText('处理中')).toBeTruthy();
+    // input 是运行中的输入框：仍可编辑草稿，但不能发送。
+    const input = screen.getByPlaceholderText('输入指令，Enter 发送') as HTMLTextAreaElement;
+    expect(input.disabled).toBe(false);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '停止生成' }));
     expect(cancelTurn).toHaveBeenCalledTimes(1);
   });
 
@@ -198,16 +216,30 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     expect(screen.getAllByText('免授权已开启：所有风险动作将直接执行并写入审计').length).toBeGreaterThan(0);
   });
 
-  test('通道选择器显示 Web 可用与后续接入通道', /* 当前测试验证通道状态展示。 */ () => {
+  test('通道抽屉展示 Web 可用与后续接入通道', /* 当前测试验证通道状态展示。 */ () => {
     renderOpsAgent();
+    openSidePanel();
     expect(screen.getByTestId('channel-web').textContent).toContain('可用');
     expect(screen.getByTestId('channel-qq').textContent).toContain('后续接入');
     expect(screen.getByTestId('channel-wecom').textContent).toContain('后续接入');
   });
 
-  test('保留旧 QQ 命令通道折叠区', /* 当前测试验证旧 QQ 会话与配置仍在页面内。 */ async () => {
+  test('空会话展示预置指令并把点击内容填回输入框', /* 当前测试验证空态引导只填入草稿，不直接发送。 */ () => {
+    // setDraft 是草稿更新替身，用于断言预置指令填回输入框。
+    const setDraft = vi.fn();
+    // send 是发送回调替身，预置指令不得触发发送。
+    const send = vi.fn();
+    threadsHook.mockReturnValue(buildThreadsState({ messages: [], pendingActions: [], setDraft, send }));
     renderOpsAgent();
-    expect(screen.getByText('QQ 命令通道（现有）')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '做一次今日巡检，汇总需要我处理的异常' }));
+    expect(setDraft).toHaveBeenCalledWith('做一次今日巡检，汇总需要我处理的异常');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test('保留旧 QQ 命令通道折叠区', /* 当前测试验证旧 QQ 会话与配置仍在抽屉内。 */ async () => {
+    renderOpsAgent();
+    openSidePanel();
+    expect(screen.getByText('QQ 命令通道')).toBeTruthy();
     await expandQQSection();
     expect(screen.getByTestId('qq-panel')).toBeTruthy();
   });

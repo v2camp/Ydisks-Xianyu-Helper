@@ -195,6 +195,7 @@ describe('frontend navigation routing', () => {
     const opsAgent = readFrontendFile('app/features/ops-agent/pages/OpsAgent.tsx'); /* opsAgent 表示运营 Agent 页源码。 */
     const opsAgentQQChannel = readFrontendFile('app/features/ops-agent/components/QQCommandChannelSection.tsx'); /* opsAgentQQChannel 表示运营 Agent 页按需加载的旧 QQ 命令通道区源码。 */
     const settingsConstants = readFrontendFile('app/features/settings/constants.ts'); /* settingsConstants 表示设置页字段白名单。 */
+    const opsAgentPanel = readFrontendFile('app/features/ops-agent/components/OpsSidePanel.tsx'); /* opsAgentPanel 表示运营页通道设置抽屉源码。 */
 
     expect(registry).not.toContain('启用入站命令');
     expect(registry).not.toContain("'qqbot.commands_enabled'");
@@ -202,8 +203,10 @@ describe('frontend navigation routing', () => {
     expect(settingsConstants).toContain('OPS_AGENT_SETTING_KEYS');
     expect(settingsConstants).toContain("'qqbot.commands_enabled'");
     expect(settingsConstants).toContain("'qqbot.command_openids'");
-    // 入站命令配置随旧 QQ 折叠区拆到运营 feature 的按需分片，运营页仍负责挂载该折叠区。
-    expect(opsAgent).toContain('QQ 命令通道（现有）');
+    // 入站命令配置随旧 QQ 折叠区拆到运营 feature 的按需分片，运营页把该折叠区挂进通道设置抽屉。
+    expect(opsAgent).toContain('OpsSidePanel');
+    expect(opsAgent).toContain('QQCommandChannel={QQCommandChannel}');
+    expect(opsAgentPanel).toContain('QQ 命令通道');
     expect(opsAgentQQChannel).toContain("'qqbot.commands_enabled'");
     expect(opsAgentQQChannel).toContain("'qqbot.command_openids'");
     expect(opsAgentQQChannel).toContain('启用运营 Agent（QQ 入站）');

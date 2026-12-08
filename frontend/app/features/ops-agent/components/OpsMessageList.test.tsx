@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup,fireEvent,render,screen } from '@testing-library/react';
-import { afterEach,describe,expect,test,vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { OpsMessageList } from './OpsMessageList';
-import type { OpsPendingActionView,OpsThreadMessageView } from '../models';
+import type { OpsPendingActionView, OpsThreadMessageView } from '../models';
 
 // adminMessage 是管理员发出的消息，应展示在右侧。
 const adminMessage: OpsThreadMessageView = { id: 3, threadId: 1, actor: 'admin', content: '帮我发货', status: 'sent', pendingActionId: 0, createdAt: 1_700_000_300_000 };
@@ -18,7 +18,7 @@ const pendingAction: OpsPendingActionView = {
 
 afterEach(/* 当前回调隔离每个用例创建的 DOM。 */ () => cleanup());
 
-describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片关联与加载更早消息。 */ () => {
+describe('OpsMessageList', /* 当前测试组验证消息方向、卡片关联、复制与空会话引导。 */ () => {
   test('管理员右、Agent 左、系统居中并渲染关联确认卡片', /* 当前测试验证消息对齐与卡片挂载。 */ () => {
     // onConfirm 是确认回调替身。
     const onConfirm = vi.fn();
@@ -35,6 +35,8 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片�
     expect(screen.getByTestId('ops-message-admin').className).toContain('justify-end');
     expect(screen.getByTestId('ops-message-agent').className).toContain('justify-start');
     expect(screen.getByTestId('ops-message-system').className).toContain('justify-center');
+    expect(screen.getByText('运营 Agent')).toBeTruthy();
+    expect(screen.getByText('AI')).toBeTruthy();
     expect(screen.getByTestId('pending-action-card')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
     expect(onConfirm).toHaveBeenCalledWith(5);
@@ -59,6 +61,18 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片�
     expect(screen.getByText('**不渲染**')).toBeTruthy();
   });
 
+  test('Agent 回复可一键复制并给出成功反馈', /* 当前测试验证复制按钮写入剪贴板后切换为已复制。 */ async () => {
+    // writeText 是剪贴板替身，用于断言复制内容。
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(
+      <OpsMessageList messages={[agentMessage]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '复制回复' }));
+    expect(await screen.findByRole('button', { name: '已复制回复' })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('请确认发货');
+  });
+
   test('有流式内容时渲染临时气泡与执行过程折叠区', /* 当前测试验证流式阶段的可视化。 */ () => {
     render(
       <OpsMessageList
@@ -78,6 +92,7 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片�
     expect(screen.getByTestId('ops-message-streaming')).toBeTruthy();
     expect(screen.getByTestId('ops-turn-trace')).toBeTruthy();
     expect(screen.getByText('正在查询')).toBeTruthy();
+    expect(screen.getByText('正在生成')).toBeTruthy();
   });
 
   test('流式内容为空时不渲染临时气泡', /* 当前测试验证空闲态不出现空气泡。 */ () => {
@@ -96,6 +111,26 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片�
     expect(screen.queryByTestId('ops-turn-trace')).toBeNull();
   });
 
+  test('只有工具步骤没有正文时展示正在思考', /* 当前测试验证工具执行早于正文时的等待提示。 */ () => {
+    render(
+      <OpsMessageList
+        messages={[adminMessage]}
+        pendingActions={[]}
+        hasMore={false}
+        onLoadOlder={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        streaming={{
+          content: '',
+          seq: 0,
+          tools: [{ name: 'order_list', callId: 'c1', argsSummary: '', resultSummary: '', status: 'running', durationMs: 0 }],
+        }}
+      />,
+    );
+    expect(screen.getByText('正在思考')).toBeTruthy();
+    expect(screen.queryByTestId('ops-message-streaming')).toBeNull();
+  });
+
   test('有待加载历史时展示加载更早入口', /* 当前测试验证分页入口。 */ () => {
     // onLoadOlder 是加载更早消息回调替身。
     const onLoadOlder = vi.fn();
@@ -109,12 +144,35 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片�
         onCancel={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '加载更早' }));
+    fireEvent.click(screen.getByRole('button', { name: '加载更早消息' }));
     expect(onLoadOlder).toHaveBeenCalledTimes(1);
   });
 
-  test('空消息展示空态', /* 当前测试验证无消息时的提示。 */ () => {
-    render(<OpsMessageList messages={[]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByText('暂无消息')).toBeTruthy();
+  test('空会话展示首屏引导并可点选预置指令', /* 当前测试验证空态文案与指令填回。 */ () => {
+    // onPickPrompt 是预置指令点击回调替身。
+    const onPickPrompt = vi.fn();
+    render(
+      <OpsMessageList messages={[]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} onPickPrompt={onPickPrompt} />,
+    );
+    expect(screen.getByText('把店铺运营交给对话')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '检查卡密低库存的卡券组，给出补货优先级' }));
+    expect(onPickPrompt).toHaveBeenCalledWith('检查卡密低库存的卡券组，给出补货优先级');
+  });
+
+  test('线程分隔行展示日期与只读标记', /* 当前测试验证线程上下文标识。 */ () => {
+    render(
+      <OpsMessageList
+        messages={[adminMessage]}
+        pendingActions={[]}
+        hasMore={false}
+        threadLabel="今天"
+        readOnlyHint
+        onLoadOlder={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('今天')).toBeTruthy();
+    expect(screen.getByText('只读')).toBeTruthy();
   });
 });

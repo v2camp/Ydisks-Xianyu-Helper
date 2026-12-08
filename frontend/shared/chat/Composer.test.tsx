@@ -97,4 +97,26 @@ describe('Composer', /* 用例组验证输入、快捷键、组合态与发送�
     fireEvent.paste(textarea);
     expect(onPaste).toHaveBeenCalledTimes(1);
   });
+  test('生成中把发送键换成停止键且回车不发送', /* 验证忙碌态只暴露中断入口。 */ () => {
+    // onSend 是发送动作的替身。
+    const onSend = vi.fn();
+    // onStop 是中断动作的替身。
+    const onStop = vi.fn();
+    render(<Composer value="继续补充" onChange={vi.fn()} onSend={onSend} onStop={onStop} busy />);
+    expect(screen.queryByRole('button', { name: '发送消息' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '停止生成' }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText('生成中，可随时停止')).toBeTruthy();
+  });
+
+  test('接近字数上限时展示计数', /* 验证计数只在接近上限时出现。 */ () => {
+    // short 是远低于上限的正文渲染结果。
+    renderComposer({ value: '短文本', maxLength: 100 });
+    expect(screen.queryByText('4/100')).toBeNull();
+    cleanup();
+    render(<Composer value={'x'.repeat(90)} onChange={vi.fn()} onSend={vi.fn()} maxLength={100} />);
+    expect(screen.getByText('90/100')).toBeTruthy();
+  });
 });
