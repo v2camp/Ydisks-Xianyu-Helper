@@ -51,4 +51,3 @@ func (a *AutomationRules) AddRunStep(ctx context.Context, step AutomationRunStep
 		step.Step, step.ActionType, step.Status, step.Error, step.LatencyMS)
 	return err
 }
-

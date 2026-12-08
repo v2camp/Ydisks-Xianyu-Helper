@@ -25,7 +25,7 @@ func TestNotificationPureMappings(t *testing.T) {
 		EventAutomationOrderCreated: "拍下改价", EventAutomationOrderPaid: "付款发货", EventAutomationBuyerReviewed: "评价赠品",
 		EventAutomationReviewMissingTimeout: "求评价", EventManualDeliveryResult: "手动发货结果",
 		EventManualInterventionRequired: "需要人工处理", EventBusinessSilence: "业务静默",
-		EventSystemError:                "账号异常（未分类）", "": "通知", "custom": "custom",
+		EventSystemError: "账号异常（未分类）", "": "通知", "custom": "custom",
 	}
 	// event、want 表示当前事件及预期展示标签。
 	for event, want := range eventCases {

@@ -61,13 +61,13 @@ const (
 type NotificationEvent struct {
 	AccountID string
 	// Scope 是事件作用域；空值按 tenant 处理，兼容既有调用方。
-	Scope     string
-	Type      string
-	Level     string
-	Title     string
-	Body      string
-	Fields    map[string]string
-	Time      time.Time
+	Scope  string
+	Type   string
+	Level  string
+	Title  string
+	Body   string
+	Fields map[string]string
+	Time   time.Time
 	// SubscriptionFallbackTypes 保存兼容旧订阅配置的候选类别；只参与渠道过滤，不改变实际入队类别和通知展示。
 	SubscriptionFallbackTypes []string
 }

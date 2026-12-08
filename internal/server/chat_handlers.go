@@ -454,7 +454,8 @@ func (s *Server) chatWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownsAccount 封装owns账号业务协调。
-func (s *Server) ownsAccount(r *http.Request, accountID string) bool {	if accountID == "" {
+func (s *Server) ownsAccount(r *http.Request, accountID string) bool {
+	if accountID == "" {
 		return false
 	}
 	// sess 用于本次流程后续判断的sess
