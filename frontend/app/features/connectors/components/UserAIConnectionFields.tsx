@@ -1,20 +1,18 @@
-import { Check,Eye,EyeOff,RefreshCw,Sparkles,Zap } from 'lucide-react';
+import { Check,Eye,EyeOff,RefreshCw,Zap } from 'lucide-react';
 import React,{ useCallback,useState } from 'react';
-import { StatusBadge } from '../../../../shared/ui/StatusBadge';
 import type { SystemSettings } from '../api';
 import { fetchUserAIModels,testUserAIConnection } from '../api';
-import { isAIReady } from '../state';
 
-/** UserAIConnectionCardProps 描述用户级 AI 模型与密钥卡的受控输入。 */
-interface UserAIConnectionCardProps {
+/** UserAIConnectionFieldsProps 描述用户级 AI 模型与密钥内容的受控输入；卡片外壳由页面提供。 */
+interface UserAIConnectionFieldsProps {
   /** settings 是当前用户的集成配置草稿。 */
   settings: SystemSettings;
   /** onChange 在任一字段变化后写回草稿补丁。 */
   onChange: (patch: Partial<SystemSettings>) => void;
 }
 
-/** UserAIConnectionCard 渲染当前用户的 AI API 地址、密钥、模型与连接测试。 */
-export const UserAIConnectionCard: React.FC<UserAIConnectionCardProps> = ({ settings, onChange }) => {
+/** UserAIConnectionFields 渲染当前用户的 AI API 地址、密钥、模型与连接测试。 */
+export const UserAIConnectionFields: React.FC<UserAIConnectionFieldsProps> = ({ settings, onChange }) => {
   // showKey 控制 API Key 是否明文显示。
   const [showKey, setShowKey] = useState(false);
   // models 保存模型目录读取结果。
@@ -25,8 +23,8 @@ export const UserAIConnectionCard: React.FC<UserAIConnectionCardProps> = ({ sett
   const [testLoading, setTestLoading] = useState(false);
   // testMessage 保存连接测试的成功或失败提示。
   const [testMessage, setTestMessage] = useState<{ /** 提示类型。 */ type: 'success' | 'error'; /** 提示正文。 */ text: string } | null>(null);
-  // ready 表示当前草稿是否已具备模型与密钥。
-  const ready = isAIReady(settings);
+  // keyConfigured 表示服务端已保存 API Key；归一后该标记为布尔，只有为真才提示「已配置」。
+  const keyConfigured = settings.ai_api_key_configured === true;
 
   // loadModels 使用当前草稿读取模型目录。
   const loadModels = useCallback(/* 读取回调只在用户点击时触发。 */ async () => {
@@ -61,18 +59,7 @@ export const UserAIConnectionCard: React.FC<UserAIConnectionCardProps> = ({ sett
   }, [settings.ai_api_key, settings.ai_api_url, settings.ai_model]);
 
   return (
-    <div className="ios-card rounded-xl p-6 bg-white space-y-5">
-      <div className="flex items-start gap-2">
-        <div className="p-1.5 rounded-lg bg-brand-500 text-white mt-0.5"><Sparkles className="w-4 h-4" /></div>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-sm font-bold text-gray-800">AI 模型与密钥</h4>
-            <StatusBadge tone={ready ? 'ready' : 'missing'} testId="user-ai-status">{ready ? '已就绪' : '未配置'}</StatusBadge>
-          </div>
-          <p className="text-xs text-gray-500 mt-0.5">当前用户的闲鱼账号共用这份模型配置；密钥只加密保存在本机。</p>
-        </div>
-      </div>
-
+    <>
       <div className="space-y-3">
         <label className="block text-sm font-bold text-gray-800" htmlFor="user-ai-api-url">API 地址</label>
         <input
@@ -94,7 +81,7 @@ export const UserAIConnectionCard: React.FC<UserAIConnectionCardProps> = ({ sett
             type={showKey ? 'text' : 'password'}
             value={String(settings.ai_api_key || '')}
             onChange={/* 输入变化写回 API Key 草稿；该值只存在于会话状态。 */ event => onChange({ ai_api_key: event.target.value })}
-            placeholder={settings.ai_api_key_configured === true ? '已配置，如需替换请输入新密钥' : 'sk-...'}
+            placeholder={keyConfigured ? '已配置，如需替换请输入新密钥' : 'sk-...'}
             className="w-full ios-input px-4 py-3 pr-12 rounded-xl font-mono text-sm"
           />
           <button
@@ -106,6 +93,9 @@ export const UserAIConnectionCard: React.FC<UserAIConnectionCardProps> = ({ sett
             {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
+        {keyConfigured && (
+          <p className="text-xs text-gray-500">服务端已保存密钥且仅本机加密存储，页面不回显明文；留空保存表示保持原值，填新值则覆盖。</p>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -145,6 +135,6 @@ export const UserAIConnectionCard: React.FC<UserAIConnectionCardProps> = ({ sett
         {models.length > 0 && <p className="text-xs text-gray-500 flex items-center gap-1"><Check className="w-3.5 h-3.5 text-success-500" />已读取 {models.length} 个模型</p>}
         {testMessage && <p className={`text-xs ${testMessage.type === 'success' ? 'text-success-600' : 'text-danger-500'}`}>{testMessage.text}</p>}
       </div>
-    </div>
+    </>
   );
 };

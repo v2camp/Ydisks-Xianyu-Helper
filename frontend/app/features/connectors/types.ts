@@ -103,6 +103,8 @@ export interface ConnectorsState {
   channels: NotificationChannel[];
   // loading 表示渠道列表是否正在加载。
   loading: boolean;
+  // loadError 是渠道列表读取失败的用户可见文案。
+  loadError: string;
   // showModal 表示渠道编辑弹窗是否打开。
   showModal: boolean;
   // editing 是当前正在编辑的渠道，新增时为空。
@@ -113,6 +115,8 @@ export interface ConnectorsState {
   testingId: string;
   // toast 是当前待展示的操作提示。
   toast: NotificationToast | null;
+  // testedTypes 记录本次会话内测试发送成功的渠道类型，供收起态展示「已验证」。
+  testedTypes: Record<string, boolean>;
   // savedCredentialKeys 是当前编辑渠道已保存的凭据键名，只含键名不含值，供弹窗提示留空沿用。
   savedCredentialKeys: string[];
   // form 是当前渠道编辑表单值。
@@ -121,8 +125,8 @@ export interface ConnectorsState {
   setForm: Dispatch<SetStateAction<NotificationForm>>;
   // loadChannels 刷新通知渠道列表。
   loadChannels: () => Promise<void>;
-  // openCreate 打开新建渠道弹窗。
-  openCreate: () => void;
+  // openCreate 打开新建渠道弹窗；传入 type 时带着该渠道类型进入。
+  openCreate: (type?: NotificationChannelType) => void;
   // openEdit 打开已有渠道编辑弹窗。
   openEdit: (channel: NotificationChannel) => Promise<void>;
   // closeModal 关闭弹窗并取消当前保存请求。

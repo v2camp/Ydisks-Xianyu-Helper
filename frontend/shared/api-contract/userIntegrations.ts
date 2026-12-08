@@ -1,5 +1,5 @@
 // userIntegrations 公开当前本地用户集成配置的共享传输适配；具体页面只消费它导出的函数与模型。
-import { normalizeUserIntegrationSettingsUpdate } from './settings';
+import { normalizeUserIntegrationSettingsResponse, normalizeUserIntegrationSettingsUpdate } from './settings';
 import { contractClient,runContractRequest } from './client';
 import type { RequestControlOptions } from '../http/client';
 
@@ -20,8 +20,12 @@ export interface AIConnectionTestResult {
 }
 
 /** 获取当前用户的 AI、QQ 与 SMTP 集成配置；敏感键只返回 configured 标记。 */
-export const getUserIntegrations = async (options?: RequestControlOptions): Promise<UserIntegrationSettings> =>
-  runContractRequest(/* signal 控制用户集成配置读取的取消和超时。 */ signal => contractClient.GET('/api/v1/settings/user/integrations', { signal }), options) as unknown as Promise<UserIntegrationSettings>;
+export const getUserIntegrations = async (options?: RequestControlOptions): Promise<UserIntegrationSettings> => {
+  // response 是服务端以字符串编码全部设置值的原始响应。
+  const response = await runContractRequest(/* signal 控制用户集成配置读取的取消和超时。 */ signal => contractClient.GET('/api/v1/settings/user/integrations', { signal }), options);
+  // 在传输边界完成类型归一，页面才能用布尔与数值语义判定「已配置」「已就绪」。
+  return normalizeUserIntegrationSettingsResponse(response as unknown as Record<string, string | number | boolean>) as unknown as UserIntegrationSettings;
+};
 
 /** 保存当前用户的 AI、QQ 与 SMTP 集成配置，敏感键在传输层转换为三态命令。 */
 export const updateUserIntegrations = async (settings: UserIntegrationSettings, options?: RequestControlOptions): Promise<{ /** success 表示保存是否完成。 */ success: boolean }> => {

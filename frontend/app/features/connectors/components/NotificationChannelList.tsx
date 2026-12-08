@@ -17,10 +17,14 @@ export interface NotificationChannelListProps {
   onToggleEnabled: (channel: NotificationChannel) => void | Promise<void>;
   // onTest 发送指定渠道的测试通知。
   onTest: (channel: NotificationChannel) => void | Promise<void>;
+  // variant 决定列表外壳：card 自带卡片与空态，embedded 嵌在折叠卡正文内使用。
+  variant?: 'card' | 'embedded';
+  // emptyText 是 card 变体在空列表时展示的提示文案。
+  emptyText?: string;
 }
 
 // NotificationChannelList 渲染渠道摘要、启用状态和操作按钮。
-export const NotificationChannelList: React.FC<NotificationChannelListProps> = ({ channels, testingId, onEdit, onDelete, onToggleEnabled, onTest }) => {
+export const NotificationChannelList: React.FC<NotificationChannelListProps> = ({ channels, testingId, onEdit, onDelete, onToggleEnabled, onTest, variant = 'card', emptyText = '还没有配置任何通知渠道' }) => {
   // findChannel 从按钮数据属性中查找对应渠道。
   const findChannel = (event: React.MouseEvent<HTMLButtonElement>): NotificationChannel | null => channels.find(
     // channel 是当前待匹配的渠道数据。
@@ -50,29 +54,23 @@ export const NotificationChannelList: React.FC<NotificationChannelListProps> = (
     const channel = findChannel(event);
     if (channel) void onDelete(channel);
   };
-  // renderChannel 渲染单个通知渠道卡片。
+  // renderChannel 渲染单个通知渠道行。
   const renderChannel = (channel: NotificationChannel) => {
     // meta 是当前渠道类型的静态展示配置。
     const meta = notificationChannelTypes[channel.type] || notificationChannelTypes.webhook;
     // Icon 是当前渠道类型对应的图标组件。
     const Icon = meta.icon;
     return (
-      <div key={channel.id} className="ios-card rounded-xl p-5 bg-white flex items-center gap-4">
-        <div className="w-11 h-11 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0"><Icon className="w-5 h-5 text-gray-600" /></div>
+      <div
+        key={channel.id}
+        className={variant === 'card' ? 'ios-card rounded-xl p-5 bg-white flex items-center gap-4' : 'rounded-xl border border-gray-100 bg-gray-50/60 p-4 flex items-center gap-3'}
+      >
+        <div className="w-11 h-11 rounded-xl bg-white border border-gray-100 flex items-center justify-center flex-shrink-0"><Icon className="w-5 h-5 text-gray-600" /></div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="font-bold text-gray-900 truncate">{channel.name}</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">{meta.label}</span>
             {!channel.enabled && <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-400 font-medium">已停用</span>}
-          </div>
-          <div className="text-xs text-gray-500 mt-1 truncate">
-            {meta.fields.map(
-              // field 是当前渠道摘要需要读取的配置字段。
-              field => channel.config?.[field.key],
-            ).filter(Boolean).map(
-              // value 是渠道配置中非空的摘要值。
-              (value, index) => <span key={index} className="mr-3">{String(value).length > 40 ? `${String(value).slice(0, 40)}…` : String(value)}</span>,
-            )}
           </div>
           <div className="text-xs text-gray-400 mt-1 truncate">订阅：{notificationEventSummary(channel.event_types)}</div>
         </div>
@@ -91,7 +89,9 @@ export const NotificationChannelList: React.FC<NotificationChannelListProps> = (
   };
 
   if (channels.length === 0) {
-    return <div className="ios-card rounded-xl p-12 bg-white text-center"><Bell className="w-12 h-12 text-gray-300 mx-auto mb-4" /><p className="text-gray-500 font-medium">还没有配置任何通知渠道</p><p className="text-gray-400 text-sm mt-1">点击右上角「新建渠道」开始配置</p></div>;
+    // 折叠卡正文自己承担空态提示，嵌入变体不再重复渲染一层空卡片。
+    if (variant === 'embedded') return null;
+    return <div className="ios-card rounded-xl p-12 bg-white text-center"><Bell className="w-12 h-12 text-gray-300 mx-auto mb-4" /><p className="text-gray-500 font-medium">{emptyText}</p><p className="text-gray-400 text-sm mt-1">点击「新建渠道」开始配置</p></div>;
   }
   return <div className="space-y-3">{channels.map(renderChannel)}</div>;
 };

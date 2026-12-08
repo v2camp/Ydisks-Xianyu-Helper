@@ -389,12 +389,14 @@ func assertDashboardCardValueIsNumeric(t *testing.T, page playwright.Page, error
 	card := page.Locator(fmt.Sprintf("div.ios-card:has-text('%s')", title)).First()
 	// valueNode 是卡片内的数值节点。
 	valueNode := card.Locator("h3").First()
+	// waitErr 是等待数值节点挂载的失败原因；超时通常意味着卡片结构或标题文案已变。
 	if waitErr := valueNode.WaitFor(playwright.LocatorWaitForOptions{State: playwright.WaitForSelectorStateAttached, Timeout: playwright.Float(float64(e2eNavigateTimeout.Milliseconds()))}); waitErr != nil {
 		failE2EWithScreenshot(t, page, fmt.Sprintf("等待统计卡 %q 失败: %v", title, waitErr))
 	}
 	// 数据异步加载，轮询到数值呈现数字为止；空文本说明字段未取到值。
 	deadline := time.Now().Add(e2eNavigateTimeout)
 	for time.Now().Before(deadline) {
+		// text、textErr 是该轮读取到的数值文本与读取失败原因。
 		text, textErr := valueNode.InnerText()
 		if textErr == nil && e2eNumericText.MatchString(strings.TrimSpace(text)) {
 			assertNoE2EConsoleErrors(t, page, errors)
@@ -402,6 +404,7 @@ func assertDashboardCardValueIsNumeric(t *testing.T, page playwright.Page, error
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	// actual 是超时后最后一次读到的文本，用于失败截图时的定位信息。
 	actual, _ := valueNode.InnerText()
 	failE2EWithScreenshot(t, page, fmt.Sprintf("统计卡 %q 数值非数字: %q（疑似字段名不匹配渲染成空）", title, strings.TrimSpace(actual)))
 }
@@ -620,8 +623,9 @@ func assertConnectorsPage(t *testing.T, page playwright.Page, errors *e2eConsole
 	// 两个分区同页证明通知渠道与支撑渠道的集成凭据都能从同一入口维护。
 	waitE2EForText(t, page, "通知渠道", e2eNavigateTimeout)
 	waitE2EForText(t, page, "当前用户的集成配置", e2eNavigateTimeout)
-	// 保存条在集成配置读取完成后才挂载，这里按超时等待，避免把「加载中」误判为配置区缺失。
-	waitE2EForText(t, page, "保存集成配置", e2eNavigateTimeout)
+	// 全部配置卡默认收起，标题与状态徽章就是入口本身；保存条随卡片展开才出现，这里不再按保存条断言。
+	waitE2EForText(t, page, "AI 模型与密钥", e2eNavigateTimeout)
+	waitE2EForText(t, page, "邮件发送（SMTP）", e2eNavigateTimeout)
 }
 
 // assertMCPServiceCardFlow 断言系统设置页的 MCP 服务卡已挂载，并完成一次启用与令牌生成动线。
@@ -707,7 +711,8 @@ func TestE2ENumericText(t *testing.T) {
 		"NaN":       false,
 		"--":        false,
 	}
-	for input, want := range cases {
+	for /* input、want 是当前样例文本与其应得的判定结果。 */ input, want := range cases {
+		// got 是该样例文本的实际判定结果。
 		if got := e2eNumericText.MatchString(strings.TrimSpace(input)); got != want {
 			t.Fatalf("数值判据 %q = %v，期望 %v", input, got, want)
 		}

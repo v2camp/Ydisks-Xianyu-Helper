@@ -1,4 +1,5 @@
 import { Bell,Mail,MessageCircle,Send as Telegram,Webhook } from 'lucide-react';
+import type { StatusBadgeTone } from '../../../shared/ui/tokens';
 import type { NotificationChannel,NotificationChannelType,NotificationEventType,SystemSettings } from './api';
 import type { ConnectorMeta } from './registry';
 import type { NotificationChannelMeta,NotificationEventMeta,NotificationForm,NotificationPayload } from './types';
@@ -209,3 +210,62 @@ export const connectorReady = (connector: ConnectorMeta, settings: SystemSetting
 // isAIReady 判断当前用户的集成配置是否已具备可用的 AI 模型与密钥。
 export const isAIReady = (settings: SystemSettings): boolean =>
   String(settings.ai_model || '').trim() !== '' && settings.ai_api_key_configured === true;
+
+// smtpReady 判断当前用户是否具备可发信的 SMTP 配置：服务器与登录邮箱非空，且密码已保存或本次新填。
+export const smtpReady = (settings: SystemSettings): boolean =>
+  String(settings.smtp_server ?? '').trim() !== '' &&
+  String(settings.smtp_user ?? '').trim() !== '' &&
+  (settings.smtp_password_configured === true || String(settings.smtp_password ?? '').trim() !== '');
+
+// AI_INTEGRATION_KEYS 是「AI 模型与密钥」配置卡独立保存时提交的键集合。
+export const AI_INTEGRATION_KEYS: readonly string[] = ['ai_api_url', 'ai_api_key', 'ai_model'];
+// QQ_BOT_INTEGRATION_KEYS 是「QQ 机器人」配置卡独立保存时提交的键集合；入站命令开关归运营 Agent 页维护。
+export const QQ_BOT_INTEGRATION_KEYS: readonly string[] = ['qqbot.app_id', 'qqbot.app_secret'];
+// SMTP_INTEGRATION_KEYS 是「邮件发送（SMTP）」配置卡独立保存时提交的键集合。
+export const SMTP_INTEGRATION_KEYS: readonly string[] = [
+  'smtp_server', 'smtp_port', 'smtp_user', 'smtp_password', 'smtp_from_name', 'smtp_from_address', 'smtp_use_tls', 'smtp_use_ssl',
+];
+
+/**
+ * pickIntegrationSettings 从集成配置草稿中取出指定配置卡的键。
+ * 只取草稿真实存在的键：服务端不回显的敏感明文因此不会被误当成「清空」提交，
+ * 未偏离该卡范围的键也不会被顺带覆盖。空串敏感键保留，表示用户显式清空。
+ */
+export const pickIntegrationSettings = (settings: SystemSettings, keys: readonly string[]): SystemSettings => {
+  // patch 是该配置卡本次独立保存的载荷。
+  const patch: SystemSettings = {};
+  for (const /* key 是当前配置卡声明的设置键。 */ key of keys) {
+    if (Object.prototype.hasOwnProperty.call(settings, key)) patch[key] = settings[key];
+  }
+  return patch;
+};
+
+// NotificationTypeStatus 描述某类通知渠道在收起状态下展示的状态。
+export interface NotificationTypeStatus {
+  // tone 是状态徽章的语义色。
+  tone: StatusBadgeTone;
+  // text 是状态徽章文案。
+  text: string;
+  // summary 是收起行展示的实例摘要。
+  summary: string;
+}
+
+// channelTypeStatus 按该类型的渠道实例推导收起状态：未配置、已配置（全停用）、已启用、本次会话已验证。
+export const channelTypeStatus = (channels: NotificationChannel[], tested: boolean): NotificationTypeStatus => {
+  // enabledCount 是该类型处于启用状态的渠道条数。
+  const enabledCount = channels.filter(
+    // channel 是当前待统计的渠道实例。
+    channel => channel.enabled,
+  ).length;
+  // summary 是该类型实例名称摘要；无实例时给出可操作提示。
+  const summary = channels.length === 0
+    ? '尚无该类型渠道，展开后可新建'
+    : channels.map(
+      // channel 是当前待汇总的渠道实例。
+      channel => channel.name,
+    ).join('、');
+  if (tested) return { tone: 'ready', text: '已验证', summary };
+  if (channels.length === 0) return { tone: 'missing', text: '未配置', summary };
+  if (enabledCount > 0) return { tone: 'ready', text: `已启用 ${enabledCount} 条`, summary };
+  return { tone: 'warning', text: `已配置 ${channels.length} 条 · 全部停用`, summary };
+};

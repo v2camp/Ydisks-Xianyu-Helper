@@ -55,8 +55,56 @@ export const SENSITIVE_USER_INTEGRATION_SETTING_KEYS = new Set([
   'qqbot.app_secret',
 ]);
 
+/** BOOLEAN_USER_INTEGRATION_SETTING_KEYS 是服务端以字符串存储、UI 必须按布尔消费的用户集成键。 */
+export const BOOLEAN_USER_INTEGRATION_SETTING_KEYS = new Set([
+  'smtp_use_tls',
+  'smtp_use_ssl',
+  'qqbot.commands_enabled',
+]);
+
+/** NUMBER_USER_INTEGRATION_SETTING_KEYS 是服务端以字符串存储、UI 必须按数字消费的用户集成键。 */
+export const NUMBER_USER_INTEGRATION_SETTING_KEYS = new Set(['smtp_port']);
+
 /** isUserIntegrationSettingKey 判断设置键是否属于用户集成配置。 */
 export const isUserIntegrationSettingKey = (key: string): boolean => USER_INTEGRATION_SETTING_KEYS.has(key);
+
+/**
+ * toSettingBoolean 把服务端可能返回的字符串、数字或布尔值统一判定为布尔。
+ * 只有 true、1、"true"、"1" 视为开启；其余（含空串与 "false"）一律视为关闭。
+ */
+const toSettingBoolean = (value: unknown): boolean => value === true || value === 1 || value === '1' || String(value).toLowerCase() === 'true';
+
+/**
+ * normalizeUserIntegrationSettingsResponse 把用户集成配置响应归一为 UI 可直接判定的类型。
+ * 服务端该接口把全部设置值编码为字符串，若直接透传，`configured === true`、
+ * `smtp_use_tls !== false` 一类判定会在回显时全部落空，表现为「保存后状态丢失」。
+ * 归一范围：`*_configured` 派生标记、声明的布尔键、声明的数值键；其余键保持原样。
+ */
+export const normalizeUserIntegrationSettingsResponse = (
+  raw: Record<string, string | number | boolean> | null | undefined,
+): Record<string, string | number | boolean> => {
+  // normalized 是不修改原始响应的结果副本。
+  const normalized: Record<string, string | number | boolean> = {};
+  for (const /* key、value 是当前待归一的设置键与原始值。 */ [key, value] of Object.entries(raw ?? {})) {
+    if (value === null || value === undefined) continue;
+    if (key.endsWith('_configured')) {
+      normalized[key] = toSettingBoolean(value);
+      continue;
+    }
+    if (BOOLEAN_USER_INTEGRATION_SETTING_KEYS.has(key)) {
+      normalized[key] = toSettingBoolean(value);
+      continue;
+    }
+    if (NUMBER_USER_INTEGRATION_SETTING_KEYS.has(key)) {
+      // port 是归一后的端口号；非法值不落成 NaN，直接丢弃以便 UI 使用默认值。
+      const port = Number(value);
+      if (Number.isFinite(port) && port > 0) normalized[key] = port;
+      continue;
+    }
+    normalized[key] = value;
+  }
+  return normalized;
+};
 
 // QQ 连接器就绪判定使用的设置键：连接器注册表仍是连接器页的 UI 权威，这里只公开跨 feature 的只读判定。
 export const QQ_CONNECTOR_READY_KEYS = {

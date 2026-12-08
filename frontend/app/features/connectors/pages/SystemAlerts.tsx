@@ -82,7 +82,7 @@ const SystemAlerts: React.FC = () => {
           description="仅管理员可见；只订阅实例级事件，不影响租户通知渠道。"
         />
         <div className="flex justify-end">
-          <button type="button" onClick={channels.openCreate} className="ios-btn-primary flex items-center gap-2 rounded-xl px-5 py-2.5 font-bold">
+          <button type="button" onClick={/* 打开系统告警渠道新建弹窗。 */ () => channels.openCreate()} className="ios-btn-primary flex items-center gap-2 rounded-xl px-5 py-2.5 font-bold">
             <Plus className="h-4 w-4" />
             新建渠道
           </button>

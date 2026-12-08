@@ -1,7 +1,7 @@
 import { expect,test } from 'vitest';
 import type { NotificationChannel } from './api';
 import { qqBotConnector } from './registry';
-import { buildNotificationPayload,connectorReady,credentialKeysOf,emptyNotificationForm,isCurrentNotificationRequest,normalizeNotificationForm,notificationChannelTypes,notificationErrorMessage,notificationEventSummary,notificationEvents,validateNotificationForm } from './state';
+import { buildNotificationPayload,channelTypeStatus,connectorReady,credentialKeysOf,emptyNotificationForm,isAIReady,isCurrentNotificationRequest,normalizeNotificationForm,notificationChannelTypes,notificationErrorMessage,notificationEventSummary,notificationEvents,pickIntegrationSettings,smtpReady,validateNotificationForm } from './state';
 import type { NotificationForm } from './types';
 
 // createForm 创建通知渠道校验使用的最小表单对象。
@@ -139,4 +139,43 @@ test('凭据清除意图在载荷上表现为空串、缺省提交即保留',
     expect(buildNotificationPayload(createForm({ credentialAction: 'clear' })).config).toEqual({ server_url: 'https://api.day.app', device_key: '' });
     // 清除意图不写回表单状态，取消勾选后重新保存仍提交原值。
     expect(clearForm.config).toEqual({ chat_id: '-100123' });
+  });
+
+// 单卡保存必须只带本卡真实存在的键：服务端不回显的敏感明文不能被误判为「清空」，其他卡的编辑也不能被顺带覆盖。
+test('单卡载荷只收窄到本卡存在的键',
+  // 载荷测试覆盖缺省敏感键、显式清空与其他卡键三种边界。
+  () => {
+    // aiKeys 是 AI 配置卡声明的键。
+    const aiKeys = ['ai_api_url', 'ai_api_key', 'ai_model'];
+    expect(pickIntegrationSettings({ ai_api_url: 'https://api.example.com/v1', ai_model: 'demo', smtp_server: 'smtp.example.com' }, aiKeys))
+      .toEqual({ ai_api_url: 'https://api.example.com/v1', ai_model: 'demo' });
+    // 用户主动清空敏感键时该键存在且为空串，必须提交以便服务端删除。
+    expect(pickIntegrationSettings({ ai_api_key: '' }, aiKeys)).toEqual({ ai_api_key: '' });
+    expect(pickIntegrationSettings({}, aiKeys)).toEqual({});
+  });
+
+// SMTP 就绪判定要求服务器与登录邮箱非空，且密码已保存或本次新填。
+test('SMTP 就绪判定覆盖缺密码、已配置与新填三类状态',
+  // 就绪测试验证发件配置的必需组合。
+  () => {
+    expect(smtpReady({})).toBe(false);
+    expect(smtpReady({ smtp_server: 'smtp.example.com', smtp_user: 'a@b.com' })).toBe(false);
+    expect(smtpReady({ smtp_server: 'smtp.example.com', smtp_user: 'a@b.com', smtp_password_configured: true })).toBe(true);
+    expect(smtpReady({ smtp_server: 'smtp.example.com', smtp_user: 'a@b.com', smtp_password: 'secret' })).toBe(true);
+    expect(isAIReady({ ai_model: 'demo', ai_api_key_configured: true })).toBe(true);
+    expect(isAIReady({ ai_model: 'demo', ai_api_key_configured: 'true' as never })).toBe(false);
+  });
+
+// 渠道类型收起状态由实例数量、启用数量与本次会话测试结果共同推导。
+test('渠道类型状态区分未配置、全部停用、已启用与已验证',
+  // 状态测试覆盖四种收起态文案与语义色。
+  () => {
+    // enabledChannel 是启用中的 Bark 渠道实例。
+    const enabledChannel = { id: 'c1', name: '我的 Bark', type: 'bark', config: {}, enabled: true } as NotificationChannel;
+    // disabledChannel 是停用的 Bark 渠道实例。
+    const disabledChannel = { ...enabledChannel, id: 'c2', name: '备用 Bark', enabled: false } as NotificationChannel;
+    expect(channelTypeStatus([], false)).toEqual({ tone: 'missing', text: '未配置', summary: '尚无该类型渠道，展开后可新建' });
+    expect(channelTypeStatus([disabledChannel], false)).toEqual({ tone: 'warning', text: '已配置 1 条 · 全部停用', summary: '备用 Bark' });
+    expect(channelTypeStatus([enabledChannel, disabledChannel], false)).toEqual({ tone: 'ready', text: '已启用 1 条', summary: '我的 Bark、备用 Bark' });
+    expect(channelTypeStatus([enabledChannel], true)).toEqual({ tone: 'ready', text: '已验证', summary: '我的 Bark' });
   });
