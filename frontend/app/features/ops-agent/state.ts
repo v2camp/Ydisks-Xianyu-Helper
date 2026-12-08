@@ -142,3 +142,107 @@ export const parseOpsEventFrame = (frame: unknown): OpsEventFrame | null => {
   }
   return null;
 };
+
+/** WEEKDAY_LABELS 是按 Date.getDay() 索引的中文星期名。 */
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/** parseThreadDate 把 YYYY-MM-DD 线程日期解析为本地零点；格式不符返回 null。 */
+const parseThreadDate = (threadDate: string): Date | null => {
+  // matched 是日期正则的匹配结果，包含年、月、日三段文本。
+  const matched = /^(\d{4})-(\d{2})-(\d{2})$/.exec(threadDate);
+  if (!matched) return null;
+  // parsed 是按本地时区构造的日期，避免 UTC 解析让日期跨天。
+  const parsed = new Date(Number(matched[1]), Number(matched[2]) - 1, Number(matched[3]));
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+/** dayDistance 返回两个线程日期相差的自然日数；任一日期非法时返回 NaN。 */
+const dayDistance = (threadDate: string, today: string): number => {
+  // target 是线程日期解析结果，非法时为 null。
+  const target = parseThreadDate(threadDate);
+  // base 是今日日期解析结果，非法时为 null。
+  const base = parseThreadDate(today);
+  if (!target || !base) return Number.NaN;
+  return Math.round((base.getTime() - target.getTime()) / 86_400_000);
+};
+
+/** threadDateLabel 把线程日期渲染为「今天 / 昨天 / 12月7日 周日」；非法日期返回空串。 */
+export const threadDateLabel = (threadDate: string, today: string): string => {
+  // parsed 是线程日期的本地零点。
+  const parsed = parseThreadDate(threadDate);
+  if (!parsed) return '';
+  // distance 是与今日相差的自然日数，用来给出相对日期称谓。
+  const distance = dayDistance(threadDate, today);
+  if (distance === 0) return '今天';
+  if (distance === 1) return '昨天';
+  return `${parsed.getMonth() + 1}月${parsed.getDate()}日 ${WEEKDAY_LABELS[parsed.getDay()]}`;
+};
+
+/** threadDateTitle 把线程日期渲染为「12月7日 周日」；非法日期回退原文。 */
+export const threadDateTitle = (threadDate: string): string => {
+  // parsed 是线程日期的本地零点。
+  const parsed = parseThreadDate(threadDate);
+  if (!parsed) return threadDate;
+  return `${parsed.getMonth() + 1}月${parsed.getDate()}日 ${WEEKDAY_LABELS[parsed.getDay()]}`;
+};
+
+/** OpsThreadGroupKey 是线程分组的稳定标识。 */
+export type OpsThreadGroupKey = 'today' | 'recent' | 'older';
+
+/** OpsThreadGroup 是按时间远近聚合后的线程分组。 */
+export interface OpsThreadGroup {
+  /** key 是分组标识，供测试与样式映射使用。 */
+  key: OpsThreadGroupKey;
+  /** label 是分组标题文案。 */
+  label: string;
+  /** threads 是组内线程，按日期与主键倒序排列。 */
+  threads: OpsThreadView[];
+}
+
+/** THREAD_GROUP_LABELS 把分组标识映射为界面标题。 */
+const THREAD_GROUP_LABELS: Record<OpsThreadGroupKey, string> = {
+  today: '今天',
+  recent: '近 7 天',
+  older: '更早',
+};
+
+/** threadGroupKey 按与今日的自然日差归类：当天、近 7 天、更早；未来日期并入今天。 */
+const threadGroupKey = (threadDate: string, today: string): OpsThreadGroupKey => {
+  // distance 是与今日的自然日差；日期非法或为未来时归入今天分组，避免出现无标题的孤立项。
+  const distance = dayDistance(threadDate, today);
+  if (Number.isNaN(distance) || distance <= 0) return 'today';
+  return distance <= 7 ? 'recent' : 'older';
+};
+
+/** groupThreads 把线程按今天、近 7 天、更早聚合，组内与组间都按日期倒序。 */
+export const groupThreads = (threads: OpsThreadView[], today: string): OpsThreadGroup[] => {
+  // ordered 是按日期与主键倒序排列的线程副本。
+  const ordered = [...threads].sort(/* 排序回调先比日期再比主键，保证同一天内新线程在上。 */ (left, right) => {
+    // byDate 是两条线程日期的比较结果。
+    const byDate = right.threadDate.localeCompare(left.threadDate);
+    return byDate !== 0 ? byDate : right.id - left.id;
+  });
+  // buckets 按固定顺序收集分组，空分组不输出。
+  const buckets: Record<OpsThreadGroupKey, OpsThreadView[]> = { today: [], recent: [], older: [] };
+  for (const /* thread 是当前归类的线程。 */ thread of ordered) {
+    buckets[threadGroupKey(thread.threadDate, today)].push(thread);
+  }
+  return (Object.keys(buckets) as OpsThreadGroupKey[])
+    .filter(/* 过滤回调去掉空分组。 */ key => buckets[key].length > 0)
+    .map(/* 映射回调把分组桶转换为带标题的分组。 */ key => ({ key, label: THREAD_GROUP_LABELS[key], threads: buckets[key] }));
+};
+
+/** expiryLabel 把动作过期时间渲染为剩余时长；无过期限制返回空串。 */
+export const expiryLabel = (expiresAt: number, now: number): string => {
+  if (expiresAt <= 0) return '';
+  // remainingMs 是距过期还剩的毫秒数。
+  const remainingMs = expiresAt - now;
+  if (remainingMs <= 0) return '已过期';
+  // remainingSeconds 是向下取整的剩余秒数。
+  const remainingSeconds = Math.floor(remainingMs / 1000);
+  if (remainingSeconds < 60) return `${remainingSeconds} 秒后过期`;
+  // remainingMinutes 是向下取整的剩余分钟数。
+  const remainingMinutes = Math.floor(remainingSeconds / 60);
+  if (remainingMinutes < 60) return `${remainingMinutes} 分钟后过期`;
+  return `${Math.floor(remainingMinutes / 60)} 小时后过期`;
+};
