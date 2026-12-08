@@ -123,10 +123,13 @@ const buildIntegrationsState = (overrides: Partial<UserIntegrationsState> = {}):
   loading: false,
   loadError: '',
   saveState: 'idle',
+  saveScope: 'default',
   saveError: '',
+  saving: false,
   setSettings: vi.fn(),
   load: vi.fn(),
   save: vi.fn(),
+  saveStateFor: vi.fn<UserIntegrationsState['saveStateFor']>(() => 'idle'),
   resetSaveState: vi.fn(),
   ...overrides,
 });

@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import type { ChannelRequestOptions,MutationIDResponse,NotificationChannel,NotificationChannelEditorResponse,NotificationChannelRequest,OperationResponse } from './api';
+import type { ChannelRequestOptions,MutationIDResponse,NotificationChannel,NotificationChannelEditorResponse,NotificationChannelRequest,NotificationChannelType,OperationResponse } from './api';
 import { createNotificationChannel,createSystemAlertChannel,deleteNotificationChannel,deleteSystemAlertChannel,getNotificationChannel,getNotificationChannels,getSystemAlertChannel,getSystemAlertChannels,testNotificationChannel,testSystemAlertChannel,updateNotificationChannel,updateSystemAlertChannel } from './api';
 import { buildNotificationPayload,emptyNotificationForm,isCurrentNotificationRequest,normalizeNotificationForm,notificationErrorMessage,validateNotificationForm } from './state';
 import type { ConnectorsState,NotificationForm } from './types';
@@ -47,6 +47,8 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
   const [channels, setChannels] = useState<NotificationChannel[]>([]);
   // loading 表示通知渠道列表是否正在加载。
   const [loading, setLoading] = useState(true);
+  // loadError 保存渠道列表读取失败的用户可见文案；失败必须显式告知，不能退化成「没有渠道」。
+  const [loadError, setLoadError] = useState('');
   // showModal 表示渠道新建或编辑弹窗是否打开。
   const [showModal, setShowModal] = useState(false);
   // editing 保存当前正在编辑的渠道。
@@ -59,6 +61,8 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
   const [testingId, setTestingId] = useState('');
   // toast 保存当前短暂操作提示。
   const [toast, setToast] = useState<ConnectorsState['toast']>(null);
+  // testedTypes 记录本次会话内测试发送成功的渠道类型，用于收起态展示「已验证」。
+  const [testedTypes, setTestedTypes] = useState<Record<string, boolean>>({});
   // form 保存渠道编辑弹窗的当前表单。
   const [form, setForm] = useState<NotificationForm>(emptyNotificationForm);
   // channelGeneration 隔离渠道加载和刷新产生的旧响应。
@@ -105,6 +109,7 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
       const controller = new AbortController();
       channelAbort.current = controller;
       setLoading(true);
+      setLoadError('');
       try {
         // result 是当前用户的通知渠道列表响应。
         const result = await api.list({ signal: controller.signal });
@@ -113,6 +118,7 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
       } catch (error: unknown /* 渠道加载异常 */) {
         if (isCurrentNotificationRequest(generation, channelGeneration.current) && !controller.signal.aborted) {
           console.error('加载通知渠道失败', error);
+          setLoadError(notificationErrorMessage(error, '读取通知渠道失败，请重试'));
         }
       } finally {
         if (isCurrentNotificationRequest(generation, channelGeneration.current)) setLoading(false);
@@ -164,15 +170,15 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
     [],
   );
 
-  // openCreate 打开新建渠道表单并清理上一次编辑状态。
+  // openCreate 打开新建渠道表单并清理上一次编辑状态；type 用于从某类渠道卡直接带着类型进入。
   const openCreate = useCallback(
     // 新建回调重置表单并打开渠道弹窗。
-    () => {
+    (type?: NotificationChannelType) => {
       editorGeneration.current += 1;
       editorAbort.current?.abort();
       setEditing(null);
       setSavedCredentialKeys([]);
-      setForm(emptyNotificationForm());
+      setForm({ ...emptyNotificationForm(), ...(type ? { type } : {}) });
       setShowModal(true);
     },
     [],
@@ -346,7 +352,14 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
       actionAbort.current = controller;
       try {
         await api.test(channel.id, { signal: controller.signal });
-        if (isCurrentNotificationRequest(generation, actionGeneration.current)) showToast('success', '测试通知已发送，请检查对应渠道');
+        if (isCurrentNotificationRequest(generation, actionGeneration.current)) {
+          // 测试成功即该类渠道在本会话内可判定为「已验证」，收起态据此升级状态。
+          setTestedTypes(
+            // nextTestedTypes 记录本次成功的渠道类型。
+            current => ({ ...current, [channel.type]: true }),
+          );
+          showToast('success', '测试通知已发送，请检查对应渠道');
+        }
       } catch (error: unknown /* 测试通知异常 */) {
         if (isCurrentNotificationRequest(generation, actionGeneration.current) && !controller.signal.aborted) {
           showToast('error', notificationErrorMessage(error, '发送失败'));
@@ -359,7 +372,7 @@ const useChannelAdmin = (api: ChannelAdminAPI): ConnectorsState => {
   );
 
   return {
-    channels, loading, showModal, editing, saving, testingId, toast,
+    channels, loading, loadError, showModal, editing, saving, testingId, toast, testedTypes,
     savedCredentialKeys, form, setForm,
     loadChannels, openCreate, openEdit, closeModal, resetCredentialState, showToast,
     handleSave, handleDelete, handleToggleEnabled, handleTest,

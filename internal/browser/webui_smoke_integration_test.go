@@ -620,8 +620,9 @@ func assertConnectorsPage(t *testing.T, page playwright.Page, errors *e2eConsole
 	// 两个分区同页证明通知渠道与支撑渠道的集成凭据都能从同一入口维护。
 	waitE2EForText(t, page, "通知渠道", e2eNavigateTimeout)
 	waitE2EForText(t, page, "当前用户的集成配置", e2eNavigateTimeout)
-	// 保存条在集成配置读取完成后才挂载，这里按超时等待，避免把「加载中」误判为配置区缺失。
-	waitE2EForText(t, page, "保存集成配置", e2eNavigateTimeout)
+	// 全部配置卡默认收起，标题与状态徽章就是入口本身；保存条随卡片展开才出现，这里不再按保存条断言。
+	waitE2EForText(t, page, "AI 模型与密钥", e2eNavigateTimeout)
+	waitE2EForText(t, page, "邮件发送（SMTP）", e2eNavigateTimeout)
 }
 
 // assertMCPServiceCardFlow 断言系统设置页的 MCP 服务卡已挂载，并完成一次启用与令牌生成动线。

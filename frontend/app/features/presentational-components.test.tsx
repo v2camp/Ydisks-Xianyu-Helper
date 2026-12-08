@@ -6,7 +6,7 @@ import { CardIcon } from './cards/components/CardIcon';
 import { BatchPhaseIndicator } from './items/components/BatchPhaseIndicator';
 import { NotificationChannelList } from './connectors/components/NotificationChannelList';
 import { NotificationEventSelector } from './connectors/components/NotificationEventSelector';
-import { NotificationSmtpSettings } from './connectors/components/NotificationSmtpSettings';
+import { NotificationSmtpFields } from './connectors/components/NotificationSmtpFields';
 import { OrderFilterBar } from './orders/components/OrderFilterBar';
 import type { AutomationRunIssue,DeferredAutomationIssue } from './rules/api';
 import { AutomationIssuePanel } from './rules/components/AutomationIssuePanel';
@@ -44,9 +44,6 @@ const noopSmtpUpdate = (): void => undefined;
 // noopPasswordToggle 是静态渲染测试使用的密码显隐更新占位实现。
 const noopPasswordToggle = (): void => undefined;
 
-// noopSmtpSave 是静态渲染测试使用的 SMTP 保存占位实现。
-const noopSmtpSave = (): void => undefined;
-
 describe('前端纯展示组件', /* 当前回调处理无浏览器依赖的展示组件断言。 */ () => {
   test('卡密图标覆盖各交付类型', /* 当前回调处理库存图标类型分支。 */ () => {
     expect(render(<CardIcon type="text" />)).toContain('text-brand-500');
@@ -77,6 +74,9 @@ describe('前端纯展示组件', /* 当前回调处理无浏览器依赖的展�
     // empty 是没有配置渠道时的空状态静态 HTML。
     const empty = render(<NotificationChannelList channels={[]} testingId="" onEdit={noopChannelAction} onDelete={noopChannelAction} onToggleEnabled={noopChannelAction} onTest={noopChannelAction} />);
     expect(empty).toContain('还没有配置任何通知渠道');
+    // embeddedEmpty 是折叠卡内的空列表，空态由卡片正文承担，列表本身不渲染。
+    const embeddedEmpty = render(<NotificationChannelList channels={[]} testingId="" variant="embedded" onEdit={noopChannelAction} onDelete={noopChannelAction} onToggleEnabled={noopChannelAction} onTest={noopChannelAction} />);
+    expect(embeddedEmpty).toBe('');
     // channel 是覆盖配置摘要和停用展示的最小渠道对象。
     const channel: NotificationChannel = { id: 'channel-1', name: '测试 Bark', type: 'bark', config: { server_url: 'https://api.day.app', device_key: 'device-key' }, event_types: ['system_error'], enabled: false };
     // list 是渠道列表生成的静态 HTML。
@@ -87,19 +87,21 @@ describe('前端纯展示组件', /* 当前回调处理无浏览器依赖的展�
     expect(list).toContain('animate-spin');
   });
 
-  test('SMTP 设置面板覆盖密码显隐和保存中状态', /* 当前回调处理系统邮件配置的展示分支。 */ () => {
-    // smtp 是覆盖 TLS/SSL 和发件人回填的系统邮件配置。
+  test('SMTP 字段覆盖密码显隐、端口与传输方式回显', /* 当前回调处理当前用户邮件配置的展示分支。 */ () => {
+    // smtp 是覆盖 TLS/SSL 和发件人回填的用户级邮件配置；服务端以字符串返回布尔与端口，这里按归一后的类型构造。
     const smtp: SystemSettings = { smtp_server: 'smtp.example.com', smtp_port: 465, smtp_user: 'sender@example.com', smtp_password: 'secret', smtp_use_tls: false, smtp_use_ssl: true };
-    // hiddenMarkup 是密码隐藏且保存按钮可用时的静态 HTML。
-    const hiddenMarkup = render(<NotificationSmtpSettings smtp={smtp} setSmtp={noopSmtpUpdate} smtpSaving={false} showPassword={false} setShowPassword={noopPasswordToggle} onSave={noopSmtpSave} />);
+    // hiddenMarkup 是密码隐藏时的静态 HTML。
+    const hiddenMarkup = render(<NotificationSmtpFields smtp={smtp} setSmtp={noopSmtpUpdate} showPassword={false} setShowPassword={noopPasswordToggle} />);
     expect(hiddenMarkup).toContain('type="password"');
-    expect(hiddenMarkup).toContain('保存 SMTP 配置');
-    expect(hiddenMarkup).toContain('SMTP 邮件配置');
-    // savingMarkup 是密码显示且请求执行中的静态 HTML。
-    const savingMarkup = render(<NotificationSmtpSettings smtp={smtp} setSmtp={noopSmtpUpdate} smtpSaving showPassword setShowPassword={noopPasswordToggle} onSave={noopSmtpSave} />);
+    expect(hiddenMarkup).toContain('value="465"');
+    expect(hiddenMarkup).toContain('smtp.example.com');
+    // savingMarkup 是密码显示时的静态 HTML。
+    const savingMarkup = render(<NotificationSmtpFields smtp={smtp} setSmtp={noopSmtpUpdate} showPassword setShowPassword={noopPasswordToggle} />);
     expect(savingMarkup).toContain('type="text"');
-    expect(savingMarkup).toContain('保存中...');
-    expect(savingMarkup).toContain('disabled');
+    // 归一后的布尔值必须真实回显：STARTTLS 关闭、SSL 直连开启。
+    expect(hiddenMarkup).toContain('aria-label="启用 STARTTLS"');
+    expect(hiddenMarkup).not.toContain('aria-label="启用 STARTTLS" checked');
+    expect(hiddenMarkup).toContain('aria-label="启用 SSL 直连" checked');
   });
 
   test('自动化异常面板渲染运行异常和延迟任务操作', /* 当前回调处理人工核对面板的异常分支。 */ () => {
