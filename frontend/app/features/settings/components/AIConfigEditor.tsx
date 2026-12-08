@@ -13,10 +13,12 @@ export interface AIConfigEditorProps {
   settings: SystemSettings;
   /** onChange 更新系统配置草稿中的单个配置键。 */
   onChange: (patch: Partial<SystemSettings>) => void;
+  /** footer 是卡片底部的卡片级保存条槽位，由页面注入以保持本组件不感知保存流程。 */
+  footer?: React.ReactNode;
 }
 
 // AIConfigEditor 渲染 AI 客服三层配置表单与组合词语法速查，整块默认收起。
-export const AIConfigEditor: React.FC<AIConfigEditorProps> = ({ settings, onChange }) => {
+export const AIConfigEditor: React.FC<AIConfigEditorProps> = ({ settings, onChange, footer }) => {
   return (
     <SettingsDisclosure
       icon={FileJson}
@@ -37,6 +39,7 @@ export const AIConfigEditor: React.FC<AIConfigEditorProps> = ({ settings, onChan
         <PolicyConfigForm settings={settings} onChange={onChange} />
         <KnowledgeConfigForm settings={settings} onChange={onChange} />
         <ScopeConfigForm settings={settings} onChange={onChange} />
+        {footer}
       </div>
     </SettingsDisclosure>
   );

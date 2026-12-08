@@ -4,10 +4,12 @@ import {
   Sparkles,
   Zap
 } from 'lucide-react';
-import React, { useCallback,useState } from 'react';
+import React, { useCallback,useEffect,useState } from 'react';
 import { PageHeader } from '../../../../shared/ui/PageHeader';
 import { PageShell } from '../../../../shared/ui/PageShell';
 import { SaveBar } from '../../../../shared/ui/SaveBar';
+import { pickSettingsKeys } from '../state';
+import type { SystemSettings } from '../api';
 import type { SaveBarState } from '../../../../shared/ui/SaveBar';
 import { SectionHeader } from '../../../../shared/ui/SectionHeader';
 import { useSettings } from '../hooks';
@@ -25,6 +27,24 @@ export interface CustomerAgentProps {
   embedded?: boolean;
 }
 
+/** CardSaveResult 是一条卡片保存结果：标识卡片并记录是否成功。 */
+interface CardSaveResult {
+  /** id 是产生该结果的卡片标识。 */
+  id: ConfigCardID;
+  /** ok 表示本次提交是否成功。 */
+  ok: boolean;
+}
+
+/** ConfigCardID 是独立保存的配置卡片标识。 */
+type ConfigCardID = 'master' | 'scope' | 'mcp';
+
+/** CONFIG_CARD_KEYS 是每张卡各自可写的配置键；保存时只提交本卡的键，互不覆盖。 */
+const CONFIG_CARD_KEYS: Readonly<Record<ConfigCardID, readonly string[]>> = {
+  master: ['ai_master_enabled'],
+  scope: ['ai_scope_config', 'ai_knowledge_config', 'ai_policy_config'],
+  mcp: ['mcp.servers'],
+};
+
 // CustomerAgent 汇总客服 Agent 的 AI 总闸、接管范围、出站 MCP 工具、能力档位与接管历史；
 // 页级保存只提交 AI 行为字段，能力档位走自己的区块级保存条。模型与密钥在连接器页维护。
 const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = false }) => {
@@ -41,19 +61,65 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
     load: loadAgentSettings, updateDraft: updateAgentDraft, submit: submitAgentSettings, resetSaveMessage: resetAgentSaveMessage,
   } = useCustomerAgent();
 
-  // saveBarState 是页级保存条的四态，由一次保存的结果驱动，成功提示展示完毕后回落为空闲。
-  const [saveBarState, setSaveBarState] = useState<SaveBarState>('idle');
+  // baseline 是最近一次已加载或已保存的配置快照，用于判断哪张卡被改脏；null 表示尚未取得基准。
+  const [baseline, setBaseline] = useState<SystemSettings | null>(null);
+  // savingCard 是正在提交的卡片标识；同一时刻只允许一张卡提交，避免并发覆盖。
+  const [savingCard, setSavingCard] = useState<ConfigCardID | null>(null);
+  // cardResult 是最近一次卡片保存结果；成功提示展示 2 秒后清空。
+  const [cardResult, setCardResult] = useState<CardSaveResult | null>(null);
 
-  // handlePageSave 触发 AI 白名单配置保存，并把返回值映射为保存条的成功或失败态。
-  const handlePageSave = useCallback(/* 当前回调把保存请求的进展映射为保存条状态。 */ async () => {
-    setSaveBarState('saving');
-    // saved 是本次保存是否成功；失败时保存条常驻并提供重试入口。
-    const saved = await handleSave({ silentSuccess: true });
-    setSaveBarState(saved ? 'success' : 'error');
-  }, [handleSave]);
+  // 首次拿到配置、且加载结束后确立脏基准；刷新会把它置空以重新确立。
+  useEffect(/* 当前副作用在配置就绪时确立卡片脏基准。 */ () => {
+    if (!baseline && settings && !loading) setBaseline(settings);
+  }, [baseline, settings, loading]);
 
-  // settleSaveBar 在成功提示展示满 2 秒后把保存条复位为空闲待提交。
-  const settleSaveBar = useCallback(/* 当前回调在成功提示超时后把保存条复位为空闲。 */ () => setSaveBarState('idle'), []);
+  // isCardDirty 判断某张卡的内容是否与基准不同；无基准时一律视为未改。
+  const isCardDirty = useCallback(/* 当前回调按键集合判断卡片是否被改脏。 */ (id: ConfigCardID): boolean => {
+    if (!settings || !baseline) return false;
+    // current 和 saved 是草稿与基准的按键视图，避免对联合类型做字符串下标。
+    const current = settings as Record<string, unknown>;
+    // saved 是基准快照的按键视图。
+    const saved = baseline as Record<string, unknown>;
+    return CONFIG_CARD_KEYS[id].some(/* key 是当前比对的配置键。 */ key => current[key] !== saved[key]);
+  }, [settings, baseline]);
+
+  // saveCard 只提交该卡自己的配置键，成功后把该卡的基准推进到当前草稿。
+  const saveCard = useCallback(/* 当前回调提交单张卡的配置并刷新脏基准。 */ async (id: ConfigCardID): Promise<void> => {
+    if (!settings || savingCard) return;
+    setSavingCard(id);
+    setCardResult(null);
+    // saved 是本次提交是否成功；失败时该卡保存条常驻并提供重试。
+    const saved = await handleSave({ silentSuccess: true, onlyKeys: CONFIG_CARD_KEYS[id] });
+    setCardResult({ id, ok: saved });
+    if (saved) {
+      setBaseline(/* 只推进本卡的基准，其他卡保持脏状态。 */ previous => (
+        previous ? { ...previous, ...pickSettingsKeys(settings, CONFIG_CARD_KEYS[id]) } : settings
+      ));
+    }
+    setSavingCard(null);
+  }, [settings, savingCard, handleSave]);
+
+  // settleCard 在成功提示展示满 2 秒后清空该卡结果，让保存条回落为空闲。
+  const settleCard = useCallback(/* 当前回调清空最近一次卡片保存结果。 */ () => setCardResult(null), []);
+
+  // cardSaveBar 渲染卡片级保存条：未改且无反馈时不占位，改脏后才出现。
+  const cardSaveBar = (id: ConfigCardID, label: string): React.ReactNode => {
+    // state 是该卡保存条的四态：保存中优先，其次沿用最近一次提交结果。
+    const state: SaveBarState = savingCard === id ? 'saving' : (cardResult?.id === id ? (cardResult.ok ? 'success' : 'error') : 'idle');
+    if (state === 'idle' && !isCardDirty(id)) return null;
+    return (
+      <SaveBar
+        state={state}
+        onSave={/* 点击主按钮或失败态重试都重新提交本卡配置。 */ () => void saveCard(id)}
+        label={label}
+        scopeLabel={`${label}有未保存修改`}
+        successMessage="已保存"
+        errorMessage={/* 使用 Hook 捕获的具体失败原因，未取到时回落到通用文案。 */ saveError || '保存失败'}
+        sticky={false}
+        onSettled={settleCard}
+      />
+    );
+  };
 
   // refreshAll 同时刷新 AI 配置与能力档位；两块数据来源不同，只刷一块会让页面停在半新半旧的状态。
   const refreshAll = useCallback(/* 当前回调把页头刷新收敛为两次独立读取。 */ () => {
@@ -151,7 +217,11 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
         </SettingsDisclosure>
 
         {/* AI 客服可配置接管范围：边界/语料/策略三层 JSON，改完随 AI 配置保存即时生效。 */}
-        <AIConfigEditor settings={settings} onChange={/* patch 是 AI 客服配置编辑区写回的字段，合并进当前草稿。 */ patch => setSettings({ ...settings, ...patch })} />
+        <AIConfigEditor
+          settings={settings}
+          onChange={/* patch 是 AI 客服配置编辑区写回的字段，合并进当前草稿。 */ patch => setSettings({ ...settings, ...patch })}
+          footer={cardSaveBar('scope', '保存接管范围')}
+        />
 
         {/* AI 总闸：全局唯一总开关，关闭后所有账号的 AI 回复立即停止，不需要逐账号操作。 */}
         <SettingsDisclosure
@@ -176,10 +246,15 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
               </span>
             </span>
           </label>
+          {cardSaveBar('master', '保存 AI 总闸')}
         </SettingsDisclosure>
 
         {/* MCP 服务器列表：名称 + 服务地址行编辑，序列化到 mcp.servers JSON 字符串。 */}
-        <MCPServerList settings={settings} onChange={/* patch 是 MCP 列表写回的字段，合并进当前草稿。 */ patch => setSettings({ ...settings, ...patch })} />
+        <MCPServerList
+          settings={settings}
+          onChange={/* patch 是 MCP 列表写回的字段，合并进当前草稿。 */ patch => setSettings({ ...settings, ...patch })}
+          footer={cardSaveBar('mcp', '保存 MCP 工具')}
+        />
 
         {/* 能力档位：租户默认档位，未单独覆盖的账号按此生效；保存只提交档位本身。 */}
         <SettingsDisclosure
@@ -248,17 +323,6 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
           </div>
         </SettingsDisclosure>
       </div>
-
-      {/* 页级保存条：AI 配置只有一份草稿，提交动作与成功/失败反馈都在这里，不再用模态弹窗。 */}
-      <SaveBar
-        state={saveBarState}
-        onSave={/* 点击主按钮或失败态重试都重新提交同一份 AI 草稿。 */ () => void handlePageSave()}
-        label="保存 AI 配置"
-        errorMessage={/* 使用 Hook 捕获的具体失败原因，未取到时回落到保存条默认文案。 */ saveError || undefined}
-        successMessage="AI 配置已保存"
-        sticky={!embedded}
-        onSettled={settleSaveBar}
-      />
     </>,
   );
 };

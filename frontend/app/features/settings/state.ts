@@ -22,6 +22,18 @@ export const buildPersistableSettings = (settings: SystemSettings, scope: Settin
   ) as Partial<SystemSettings>;
 };
 
+/** pickSettingsKeys 从可持久化载荷中只取指定键，供「每张卡独立保存」裁剪提交范围。 */
+export const pickSettingsKeys = (payload: Partial<SystemSettings>, keys: readonly string[]): Partial<SystemSettings> => {
+  // record 是按键索引后的载荷视图，避免直接对联合类型做字符串下标。
+  const record = payload as Record<string, unknown>;
+  // result 是仅保留指定键的载荷。
+  const result: Record<string, unknown> = {};
+  for (const /* key 是当前待回填的配置键，只复制调用方明确声明的键。 */ key of keys) {
+    if (key in record) result[key] = record[key];
+  }
+  return result as Partial<SystemSettings>;
+};
+
 /** 校验登录凭据表单并返回用户可见错误。 */
 export const validateCredentials = (credentials: CredentialsForm): string => {
   // username 是去除首尾空白后的登录用户名。

@@ -24,6 +24,8 @@ export interface MCPServerListProps {
   settings: SystemSettings;
   /** onChange 更新系统配置草稿中的 mcp.servers 键。 */
   onChange: (patch: Partial<SystemSettings>) => void;
+  /** footer 是卡片底部的卡片级保存条槽位，由页面注入以保持本组件不感知保存流程。 */
+  footer?: React.ReactNode;
 }
 
 // isHttpUrl 判断字符串是否为合法的 http 或 https 绝对地址。
@@ -67,7 +69,7 @@ function createEmptyServer(): MCPServer {
 }
 
 // MCPServerList 渲染 MCP 服务器列表编辑区，替换原 JSON 占位输入；整块默认收起。
-export const MCPServerList: React.FC<MCPServerListProps> = ({ settings, onChange }) => {
+export const MCPServerList: React.FC<MCPServerListProps> = ({ settings, onChange, footer }) => {
   // raw 是当前 mcp.servers 配置原文，缺省空串。
   const raw = typeof settings['mcp.servers'] === 'string' ? settings['mcp.servers'] : '';
   // servers 是解析后的服务器行列表。
@@ -137,6 +139,7 @@ export const MCPServerList: React.FC<MCPServerListProps> = ({ settings, onChange
             </div>
           )}
         />
+        {footer}
       </div>
     </SettingsDisclosure>
   );

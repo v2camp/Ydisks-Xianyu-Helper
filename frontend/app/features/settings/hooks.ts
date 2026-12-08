@@ -5,6 +5,7 @@ import { getSystemSettings,updateLoginCredentials,updateSystemSettings,verifySes
 import { buildPersistableSettings,createCredentials,createCredentialsMessage,isCurrentSettingsRequest,isSettingsAbortError,settingsErrorMessage,validateCredentials } from './state';
 import type { CredentialsForm,CredentialsMessage,SettingsFeatureState,SettingsRequestStatus,SettingsScope } from './types';
 import { appDialog } from '../../../shared/ui/dialog';
+import { pickSettingsKeys } from './state';
 
 /** SCOPE_SAVED_LABELS 是各保存范围对应的成功提示文案，避免新增范围时回落到错误文案。 */
 const SCOPE_SAVED_LABELS: Readonly<Record<SettingsScope, string>> = {
@@ -17,6 +18,8 @@ const SCOPE_SAVED_LABELS: Readonly<Record<SettingsScope, string>> = {
 export interface SettingsSaveOptions {
   /** silentSuccess 为真时跳过成功弹窗，由调用方用内联提示自反馈（如 AI 设置页的保存条）；缺省保持弹窗反馈。 */
   silentSuccess?: boolean;
+  /** onlyKeys 限定本次提交的字段；缺省按 scope 白名单提交全部，供卡片级独立保存使用。 */
+  onlyKeys?: readonly string[];
 }
 
 /** 系统配置保存函数：返回值表示是否保存成功，便于调用方用内联提示替代弹窗。 */
@@ -147,8 +150,9 @@ export const useSettings = (scope: SettingsScope): UseSettingsResult => {
     setSaving(true);
     setSaveError('');
     try {
-      // payload 只包含当前 scope 白名单内的字段，保证系统页与 AI 页保存互不覆盖。
-      await updateSystemSettings(buildPersistableSettings(settings, scope), { signal: controller.signal });
+      // payload 先按 scope 白名单裁剪，再按调用方指定的键进一步收窄，保证卡片之间互不覆盖。
+      const payload = buildPersistableSettings(settings, scope);
+      await updateSystemSettings(options?.onlyKeys ? pickSettingsKeys(payload, options.onlyKeys) : payload, { signal: controller.signal });
       if (!isCurrentSettingsRequest(requestSequence.current, sequence, controller.signal)) return false;
       // 保存成功后按当前范围给出对应的中文成功提示；页面自管提示时跳过弹窗以免两次反馈。
       if (!options?.silentSuccess) await appDialog.alert(SCOPE_SAVED_LABELS[scope], { variant: 'success' });
