@@ -1,30 +1,23 @@
 import {
   Bot,
-  RefreshCw,
   Sparkles,
   Zap
 } from 'lucide-react';
 import React, { useCallback,useEffect,useState } from 'react';
-import { PageHeader } from '../../../../shared/ui/PageHeader';
-import { PageShell } from '../../../../shared/ui/PageShell';
 import { SaveBar } from '../../../../shared/ui/SaveBar';
 import { pickSettingsKeys } from '../state';
 import type { SystemSettings } from '../api';
 import type { SaveBarState } from '../../../../shared/ui/SaveBar';
-import { SectionHeader } from '../../../../shared/ui/SectionHeader';
 import { useSettings } from '../hooks';
 import { useCustomerAgent } from '../customerAgentHooks';
 import { AIConfigEditor } from '../components/AIConfigEditor';
-import { AgentTakeoverHistory } from '../components/AgentTakeoverHistory';
 import { MCPServerList } from '../components/MCPServerList';
 import { SettingsDisclosure } from '../components/SettingsDisclosure';
 
-/** CustomerAgentProps 描述客服 Agent 页可选的跨页跳转能力。 */
-export interface CustomerAgentProps {
+/** CustomerAgentPanelProps 描述聊天抽屉内客服配置面板的装配参数。 */
+export interface CustomerAgentPanelProps {
   /** onNavigate 由外层提供时，模型与凭据依赖行可跳转到连接器页。 */
   onNavigate?: (tab: string) => void;
-  /** embedded 为真时去掉页壳与接管历史，供聊天抽屉内嵌使用。 */
-  embedded?: boolean;
 }
 
 /** CardSaveResult 是一条卡片保存结果：标识卡片并记录是否成功。 */
@@ -45,9 +38,9 @@ const CONFIG_CARD_KEYS: Readonly<Record<ConfigCardID, readonly string[]>> = {
   mcp: ['mcp.servers'],
 };
 
-// CustomerAgent 汇总客服 Agent 的 AI 总闸、接管范围、出站 MCP 工具、能力档位与接管历史；
-// 页级保存只提交 AI 行为字段，能力档位走自己的区块级保存条。模型与密钥在连接器页维护。
-const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = false }) => {
+// CustomerAgentPanel 是聊天抽屉里的客服配置面板：AI 总闸、接管范围、出站 MCP 工具与能力档位。
+// 每张卡各自保存，权限与归属由聊天页的账号上下文承担。模型与密钥在连接器页维护。
+const CustomerAgentPanel: React.FC<CustomerAgentPanelProps> = ({ onNavigate }) => {
   // featureState 是 Settings Hook 提供的状态与动作集合，scope=ai 只保存 AI 行为字段。
   const {
     settings, loading, loadError, saveError,
@@ -121,12 +114,6 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
     );
   };
 
-  // refreshAll 同时刷新 AI 配置与能力档位；两块数据来源不同，只刷一块会让页面停在半新半旧的状态。
-  const refreshAll = useCallback(/* 当前回调把页头刷新收敛为两次独立读取。 */ () => {
-    loadSettings();
-    loadAgentSettings();
-  }, [loadAgentSettings, loadSettings]);
-
   // agentSaveBarState 是能力档位区块保存条的四态：保存中优先，其次沿用最近一次提交结果。
   const agentSaveBarState: SaveBarState = agentSaving
     ? 'saving'
@@ -152,50 +139,9 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
     );
   }
 
-  // shell 是页面外壳：独立页面保留页头，抽屉内嵌时只留内容并去掉接管历史。
-  const shell = (content: React.ReactNode): React.ReactNode => {
-    if (embedded) {
-      return <div className="space-y-3">{content}</div>;
-    }
-    return (
-      <PageShell>
-        <PageHeader
-          icon={Bot}
-          title="客服 Agent"
-          subtitle="AI 引擎与接管范围；被规则通道与运营 Agent 共用"
-          actions={(
-            <button
-              type="button"
-              onClick={refreshAll}
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl font-bold text-gray-700 flex items-center gap-2 transition-colors"
-            >
-              <RefreshCw className="w-4 h-4" />
-              刷新
-            </button>
-          )}
-        />
-        {content}
-      </PageShell>
-    );
-  };
-
-  return shell(
-    <>
-      {/* 会话区是页面主体：左会话列表、右只读消息，优先占据第一屏；内嵌时由抽屉自己的诊断页承担。 */}
-      {!embedded && (
-        <section className="space-y-4">
-          <SectionHeader
-            icon={Sparkles}
-            tone="indigo"
-            title="对话历史"
-            description="AI 接管过的会话与消息只读回放；接管次数为 AI 生成过回复的近似值"
-          />
-          <AgentTakeoverHistory />
-        </section>
-      )}
-
+  return (
+    <div className="space-y-3">
       {/* 设置区是附属配件：全部默认收起，展开后才占用空间。 */}
-      <div className="space-y-3">
         <SettingsDisclosure
           icon={Sparkles}
           title="模型与凭据"
@@ -322,9 +268,8 @@ const CustomerAgent: React.FC<CustomerAgentProps> = ({ onNavigate, embedded = fa
             )}
           </div>
         </SettingsDisclosure>
-      </div>
-    </>,
+    </div>
   );
 };
 
-export default CustomerAgent;
+export default CustomerAgentPanel;

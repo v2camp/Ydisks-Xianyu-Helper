@@ -43,12 +43,14 @@ describe('frontend navigation routing', () => {
     const app = readFrontendFile('app/shell/AuthenticatedShell.tsx'); /* app 表示认证后页面组合器源码。 */
     const lazyPageCount = (app.match(lazyPagePattern) || []).length; /* lazyPageCount 表示按路由懒加载的页面数量，期望值与页面清单长度一致。 */
 
-    expect(lazyPageCount).toBe(14);
+    // 清单覆盖 13 个页面与聊天抽屉内的客服配置面板，两者都必须保持懒加载。
+    expect(lazyPageCount).toBe(lazyPageNames.length);
     expect(app).toContain('const PageLoading: React.FC');
     expect(app).toContain('<Suspense fallback={<PageLoading />}>');
     expect(app).not.toContain("import Dashboard from '../../components/Dashboard'");
     expect(app).toContain("import('../features/dashboard/pages/Dashboard')");
-    expect(app).toContain("import('../features/settings/pages/CustomerAgent')");
+    // 客服配置改为聊天抽屉内的面板，不再是独立页面。
+    expect(app).toContain("import('../features/settings/components/CustomerAgentPanel')");
     expect(app).toContain("import('../features/ops-agent/pages/OpsAgent')");
     expect(app).toContain("import('../features/connectors/pages/NotificationCenter')");
     expect(app).toContain("import('../features/connectors/pages/SystemAlerts')");
@@ -110,23 +112,25 @@ describe('frontend navigation routing', () => {
 
     expect(app).toContain('const { isLoggedIn, isAdmin, signOut } = useSession();');
     expect(sessionProvider).toContain('setIsAdmin(response.is_admin === true)');
-    expect(app).toContain("const adminOnlyRoutes: readonly AppRoute[] = ['settings', 'customer-agent', 'system-alerts', 'ops-agent'];");
+    expect(app).toContain("const adminOnlyRoutes: readonly AppRoute[] = ['settings', 'system-alerts', 'ops-agent'];");
     expect(app).toContain('adminOnlyRoutes.includes(activeRoute)');
     expect(app).toContain('adminOnlyRoutes.includes(route)');
     expect(shell).toContain('isAdmin ? <Settings /> : <Dashboard />');
-    expect(shell).toContain('isAdmin ? <CustomerAgent onNavigate={onNavigate} /> : <Dashboard />');
+    // 客服配置不再有独立页面，壳层只在聊天抽屉里注入面板。
+    expect(shell).not.toContain("case 'customer-agent'");
     // 运营 Agent 属于管理员页面，壳层按管理员身份分流。
     expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQCommandChannel={QQCommandChannelSection} /> : <Dashboard />;");
     expect(sidebar).toContain('isAdmin = false');
     expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts'");
     expect(sidebar).toContain("{ id: 'settings', icon: Settings, label: '系统设置' }");
-    expect(sidebar).toContain("{ id: 'customer-agent', icon: Bot, label: '客服 Agent' }");
+    // 客服 Agent 入口已从侧边栏移除，配置改由聊天页抽屉承载。
+    expect(sidebar).not.toContain("id: 'customer-agent'");
     // 通知中心在通用菜单中，所有登录用户都可见。
     expect(sidebar).toContain("{ id: 'notifications', icon: Bell, label: '通知中心' },");
     // 运营 Agent 仍仅对管理员可见，但入口紧跟在在线聊天下方。
     expect(sidebar).toContain("{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }");
     expect(sidebar).toContain("{ id: 'chat', icon: MessageCircleMore, label: '在线聊天' },\n    ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),");
-    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }, { id: 'customer-agent', icon: Bot, label: '客服 Agent' }] : [])");
+    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }] : [])");
     expect(settingsHook).toContain('setLoadError');
     expect(settingsHook).toContain('buildPersistableSettings(settings, scope)');
     // 模型与密钥已迁到连接器页，系统设置 Hook 不再发起模型发现或连接测试。
@@ -137,15 +141,16 @@ describe('frontend navigation routing', () => {
   test('admin configuration pages each own a distinct route mapping', () => {
     const routes = readFrontendFile('app/router/routes.ts'); /* routes 表示路由映射源码。 */
 
-    expect(routes).toContain("'customer-agent'");
-    expect(routes).toContain("'/app/customer-agent': 'customer-agent'");
+    // 客服 Agent 不再有独立路由；配置随聊天页抽屉提供。
+    expect(routes).not.toContain("'customer-agent'");
+    expect(routes).not.toContain("'/app/customer-agent'");
     expect(routes).toContain("'/app/settings': 'settings'");
     expect(routes).toContain("'/app/ops-agent': 'ops-agent'");
-  } /* 测试回调断言系统设置、客服 Agent 与运营 Agent 各自拥有独立路由映射。 */);
+  } /* 测试回调断言系统设置与运营 Agent 各自拥有独立路由映射，客服 Agent 不再有独立路由。 */);
 
   test('inbound MCP service card is mounted on the system settings page', () => {
     const settings = readFrontendFile('app/features/settings/pages/Settings.tsx'); /* settings 表示系统设置页源码，用于确认入站 MCP 卡片已回归。 */
-    const customerAgent = readFrontendFile('app/features/settings/pages/CustomerAgent.tsx'); /* customerAgent 表示客服 Agent 页源码，用于确认入站卡片不再挂载。 */
+    const customerAgent = readFrontendFile('app/features/settings/components/CustomerAgentPanel.tsx'); /* customerAgent 表示聊天抽屉内的客服配置面板源码，用于确认入站卡片不再挂载。 */
 
     expect(settings).toContain("import { MCPServiceCard } from '../components/MCPServiceCard'");
     expect(settings).toContain('<MCPServiceCard />');
@@ -153,7 +158,7 @@ describe('frontend navigation routing', () => {
     expect(customerAgent).toContain('<MCPServerList');
     expect(customerAgent).toContain('mcp.servers');
     expect(customerAgent).not.toContain('<MCPServiceCard');
-  } /* 测试回调断言入站 MCP 服务卡回归系统设置页，客服 Agent 页只保留出站工具配置。 */);
+  } /* 测试回调断言入站 MCP 服务卡回归系统设置页，客服配置面板只保留出站工具配置。 */);
 
   test('captcha remote settings expose the reference privacy and fallback semantics', () => {
     const settings = readFrontendFile('app/features/settings/pages/Settings.tsx'); /* settings 表示settings。 */

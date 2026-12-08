@@ -9,7 +9,7 @@ import { lazyPageNames } from './app/router/pageEntries';
 const staticRoot = resolve(__dirname, '../internal/webui/static');
 // indexHtml 是生产构建生成的入口 HTML。
 const indexHtml = readFileSync(resolve(staticRoot, 'index.html'), 'utf8');
-// PAGE_CHUNK_BUDGETS 定义每个业务页面动态分片允许的原始字节上限。
+// PAGE_CHUNK_BUDGETS 定义每个懒加载页面与抽屉面板动态分片允许的原始字节上限。
 const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   // Dashboard 页面承载统计卡与筛选区；语义令牌化后实测 30382 字节，余量过窄故上调。
   Dashboard: 32 * 1024,
@@ -20,8 +20,8 @@ const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   ItemList: 65 * 1024,
   // Settings 页面承载基础设置、安全阀门与回归的对外 MCP 服务卡；实测 28723 字节，保留约 2KB 余量。
   Settings: 30 * 1024,
-  // CustomerAgent 页面承载 AI 引擎、接管范围、出站 MCP 工具、档位与接管历史；实测 35779 字节。
-  CustomerAgent: 37 * 1024,
+  // CustomerAgentPanel 是聊天抽屉内的客服配置面板：AI 总闸、接管范围、出站 MCP 工具与档位；实测 24710 字节。
+  CustomerAgentPanel: 26 * 1024,
   // OpsAgent 页面承载运营工作区：线程分组列表、角色化消息流、工具时间线、确认卡片与通道设置抽屉；
   // 旧 QQ 会话面板与入站配置仍拆在按需加载的 QQCommandChannelSection 分片，重排后主分片实测 40553 字节，预算校准到下一个 4KB 边界。
   OpsAgent: 44 * 1024,
@@ -55,10 +55,10 @@ describe('frontend production bundle boundary', /* 当前回调验证生产入�
     expect(preloadedAssets.some(/* 当前回调判断图表依赖是否被首屏预加载。 */ asset => asset.startsWith('charts-vendor-'))).toBe(false);
   });
 
-  test('十四个业务页面都生成独立页面 chunk', /* 当前回调验证各页面可按路由延迟下载。 */ () => {
-    // pageChunkNames 保存 Vite 输出的业务页面 chunk 文件名。
-    const pageChunkNames = readdirSync(resolve(staticRoot, 'assets')).filter(/* 当前回调筛选业务页面分片文件。 */ fileName => pageChunkPattern.test(fileName));
-    expect(pageChunkNames).toHaveLength(14);
+  test('每个懒加载页面与抽屉面板都生成独立 chunk', /* 当前回调验证页面与面板都按需下载、不并入主包。 */ () => {
+    // pageChunkNames 保存 Vite 输出的懒加载页面与面板 chunk 文件名。
+    const pageChunkNames = readdirSync(resolve(staticRoot, 'assets')).filter(/* 当前回调筛选懒加载分片文件。 */ fileName => pageChunkPattern.test(fileName));
+    expect(pageChunkNames).toHaveLength(lazyPageNames.length);
   });
 
   test('每个产生独立分片的页面都在分片预算表登记', /* 当前回调验证页面清单与预算表不会互相缺漏。 */ () => {

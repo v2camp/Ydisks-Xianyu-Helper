@@ -17,11 +17,11 @@ export const pageEntryFiles: readonly string[] = [
   'app/features/orders/pages/OrderList.tsx',
   'app/features/rules/pages/Rules.tsx',
   'app/features/session/pages/SessionGate.tsx',
-  'app/features/settings/pages/CustomerAgent.tsx',
   'app/features/settings/pages/Settings.tsx',
 ];
 
-// lazyPageNames 是由 AuthenticatedShell 懒加载并各自产出独立分片的页面名，顺序与路由壳声明一致。
+// lazyPageNames 是由 AuthenticatedShell 懒加载并各自产出独立分片的名字，顺序与路由壳声明一致；
+// 其中 CustomerAgentPanel 是聊天抽屉内的配置面板而非页面，但它同样必须独占分片、不进聊天主包。
 // 这里刻意不按“大写字母前缀”自动识别分片：商品页的 PublishSpecsEditor 与 PublishImagesEditor 也是懒加载组件，
 // 但它们属于页面内部组件而非页面，自动识别会把它们误判为页面并让预算与计数断言失真。
 export const lazyPageNames: readonly string[] = [
@@ -31,7 +31,7 @@ export const lazyPageNames: readonly string[] = [
   'CardList',
   'ItemList',
   'Settings',
-  'CustomerAgent',
+  'CustomerAgentPanel',
   'OpsAgent',
   'Rules',
   'DeliveryTemplates',
