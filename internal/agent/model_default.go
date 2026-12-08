@@ -230,7 +230,7 @@ func (DefaultModelClient) StepStream(ctx context.Context, req StepRequest, onPro
 	if err != nil {
 		return StepResult{}, fmt.Errorf("模型流式调用失败: %w", err)
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 
 	// content 是累积的正文。
 	var content strings.Builder

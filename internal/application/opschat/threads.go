@@ -23,8 +23,6 @@ const (
 	maxThreadMessageRunes = 4000
 	// defaultThreadListLimit 是线程列表默认条数。
 	defaultThreadListLimit = 30
-	// previewThreadRunes 是线程摘要保留的字符数。
-	previewThreadRunes = 60
 )
 
 // Thread 是运营后台对话的按日线程应用模型。

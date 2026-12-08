@@ -333,6 +333,8 @@ func TestOpsThreadCancelTurn(t *testing.T) {
 	// okRecorder 捕获成功响应。
 	okRecorder := httptest.NewRecorder()
 	okRouter.ServeHTTP(okRecorder, okRequest)
+	// 成功路径必须同时登记 OpenAPI 契约覆盖，否则契约门禁会判定该 operation 无真实成功场景。
+	assertOpenAPIRecordedSuccessResponse(t, okRequest, okRecorder)
 	if okRecorder.Code != http.StatusOK {
 		t.Fatalf("取消成功应 200，got %d body=%s", okRecorder.Code, okRecorder.Body.String())
 	}
