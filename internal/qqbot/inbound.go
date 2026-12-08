@@ -228,6 +228,8 @@ type Gateway struct {
 	lifecycleCtx context.Context
 	// recorder 是可选的入站/出站会话留痕端口；nil 时不记录，命令行为保持不变。
 	recorder Recorder
+	// opsChat 是可选的远程运营对话处理器；nil 时非命令文本仍按命令服务处理。
+	opsChat OpsChatResponder
 }
 
 // NewGateway 构造入站网关；service 为 nil 时 Run 会直接返回错误。
@@ -298,6 +300,10 @@ func (g *Gateway) handleEvent(event *dto.WSPayload) error {
 	}
 	// inboundIsNew 表示该消息在平台上是新消息；重复事件不重复记录出站，避免会话摘要抖动。
 	inboundIsNew := g.recordInbound(message)
+	// 非命令文本优先交给远程运营对话；未启用或不属于本通道时回落到命令服务。
+	if handled, chatErr := g.tryOpsChat(message, inboundIsNew); handled {
+		return chatErr
+	}
 	// reply 是命令服务产出的回复文本；err 表示开关关闭、未授权或执行失败。
 	reply, err := g.service.Handle(g.lifecycleCtx, message.SenderOpenID, message.Content)
 	switch {

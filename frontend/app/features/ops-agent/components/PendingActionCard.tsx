@@ -79,6 +79,7 @@ export const PendingActionCard: React.FC<PendingActionCardProps> = ({ action, on
           <AlertTriangle className="h-3.5 w-3.5" />
         </span>
         <span className="font-mono text-xs font-bold text-slate-900">{action.toolName || '未命名工具'}</span>
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">#{action.id}</span>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${riskTone(action.risk)}`}>风险 · {action.risk || '未知'}</span>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone(action.status, expired)}`}>
           {expired && action.status === 'pending' ? '已过期' : statusLabel(action.status)}

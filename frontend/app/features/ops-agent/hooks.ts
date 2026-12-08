@@ -1,9 +1,11 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { cancelOpsPendingAction,cancelOpsTurn,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,isOpsTurnConflict,sendOpsThreadMessage,setOpsAutoApprove } from './api';
-import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from './models';
+import { cancelOpsPendingAction,cancelOpsTurn,confirmOpsPendingAction,getOpsAgentPushSettings,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,isOpsTurnConflict,listOpsNotifyChannels,saveOpsAgentPushSettings,sendOpsThreadMessage,setOpsAutoApprove } from './api';
+import type { OpsAgentPushSettings,OpsChannelView,OpsNotifyChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from './models';
+import { EMPTY_OPS_PUSH_SETTINGS } from './models';
 import { EMPTY_STREAMING,applyDelta,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction,upsertToolStep } from './state';
 import type { OpsStreamingState } from './state';
 import { useUserEventsByPrefix } from '../../../shared/realtime/userEvents';
+import { useUserIntegrations } from '../../../shared/async/useUserIntegrations';
 
 /** OPS_THREAD_PAGE_LIMIT 是线程列表默认读取条数。 */
 const OPS_THREAD_PAGE_LIMIT = 30;
@@ -551,4 +553,163 @@ export const useOpsChannels = (): UseOpsChannelsResult => {
   }, [loadChannels]);
 
   return { channels, loading, error, refresh: loadChannels };
+};
+
+/** OPS_QQ_AGENT_CONVERSATION_KEY 是 QQ 消息进入运营 Agent 对话的用户集成键。 */
+const OPS_QQ_AGENT_CONVERSATION_KEY = 'qqbot.agent_conversation';
+
+/** UseOpsAgentSettingsResult 是运营 Agent 设置面板的完整返回契约。 */
+export interface UseOpsAgentSettingsResult {
+  /** push 是出站推送绑定草稿。 */
+  push: OpsAgentPushSettings;
+  /** qqConversation 表示 QQ 消息是否进入运营 Agent 对话。 */
+  qqConversation: boolean;
+  /** channels 是可选的通知渠道列表。 */
+  channels: OpsNotifyChannelView[];
+  /** qqReady 表示 QQ 机器人凭据是否就绪。 */
+  qqReady: boolean;
+  /** allowlistConfigured 表示 QQ 白名单是否已配置。 */
+  allowlistConfigured: boolean;
+  /** loading 表示首次读取是否进行中。 */
+  loading: boolean;
+  /** saving 表示保存是否进行中。 */
+  saving: boolean;
+  /** error 是读取或保存失败的用户可见文案。 */
+  error: string;
+  /** notice 是保存成功的轻提示。 */
+  notice: string;
+  /** dirty 表示当前草稿与已保存状态不一致。 */
+  dirty: boolean;
+  /** setPushChannel 勾选或取消一个推送渠道。 */
+  setPushChannel: (channelID: number, selected: boolean) => void;
+  /** setPushKind 切换某一类推送。 */
+  setPushKind: (kind: 'reply' | 'actions' | 'failures', enabled: boolean) => void;
+  /** setQQConversation 切换 QQ 远程对话开关。 */
+  setQQConversation: (enabled: boolean) => void;
+  /** save 提交推送绑定与 QQ 开关。 */
+  save: () => Promise<void>;
+  /** reload 重新读取设置与渠道列表。 */
+  reload: () => void;
+}
+
+/** useOpsAgentSettings 读取并保存运营 Agent 的通道绑定：推送渠道、推送类别与 QQ 远程对话。 */
+export const useOpsAgentSettings = (): UseOpsAgentSettingsResult => {
+  // integrations 管理 QQ 远程对话开关所在的集成配置。
+  const integrations = useUserIntegrations();
+  // push 是推送绑定草稿。
+  const [push, setPush] = useState<OpsAgentPushSettings>({ ...EMPTY_OPS_PUSH_SETTINGS });
+  // savedPush 是读取时的推送绑定快照，用于判断脏状态。
+  const [savedPush, setSavedPush] = useState<OpsAgentPushSettings>({ ...EMPTY_OPS_PUSH_SETTINGS });
+  // channels 是可选通知渠道。
+  const [channels, setChannels] = useState<OpsNotifyChannelView[]>([]);
+  // loading 表示推送设置与渠道列表是否仍在读取。
+  const [loading, setLoading] = useState(true);
+  // saving 表示保存请求是否进行中。
+  const [saving, setSaving] = useState(false);
+  // error 是读取或保存失败文案。
+  const [error, setError] = useState('');
+  // notice 是保存成功提示。
+  const [notice, setNotice] = useState('');
+  // loadSequence 递增标记最新读取代次，丢弃过期响应。
+  const loadSequence = useRef(0);
+
+  // load 读取推送绑定与渠道列表；失败时给出统一错误文案。
+  const load = useCallback(/* 读取回调在挂载与手动重试时执行。 */ () => {
+    loadSequence.current += 1;
+    // sequence 是本次读取的代次。
+    const sequence = loadSequence.current;
+    setLoading(true);
+    setError('');
+    setNotice('');
+    void Promise.all([getOpsAgentPushSettings(), listOpsNotifyChannels()])
+      .then(/* values 是推送绑定与渠道列表的读取结果。 */ ([settings, list]) => {
+        if (sequence !== loadSequence.current) return;
+        setPush(settings);
+        setSavedPush(settings);
+        setChannels(list);
+      })
+      .catch(/* reason 是读取失败原因。 */ reason => {
+        if (sequence !== loadSequence.current) return;
+        setError(opsErrorText(reason, '读取 Agent 设置失败'));
+      })
+      .finally(/* 收敛回调结束加载标记。 */ () => {
+        if (sequence === loadSequence.current) setLoading(false);
+      });
+  }, []);
+
+  useEffect(/* 挂载时读取推送绑定与渠道列表。 */ () => {
+    load();
+  }, [load]);
+
+  // qqConversation 是 QQ 远程对话开关的当前值。
+  const qqConversation = integrations.settings[OPS_QQ_AGENT_CONVERSATION_KEY] === true;
+  // savedQQConversation 是服务端已保存的开关值，用于判断脏状态。
+  const savedQQConversation = qqConversation;
+  // qqReady 表示 QQ 机器人凭据是否就绪。
+  const qqReady = integrations.settings['qqbot.app_id'] !== undefined && integrations.settings['qqbot.app_secret_configured'] === true;
+  // allowlistConfigured 表示 QQ 白名单是否已配置。
+  const allowlistConfigured = String(integrations.settings['qqbot.command_openids'] ?? '').trim() !== '';
+  // qqDraft 是本次编辑中的 QQ 开关；null 表示未改动。
+  const [qqDraft, setQQDraft] = useState<boolean | null>(null);
+  // qqValue 是面板展示的 QQ 开关值。
+  const qqValue = qqDraft ?? qqConversation;
+  // dirty 表示推送绑定或 QQ 开关与已保存状态不一致。
+  const dirty = qqDraft !== null ? qqDraft !== savedQQConversation : JSON.stringify(push) !== JSON.stringify(savedPush);
+
+  /** setPushChannel 勾选或取消一个推送渠道。 */
+  const setPushChannel = (channelID: number, selected: boolean): void => {
+    setNotice('');
+    setPush(/* 更新回调按主键增删渠道并保持升序。 */ current => {
+      // ids 是当前渠道集合。
+      const ids = new Set(current.pushChannelIDs);
+      if (selected) ids.add(channelID);
+      else ids.delete(channelID);
+      return { ...current, pushChannelIDs: [...ids].sort(/* 排序回调按主键升序。 */ (left, right) => left - right) };
+    });
+  };
+
+  /** setPushKind 切换某一类推送开关。 */
+  const setPushKind = (kind: 'reply' | 'actions' | 'failures', enabled: boolean): void => {
+    setNotice('');
+    setPush(/* 更新回调按类别写入对应字段。 */ current => {
+      if (kind === 'reply') return { ...current, pushReply: enabled };
+      if (kind === 'actions') return { ...current, pushActions: enabled };
+      return { ...current, pushFailures: enabled };
+    });
+  };
+
+  /** save 提交推送绑定与 QQ 远程对话开关；两类配置分别落库。 */
+  const save = useCallback(/* 保存回调串行提交推送绑定与集成配置。 */ async (): Promise<void> => {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await saveOpsAgentPushSettings(push);
+      // 只有 QQ 开关被改动时才提交集成配置，避免无谓写入。
+      if (qqDraft !== null && qqDraft !== qqConversation) {
+        await integrations.save({ [OPS_QQ_AGENT_CONVERSATION_KEY]: qqDraft ? '1' : '0' }, 'ops-agent-settings');
+      }
+      setSavedPush(push);
+      setQQDraft(null);
+      setNotice('Agent 设置已保存');
+    } catch (/* failure 是保存失败或取消原因。 */ failure) {
+      setError(opsErrorText(failure, '保存 Agent 设置失败'));
+    } finally {
+      setSaving(false);
+    }
+  }, [push, qqDraft, qqConversation, integrations]);
+
+  /** setQQConversation 切换 QQ 远程对话开关草稿。 */
+  const setQQConversation = (enabled: boolean): void => {
+    setNotice('');
+    setQQDraft(enabled);
+  };
+
+  return {
+    push, qqConversation: qqValue, channels, qqReady, allowlistConfigured,
+    loading: loading || integrations.loading, saving: saving || integrations.saving,
+    error: error || integrations.loadError || integrations.saveError,
+    notice, dirty,
+    setPushChannel, setPushKind, setQQConversation, save, reload: load,
+  };
 };

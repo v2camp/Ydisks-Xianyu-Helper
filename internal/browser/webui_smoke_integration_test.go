@@ -511,8 +511,7 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 	assertE2EPageRendered(t, page, errors, "/app/settings")
 	// MCP 服务卡是设置页的入站服务入口；卡片动线跑通证明前端产物与后端接口同时在线。
 	assertMCPServiceCardFlow(t, page, errors)
-	// 客服 Agent 与连接器两页逐个校验渲染与关键分区，缺失任一入口都会让「能力在哪配置」的认知断链。
-	assertCustomerAgentPage(t, page, errors)
+	// 客服 Agent 已并入聊天页输入框抽屉，独立页面不再存在；连接器页仍逐个校验渲染与关键分区。
 	assertConnectorsPage(t, page, errors)
 	// 通知中心与系统告警是本次新增的两条通知动线，必须验证页面挂载与关键分区。
 	assertNotificationPages(t, page, errors)
@@ -546,7 +545,7 @@ func assertMemberFlow(t *testing.T, chromium playwright.Browser, errors *e2eCons
 	// 仪表盘是普通用户的落地页，先证明会员会话本身可用。
 	assertE2EPageRendered(t, memberPage, errors, e2eDashboardPath)
 	// 三条仅管理员可见的配置路由逐个直达，都必须被改写回仪表盘而不是渲染配置表单。
-	for _, adminOnlyPath := range []string{"/app/settings", "/app/customer-agent", "/app/system-alerts"} {
+	for _, adminOnlyPath := range []string{"/app/settings", "/app/ops-agent", "/app/system-alerts"} {
 		assertE2ERedirectedToDashboard(t, memberPage, errors, adminOnlyPath)
 	}
 	assertMemberConnectorsPage(t, memberPage, errors)
@@ -591,16 +590,6 @@ func assertMemberConnectorsPage(t *testing.T, page playwright.Page, errors *e2eC
 	// 用户级集成配置对非管理员同样开放；标题缺失说明权限门禁误伤了普通用户。
 	waitE2EForText(t, page, "当前用户的集成配置", e2eNavigateTimeout)
 	assertNoE2EConsoleErrors(t, page, errors)
-}
-
-// assertCustomerAgentPage 校验客服 Agent 页可渲染，且会话主体与折叠设置入口在位。
-func assertCustomerAgentPage(t *testing.T, page playwright.Page, errors *e2eConsoleErrors) {
-	t.Helper()
-	assertE2EPageRendered(t, page, errors, "/app/customer-agent")
-	// 会话历史是页面主体，缺失说明会话优先布局被误删或骨架渲染中断。
-	waitE2EForText(t, page, "对话历史", e2eNavigateTimeout)
-	// 设置区默认收起；标题在场证明折叠设置入口仍在，用户可展开维护 AI 行为。
-	waitE2EForText(t, page, "模型与凭据", e2eNavigateTimeout)
 }
 
 // assertNotificationPages 校验租户通知中心与管理员系统告警页的页面挂载与关键分区。

@@ -3,8 +3,8 @@ import { cleanup,fireEvent,render,screen } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import OpsAgent from './OpsAgent';
 import QQCommandChannelSection from '../components/QQCommandChannelSection';
-import { useOpsAutoApprove,useOpsChannels,useOpsThreads } from '../hooks';
-import type { UseOpsAutoApproveResult,UseOpsChannelsResult,UseOpsThreadsResult } from '../hooks';
+import { useOpsAgentSettings,useOpsAutoApprove,useOpsChannels,useOpsThreads } from '../hooks';
+import type { UseOpsAgentSettingsResult,UseOpsAutoApproveResult,UseOpsChannelsResult,UseOpsThreadsResult } from '../hooks';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from '../models';
 import { useUserIntegrations } from '../../../../shared/async/useUserIntegrations';
 import type { UserIntegrationsState } from '../../../../shared/async/useUserIntegrations';
@@ -14,6 +14,7 @@ vi.mock('../hooks', /* 当前工厂替代运营数据层，页面测试只关注
   useOpsThreads: vi.fn(),
   useOpsAutoApprove: vi.fn(),
   useOpsChannels: vi.fn(),
+  useOpsAgentSettings: vi.fn(),
 }));
 
 vi.mock('../components/QQConversationPanel', /* 当前工厂用轻量替身隔离旧 QQ 会话的网络请求。 */ () => ({
@@ -30,6 +31,8 @@ const threadsHook = vi.mocked(useOpsThreads);
 const autoApproveHook = vi.mocked(useOpsAutoApprove);
 // channelsHook 是通道状态替身。
 const channelsHook = vi.mocked(useOpsChannels);
+// agentSettingsHook 是 Agent 设置替身。
+const agentSettingsHook = vi.mocked(useOpsAgentSettings);
 // integrationsHook 是用户集成配置替身。
 const integrationsHook = vi.mocked(useUserIntegrations);
 
@@ -112,6 +115,26 @@ const buildChannelsState = (): UseOpsChannelsResult => ({
   refresh: vi.fn(),
 });
 
+/** buildAgentSettingsState 构造 Agent 设置面板返回值，允许按用例覆盖推送与 QQ 开关。 */
+const buildAgentSettingsState = (overrides: Partial<UseOpsAgentSettingsResult> = {}): UseOpsAgentSettingsResult => ({
+  push: { pushChannelIDs: [], pushReply: false, pushActions: true, pushFailures: true },
+  qqConversation: false,
+  channels: [],
+  qqReady: false,
+  allowlistConfigured: false,
+  loading: false,
+  saving: false,
+  error: '',
+  notice: '',
+  dirty: false,
+  setPushChannel: vi.fn(),
+  setPushKind: vi.fn(),
+  setQQConversation: vi.fn(),
+  save: vi.fn().mockResolvedValue(undefined),
+  reload: vi.fn(),
+  ...overrides,
+});
+
 /** buildIntegrationsState 构造用户集成配置返回值，允许按用例覆盖设置快照与保存替身。 */
 const buildIntegrationsState = (overrides: Partial<UserIntegrationsState> = {}): UserIntegrationsState => ({
   settings: {
@@ -155,6 +178,7 @@ beforeEach(/* 当前回调重置各 Hook 替身的默认返回值。 */ () => {
   threadsHook.mockReturnValue(buildThreadsState());
   autoApproveHook.mockReturnValue(buildAutoApproveState());
   channelsHook.mockReturnValue(buildChannelsState());
+  agentSettingsHook.mockReturnValue(buildAgentSettingsState());
   integrationsHook.mockReturnValue(buildIntegrationsState());
 });
 
@@ -214,6 +238,21 @@ describe('OpsAgent', /* 当前测试组验证运营页渲染、历史只读、�
     autoApproveHook.mockReturnValue(buildAutoApproveState({ enabled: true }));
     renderOpsAgent();
     expect(screen.getAllByText('免授权已开启：所有风险动作将直接执行并写入审计').length).toBeGreaterThan(0);
+  });
+
+  test('抽屉内展示 Agent 设置并把改动交给设置 Hook', /* 当前测试验证通道绑定面板接入页面。 */ () => {
+    // setPushChannel 是渠道勾选替身。
+    const setPushChannel = vi.fn();
+    agentSettingsHook.mockReturnValue(buildAgentSettingsState({
+      channels: [{ id: 3, name: '运营群', type: 'feishu', enabled: true }],
+      setPushChannel,
+    }));
+    renderOpsAgent();
+    openSidePanel();
+    expect(screen.getByTestId('ops-agent-settings')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('推送通道 运营群'));
+    expect(setPushChannel).toHaveBeenCalledWith(3, true);
+    expect(screen.getByRole('switch', { name: 'QQ 远程对话' })).toBeTruthy();
   });
 
   test('通道抽屉展示 Web 可用与后续接入通道', /* 当前测试验证通道状态展示。 */ () => {

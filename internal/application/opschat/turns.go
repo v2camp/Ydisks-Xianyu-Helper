@@ -71,6 +71,8 @@ type ThreadServiceOptions struct {
 	AutoApprove AutoApproveReader
 	// TurnLogs 是回合埋点写入端口；nil 表示不记录。
 	TurnLogs TurnLogRepository
+	// Notifier 是外部通道推送端口；nil 表示不推送。
+	Notifier OpsNotifier
 }
 
 // NewThreadServiceWithTurns 构造带 Agent 回合与写动作能力的线程服务。
@@ -83,6 +85,7 @@ func NewThreadServiceWithTurns(repository ThreadRepository, publisher ThreadPubl
 	service.policy = options.Policy
 	service.autoApprove = options.AutoApprove
 	service.turnLogs = options.TurnLogs
+	service.notifier = options.Notifier
 	if lifecycle == nil {
 		return service
 	}
@@ -95,6 +98,11 @@ func NewThreadServiceWithTurns(repository ThreadRepository, publisher ThreadPubl
 		// actionCtx、actionCancel 是免授权后台执行的根上下文与取消函数。
 		actionCtx, actionCancel := context.WithCancel(lifecycle)
 		service.actionsRuntime = &actionRuntime{ctx: actionCtx, cancel: actionCancel}
+	}
+	if options.Notifier != nil {
+		// pushCtx、pushCancel 是外部通道推送的根上下文与取消函数。
+		pushCtx, pushCancel := context.WithCancel(lifecycle)
+		service.push = &pushRuntime{ctx: pushCtx, cancel: pushCancel}
 	}
 	return service
 }
@@ -149,7 +157,8 @@ func (s *ThreadService) closeActions() {
 }
 
 // startTurn 尝试启动一次回合；线程已有回合时返回 ErrTurnInProgress。
-func (s *ThreadService) startTurn(threadID int64) (context.Context, bool) {
+// parent 为 nil 时继承进程生命周期上下文；非空时用于让同步调用继承调用方预算。
+func (s *ThreadService) startTurn(parent context.Context, threadID int64) (context.Context, bool) {
 	if s == nil || s.turns == nil || s.turns.runner == nil {
 		return nil, false
 	}
@@ -162,8 +171,13 @@ func (s *ThreadService) startTurn(threadID int64) (context.Context, bool) {
 	if _, exists := s.turns.running[threadID]; exists {
 		return nil, false
 	}
+	// base 是回合上下文的父节点。
+	base := s.turns.ctx
+	if parent != nil {
+		base = parent
+	}
 	// turnCtx、cancel 是本次回合的上下文与取消函数。
-	turnCtx, cancel := context.WithCancel(s.turns.ctx)
+	turnCtx, cancel := context.WithCancel(base)
 	s.turns.running[threadID] = &turnState{cancel: cancel}
 	return turnCtx, true
 }
@@ -191,6 +205,7 @@ func (s *ThreadService) Close() {
 	}
 	s.closeTurns()
 	s.closeActions()
+	s.closePush()
 }
 
 // CancelTurn 取消指定线程的在途回合。
@@ -249,13 +264,19 @@ func (s *ThreadService) closeTurns() {
 	s.turns.wg.Wait()
 }
 
-// runTurn 在独立协程内执行回合、写入回复并发布终态。
+// runTurn 执行一个回合、写入回复并发布终态。
+// channel 是本次消息的来源通道，决定回复落库的来源标记与推送文案；返回值是应回给远程通道的文本。
 // 调用方必须在启动协程前完成 wg.Add(1)，本函数只负责 Done。
-func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
+func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64, channel string) (replyText string) {
 	// startedAt 是回合开始时刻，用于埋点耗时。
 	startedAt := s.now()
 	if s.turns != nil {
 		defer s.turns.wg.Done()
+	}
+	// source 是归一后的来源通道；缺省按 Web 处理。
+	source := strings.TrimSpace(channel)
+	if source == "" {
+		source = "web"
 	}
 	// status 是本回合终态，默认 completed；失败路径改为 failed 或 cancelled。
 	status := "completed"
@@ -277,8 +298,11 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	if err != nil {
 		status = "failed"
 		kind = TurnErrorUnknown
-		s.appendSystemMessage(ctx, threadID, userID, "读取会话历史失败，请稍后重试。", "failed")
-		return
+		// text 是历史读取失败时回给远程通道的文案。
+		text := "读取会话历史失败，请稍后重试。"
+		s.appendSystemMessage(ctx, threadID, userID, source, text, "failed")
+		s.pushFailure(ctx, userID, threadID, text)
+		return text
 	}
 	if s.publisher != nil {
 		observer = newPublisherTurnObserver(s.publisher, userID, threadID, s.now)
@@ -296,21 +320,29 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	if ctx.Err() != nil {
 		status = "cancelled"
 		kind = TurnErrorCancelled
+		// cancelText 是取消提示；取消是用户主动行为，不再推送到外部通道。
+		cancelText := TurnErrorText(TurnErrorCancelled)
 		// 写入必须脱离已取消的上下文，否则仓储会因 ctx 取消而拒绝写入。
-		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
-		return
+		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, source, cancelText, "cancelled")
+		return cancelText
 	}
 	if runErr != nil {
 		status = "failed"
 		kind = ClassifyTurnError(runErr)
-		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(kind), "failed")
-		return
+		// failText 是分类后的失败文案。
+		failText := TurnErrorText(kind)
+		s.appendSystemMessage(ctx, threadID, userID, source, failText, "failed")
+		s.pushFailure(ctx, userID, threadID, failText)
+		return failText
 	}
 	if strings.TrimSpace(reply) == "" {
 		status = "failed"
 		kind = TurnErrorUnknown
-		s.appendSystemMessage(ctx, threadID, userID, "运营 Agent 未返回内容。", "failed")
-		return
+		// emptyText 是模型空回复时的兜底文案。
+		emptyText := "运营 Agent 未返回内容。"
+		s.appendSystemMessage(ctx, threadID, userID, source, emptyText, "failed")
+		s.pushFailure(ctx, userID, threadID, emptyText)
+		return emptyText
 	}
 	// 落库前复检：取消可能在 Runner 返回与写入之间到达。
 	// 这一步只缩小窗口，无法彻底消除；彻底互斥需要与 CancelTurn 共用一把锁，
@@ -318,21 +350,37 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	if ctx.Err() != nil {
 		status = "cancelled"
 		kind = TurnErrorCancelled
-		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, TurnErrorText(TurnErrorCancelled), "cancelled")
-		return
+		// lateCancelText 是迟到取消的提示文案。
+		lateCancelText := TurnErrorText(TurnErrorCancelled)
+		s.appendSystemMessage(context.WithoutCancel(ctx), threadID, userID, source, lateCancelText, "cancelled")
+		return lateCancelText
 	}
 	// stored 是已落库的 Agent 回复。
 	stored, _, appendErr := s.repository.AppendMessage(ctx, userID, ThreadMessage{
-		ThreadID: threadID, Actor: "agent", SourceChannel: "web", Direction: "outbound", Content: reply, Status: "sent",
+		ThreadID: threadID, Actor: "agent", SourceChannel: source, Direction: "outbound", Content: reply, Status: "sent",
 	}, s.now().UnixMilli())
 	if appendErr != nil {
 		status = "failed"
 		kind = TurnErrorUnknown
-		return
+		// storeFailText 是回复落库失败时的兜底文案。
+		storeFailText := "Agent 回复写入失败，请稍后重试。"
+		s.pushFailure(ctx, userID, threadID, storeFailText)
+		return storeFailText
 	}
 	if s.publisher != nil {
 		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: threadID, Message: &stored})
 	}
+	s.pushEvent(ctx, OpsPushEvent{
+		UserID: userID, ThreadID: threadID, Kind: OpsPushReply, Title: "运营 Agent 回复", Body: reply,
+	})
+	return reply
+}
+
+// pushFailure 把回合失败推送到用户绑定的外部通道；取消不推送。
+func (s *ThreadService) pushFailure(ctx context.Context, userID, threadID int64, text string) {
+	s.pushEvent(ctx, OpsPushEvent{
+		UserID: userID, ThreadID: threadID, Kind: OpsPushFailure, Title: "运营回合失败", Body: text,
+	})
 }
 
 // appendTurnLog 写入回合埋点；未装配仓储或写入失败只记日志，不覆盖业务结果。
@@ -352,11 +400,16 @@ func (s *ThreadService) appendTurnLog(ctx context.Context, threadID, userID int6
 	}
 }
 
-// appendSystemMessage 写入一条系统消息并发布事件。
-func (s *ThreadService) appendSystemMessage(ctx context.Context, threadID, userID int64, content, status string) {
+// appendSystemMessage 写入一条系统消息并发布事件；channel 是来源通道，缺省按 Web 处理。
+func (s *ThreadService) appendSystemMessage(ctx context.Context, threadID, userID int64, channel, content, status string) {
+	// source 是归一后的来源通道。
+	source := strings.TrimSpace(channel)
+	if source == "" {
+		source = "web"
+	}
 	// message、err 是落库后的系统消息与写入错误。
 	message, _, err := s.repository.AppendMessage(ctx, userID, ThreadMessage{
-		ThreadID: threadID, Actor: "system", SourceChannel: "web", Direction: "outbound", Content: content, Status: status,
+		ThreadID: threadID, Actor: "system", SourceChannel: source, Direction: "outbound", Content: content, Status: status,
 	}, s.now().UnixMilli())
 	if err != nil {
 		return

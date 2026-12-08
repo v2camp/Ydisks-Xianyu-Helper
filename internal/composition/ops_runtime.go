@@ -54,8 +54,13 @@ func buildOpsThreadService(dependencies Dependencies, publisher opschatapp.Threa
 	if dependencies.OpsTurnLogs != nil {
 		turnLogs = dependencies.OpsTurnLogs
 	}
+	// pushNotifier 是外部通道推送端口；设置服务或通知器缺失时保持 nil，回合行为不变。
+	var pushNotifier opschatapp.OpsNotifier
+	if settingsService != nil && dependencies.Notifier != nil {
+		pushNotifier = opsPushNotifier{settings: settingsService, sender: dependencies.Notifier, logger: dependencies.Logger}
+	}
 	return opschatapp.NewThreadServiceWithTurns(repository, publisher, dependencies.LifecycleContext(), opschatapp.ThreadServiceOptions{
 		Runner: dependencies.OpsAgentRunner, Actions: repository, Executor: dependencies.OpsActionExecutor,
-		Policy: policy, AutoApprove: newOpsAutoApproveReader(settingsService), TurnLogs: turnLogs,
+		Policy: policy, AutoApprove: newOpsAutoApproveReader(settingsService), TurnLogs: turnLogs, Notifier: pushNotifier,
 	})
 }

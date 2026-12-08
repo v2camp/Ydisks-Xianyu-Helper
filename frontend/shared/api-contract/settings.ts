@@ -46,6 +46,7 @@ export const USER_INTEGRATION_SETTING_KEYS = new Set([
   'qqbot.app_secret',
   'qqbot.commands_enabled',
   'qqbot.command_openids',
+  'qqbot.agent_conversation',
 ]);
 
 /** SENSITIVE_USER_INTEGRATION_SETTING_KEYS 是用户集成配置中必须走三态命令的秘密键。 */
@@ -60,6 +61,7 @@ export const BOOLEAN_USER_INTEGRATION_SETTING_KEYS = new Set([
   'smtp_use_tls',
   'smtp_use_ssl',
   'qqbot.commands_enabled',
+  'qqbot.agent_conversation',
 ]);
 
 /** NUMBER_USER_INTEGRATION_SETTING_KEYS 是服务端以字符串存储、UI 必须按数字消费的用户集成键。 */
