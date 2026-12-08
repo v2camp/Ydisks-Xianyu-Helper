@@ -52,7 +52,7 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
         type="button"
         aria-expanded={expanded}
         aria-controls={bodyID}
-        onClick={/* 点击标题行切换折叠状态。 */ () => setExpanded(value => !value)}
+        onClick={/* 点击标题行切换折叠状态。 */ () => setExpanded(/* value 是当前展开状态，返回取反后的新状态。 */ value => !value)}
         className="w-full flex items-start gap-3 p-5 text-left hover:bg-gray-50/60 transition-colors"
       >
         <div className="p-1.5 rounded-lg bg-brand-500 text-white mt-0.5 flex-shrink-0">

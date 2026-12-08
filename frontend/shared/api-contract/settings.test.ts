@@ -14,6 +14,7 @@ describe('用户集成配置的类型归一', /* 当前测试组验证服务端�
       smtp_use_ssl: 'false',
       smtp_use_tls: 'true',
     };
+    // normalized 是归一后的草稿，布尔与数值类型应可直接判定。
     const normalized = normalizeUserIntegrationSettingsResponse(raw);
     expect(normalized.ai_api_key_configured).toBe(true);
     expect(normalized['qqbot.app_secret_configured']).toBe(true);

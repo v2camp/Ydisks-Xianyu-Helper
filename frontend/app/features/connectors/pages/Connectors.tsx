@@ -20,9 +20,11 @@ import {
 import type { NotificationChannelType,SystemSettings } from '../api';
 import { useUserIntegrations } from '../../../../shared/async/useUserIntegrations';
 
-// AI_CARD_SCOPE、QQ_CARD_SCOPE、SMTP_CARD_SCOPE 是三张集成配置卡的保存作用域标识。
+// AI_CARD_SCOPE 是 AI 模型与密钥卡的保存作用域标识。
 const AI_CARD_SCOPE = 'integration-ai';
+// QQ_CARD_SCOPE 是 QQ 机器人卡的保存作用域标识。
 const QQ_CARD_SCOPE = 'integration-qqbot';
+// SMTP_CARD_SCOPE 是邮件发送（SMTP）卡的保存作用域标识。
 const SMTP_CARD_SCOPE = 'integration-smtp';
 // CHANNEL_TYPE_ORDER 是通知渠道卡的固定展示顺序，取自渠道类型注册表的声明顺序。
 const CHANNEL_TYPE_ORDER = Object.keys(notificationChannelTypes) as NotificationChannelType[];
@@ -58,12 +60,16 @@ const Connectors: React.FC = () => {
     await Promise.all([connectorState.loadChannels(), integrations.load()]);
   };
 
-  // aiReady、qqReady、smtpConfigured 是三张集成配置卡的就绪判定。
+  // aiReady 表示 AI 模型与密钥卡是否已具备模型与密钥。
   const aiReady = isAIReady(integrations.settings);
+  // qqReady 表示 QQ 机器人卡是否已具备 AppID 与已保存的 AppSecret。
   const qqReady = connectorReady(qqBotConnector, integrations.settings);
+  // smtpConfigured 表示 SMTP 卡是否具备可发信的发件配置。
   const smtpConfigured = smtpReady(integrations.settings);
   // 只有首次读取才用整块加载态替换卡片：保存成功后的回读必须让卡片与保存条留在原位，否则反馈会瞬间消失。
+  // channelInitialLoading 表示渠道列表首次读取尚未完成。
   const channelInitialLoading = connectorState.loading && connectorState.channels.length === 0;
+  // integrationInitialLoading 表示集成配置首次读取尚未取得任何键。
   const integrationInitialLoading = integrations.loading && Object.keys(integrations.settings).length === 0;
 
   return (

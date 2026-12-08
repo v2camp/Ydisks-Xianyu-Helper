@@ -42,7 +42,7 @@ const createState = (overrides: Partial<ConnectorsState> = {}): ConnectorsState 
 // createIntegrations 构造一份完整的用户集成配置状态。
 const createIntegrations = (overrides: Partial<UserIntegrationsState> = {}): UserIntegrationsState => ({
   settings: {}, loading: false, loadError: '', saveState: 'idle', saveScope: 'default', saving: false, saveError: '',
-  setSettings: vi.fn(), load: vi.fn(resolveNothing), save: vi.fn(resolveNothing), saveStateFor: vi.fn<UserIntegrationsState['saveStateFor']>(() => 'idle'), resetSaveState: vi.fn(),
+  setSettings: vi.fn(), load: vi.fn(resolveNothing), save: vi.fn(resolveNothing), saveStateFor: vi.fn<UserIntegrationsState['saveStateFor']>(/* scope 是配置卡标识，替身默认一律空闲。 */ () => 'idle'), resetSaveState: vi.fn(),
   ...overrides,
 });
 
@@ -61,7 +61,7 @@ describe('Connectors 页面', /* 当前测试组验证连接器页面的收起�
     expect(screen.getByText('通知渠道')).toBeTruthy();
     expect(screen.getByText('当前用户的集成配置')).toBeTruthy();
     // 八类通知渠道各自成卡，收起时全部展示「未配置」，入口不再隐藏在空态后面。
-    for (const type of ['bark', 'dingtalk', 'feishu', 'wechat', 'webhook', 'telegram', 'email', 'qq']) {
+    for (const /* type 是当前待断言的渠道类型标识。 */ type of ['bark', 'dingtalk', 'feishu', 'wechat', 'webhook', 'telegram', 'email', 'qq']) {
       expect(screen.getByTestId(`collapsible-status-channel-${type}`).textContent).toBe('未配置');
     }
     expect(screen.getByTestId('collapsible-status-integration-ai').textContent).toBe('未配置');
@@ -149,6 +149,7 @@ describe('Connectors 页面', /* 当前测试组验证连接器页面的收起�
     expect(screen.getByTestId('collapsible-status-integration-ai').textContent).toBe('已就绪');
     // 展开 AI 卡后才出现该卡自己的保存条。
     fireEvent.click(within(screen.getByTestId('collapsible-card-integration-ai')).getByRole('button', { name: /展开/ }));
+    // card 是展开后的 AI 配置卡容器，用于限定保存条的查找范围。
     const card = screen.getByTestId('collapsible-card-integration-ai');
     expect(within(card).getByText('模型：demo-model · https://api.example.com/v1')).toBeTruthy();
     // savingState 表明保存条只反映本卡发起的保存。

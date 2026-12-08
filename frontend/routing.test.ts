@@ -170,12 +170,12 @@ describe('frontend navigation routing', () => {
     const settings = readFrontendFile('app/features/settings/pages/Settings.tsx'); /* settings 表示系统设置页源码，用于确认连接器已移出。 */
     const connectors = readFrontendFile('app/features/connectors/pages/Connectors.tsx'); /* connectors 表示连接器页源码，用于确认引导挂载。 */
     const registry = readFrontendFile('app/features/connectors/registry.ts'); /* registry 表示连接器注册表源码，用于确认凭据字段来源。 */
-    const card = readFrontendFile('app/features/connectors/components/ConnectorCard.tsx'); /* card 表示注册表驱动的连接器卡源码。 */
+    const card = readFrontendFile('app/features/connectors/components/ConnectorFields.tsx'); /* card 表示注册表驱动的连接器配置内容源码。 */
     const connectorsApi = readFrontendFile('app/features/connectors/api.ts'); /* connectorsApi 表示连接器 feature 的契约适配器源码。 */
 
     expect(connectors).toContain('连接器');
-    expect(connectors).toContain("import { ConnectorCard } from '../components/ConnectorCard'");
-    expect(connectors).toContain('<ConnectorCard');
+    expect(connectors).toContain("import { ConnectorFields } from '../components/ConnectorFields'");
+    expect(connectors).toContain('<ConnectorFields');
     expect(settings).not.toContain('QQConnectorCard');
     expect(registry).toContain('https://q.qq.com/');
     expect(registry).toContain('机器人 AppID');
@@ -217,8 +217,8 @@ describe('frontend navigation routing', () => {
     const notificationState = readFrontendFile('app/features/connectors/state.ts'); /* notificationState 表示连接器页纯函数源码。 */
     const notificationModal = readFrontendFile('app/features/connectors/components/NotificationChannelModal.tsx'); /* notificationModal 表示渠道编辑弹窗源码。 */
 
-    // SMTP 面板与用户集成配置都直接渲染给当前用户，不再有管理员门禁。
-    expect(notifications).toContain('<NotificationSmtpSettings');
+    // SMTP 面板与用户集成配置都直接渲染给当前用户，不再有管理员门禁；SMTP 卡与集成卡都可折叠收起。
+    expect(notifications).toContain('<NotificationSmtpFields');
     expect(notifications).toContain('useUserIntegrations');
     expect(notifications).not.toContain('isAdmin');
     expect(notificationState).toContain("key: 'to_email'");
