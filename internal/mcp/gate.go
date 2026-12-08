@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"xianyu-go/internal/capability"
 )
 
 const (
@@ -25,6 +27,8 @@ type endpointState struct {
 	hasToken bool
 	// allowNonLoopback 表示是否显式放行非本机来源。
 	allowNonLoopback bool
+	// enabledTiers 是当前对外开放的运营档位集合；nil 表示全部关闭。
+	enabledTiers map[capability.ToolTier]bool
 }
 
 // available 报告端点是否应提供协议服务：启用且至少存在一枚持久化令牌或环境引导令牌。
@@ -183,12 +187,29 @@ func (g *Guard) currentState(ctx context.Context, now time.Time) (endpointState,
 	if tokenErr != nil {
 		return endpointState{}, tokenErr
 	}
+	// tiers、tiersErr 是当前开放的运营档位；读取失败按全关处理并上抛错误。
+	tiers, tiersErr := g.config.EnabledTiers(ctx)
+	if tiersErr != nil {
+		return endpointState{}, tiersErr
+	}
 	fresh.enabled = enabled
 	fresh.allowNonLoopback = allowNonLoopback
 	fresh.hasToken = hasToken
+	fresh.enabledTiers = tiers
 	g.mu.Lock()
 	g.cached = fresh
 	g.fetchedAt = now
 	g.mu.Unlock()
 	return fresh, nil
+}
+
+// EnabledTiers 返回当前缓存快照中开放的运营档位；供工具可见性过滤器在请求期读取。
+// 读取失败或无快照时返回空集合，由过滤器按 fail-closed 处理；读库在 currentState 的锁外执行。
+func (g *Guard) EnabledTiers(ctx context.Context) map[capability.ToolTier]bool {
+	// state、err 是当前配置快照及其获取错误。
+	state, err := g.currentState(ctx, g.now())
+	if err != nil {
+		return nil
+	}
+	return state.enabledTiers
 }

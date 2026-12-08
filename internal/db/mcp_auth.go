@@ -29,6 +29,12 @@ const (
 	mcpSettingEnabled = "mcp.server.enabled"
 	// mcpSettingAllowNonLoopback 控制是否放行非本机来源访问 /mcp；默认关闭。
 	mcpSettingAllowNonLoopback = "mcp.server.allow_non_loopback"
+	// mcpSettingTierCore 控制核心档工具是否开放；默认开启。
+	mcpSettingTierCore = "mcp.tier.core"
+	// mcpSettingTierOptional 控制按需档工具是否开放；默认关闭。
+	mcpSettingTierOptional = "mcp.tier.optional"
+	// mcpSettingTierRestricted 控制受限档工具是否开放；默认关闭。
+	mcpSettingTierRestricted = "mcp.tier.restricted"
 )
 
 // 令牌行类别与令牌来源的稳定常量；写入审计与返回状态时只能取下列值。
@@ -576,4 +582,77 @@ func truncateAuditString(value string, limit int) string {
 		return value
 	}
 	return string(runes[:limit]) + "…"
+}
+
+// MCPTierSettings 是 MCP 三档工具开放状态的非敏感视图。
+// db 层只承载三个布尔开关，不依赖 capability 的档位类型，避免存储层反向依赖能力目录。
+type MCPTierSettings struct {
+	// Core 表示核心档是否开放；默认开启。
+	Core bool
+	// Optional 表示按需档是否开放；默认关闭。
+	Optional bool
+	// Restricted 表示受限档是否开放；默认关闭。
+	Restricted bool
+}
+
+// DefaultMCPTierSettings 返回默认档位配置：仅开放核心档。
+func DefaultMCPTierSettings() MCPTierSettings {
+	return MCPTierSettings{Core: true}
+}
+
+// TierSettings 读取三档工具开放状态；键缺失时按默认值处理（核心开、其余关）。
+func (s *MCPAuthStore) TierSettings(ctx context.Context) (MCPTierSettings, error) {
+	if s == nil || s.settings == nil {
+		return MCPTierSettings{}, errors.New("MCP 仓储未初始化")
+	}
+	// settings 是三档的原始落库值。
+	settings := DefaultMCPTierSettings()
+	// coreRaw 是核心档原始值；缺失时保留默认开启。
+	coreRaw, err := s.settings.Get(ctx, mcpSettingTierCore)
+	if err != nil {
+		return MCPTierSettings{}, err
+	}
+	if strings.TrimSpace(coreRaw) != "" {
+		settings.Core = strings.TrimSpace(coreRaw) == mcpBoolTrue
+	}
+	// optionalRaw 是按需档的原始值；缺失时保留默认关闭。
+	optionalRaw, optionalErr := s.settings.Get(ctx, mcpSettingTierOptional)
+	if optionalErr != nil {
+		return MCPTierSettings{}, optionalErr
+	}
+	// restrictedRaw 是受限档的原始值；缺失时保留默认关闭。
+	restrictedRaw, restrictedErr := s.settings.Get(ctx, mcpSettingTierRestricted)
+	if restrictedErr != nil {
+		return MCPTierSettings{}, restrictedErr
+	}
+	settings.Optional = strings.TrimSpace(optionalRaw) == mcpBoolTrue
+	settings.Restricted = strings.TrimSpace(restrictedRaw) == mcpBoolTrue
+	return settings, nil
+}
+
+// SetTierSettings 保存三档工具开放状态；真值写 "1"，假值写空串，变更对下一次请求生效。
+func (s *MCPAuthStore) SetTierSettings(ctx context.Context, settings MCPTierSettings) error {
+	if s == nil || s.settings == nil {
+		return errors.New("MCP 仓储未初始化")
+	}
+	// boolValue 把布尔状态转换为落库字符串。
+	boolValue := func(value bool) string {
+		if value {
+			return mcpBoolTrue
+		}
+		return ""
+	}
+	// coreErr 是写入核心档开关的错误。
+	if coreErr := s.settings.Set(ctx, mcpSettingTierCore, boolValue(settings.Core)); coreErr != nil {
+		return coreErr
+	}
+	// optionalErr 是写入按需档开关的错误。
+	if optionalErr := s.settings.Set(ctx, mcpSettingTierOptional, boolValue(settings.Optional)); optionalErr != nil {
+		return optionalErr
+	}
+	// restrictedErr 是写入受限档开关的错误。
+	if restrictedErr := s.settings.Set(ctx, mcpSettingTierRestricted, boolValue(settings.Restricted)); restrictedErr != nil {
+		return restrictedErr
+	}
+	return nil
 }

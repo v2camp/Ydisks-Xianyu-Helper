@@ -130,6 +130,7 @@ func TestUnregisteredToolRiskSkipsRegistration(t *testing.T) {
 		Config:    &fakeConfig{enabled: true, hasToken: true, validToken: "partial-table-secret"},
 		Identity:  fakeIdentity{userID: 1},
 		ToolRisks: partial,
+		ToolTiers: mustToolTiers(t),
 	})
 	if endpointErr != nil {
 		t.Fatalf("构造端点失败: %v", endpointErr)
@@ -157,8 +158,9 @@ func TestUnregisteredToolRiskSkipsRegistration(t *testing.T) {
 func TestEndpointRequiresToolRisks(t *testing.T) {
 	// _、err 是端点构造结果与构造错误。
 	_, err := NewEndpoint(EndpointConfig{
-		Config:   &fakeConfig{enabled: true, hasToken: true, validToken: "no-table-secret"},
-		Identity: fakeIdentity{userID: 1},
+		Config:    &fakeConfig{enabled: true, hasToken: true, validToken: "no-table-secret"},
+		Identity:  fakeIdentity{userID: 1},
+		ToolTiers: mustToolTiers(t),
 	})
 	if err == nil {
 		t.Fatal("缺少工具危险等级标注表时应构造失败")
