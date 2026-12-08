@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatLocalDateTime } from '../../../../dateTime';
 import { MessageBubble } from '../../../../shared/chat/MessageBubble';
+import { renderMarkdown } from '../../../../shared/chat/renderMarkdown';
 import type { MessageBubbleRole } from '../../../../shared/chat/MessageBubble';
 import { OpsTurnTrace } from './OpsTurnTrace';
 import { PendingActionCard } from './PendingActionCard';
@@ -91,7 +92,7 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
             timestamp={formatLocalDateTime(message.createdAt)}
             testId={`ops-message-${message.actor}`}
           >
-            {message.content}
+            {message.actor === 'agent' ? renderMarkdown(message.content) : message.content}
           </MessageBubble>
           {action ? <PendingActionCard action={action} onConfirm={onConfirm} onCancel={onCancel} /> : null}
         </div>
@@ -103,7 +104,7 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
         <OpsTurnTrace steps={streaming.tools} />
         {streaming.content !== '' ? (
           <MessageBubble role="incoming" author="运营 Agent" testId="ops-message-streaming">
-            {streaming.content}
+            {renderMarkdown(streaming.content)}
           </MessageBubble>
         ) : null}
       </div>
