@@ -158,3 +158,37 @@ describe('CustomerAgent 内嵌形态', /* 用例组验证抽屉内嵌时去掉�
     expect(screen.queryByText('对话历史')).toBeNull();
   });
 });
+
+describe('CustomerAgent 卡片级独立保存', /* 用例组验证保存按钮只在改脏后出现，且只提交本卡字段。 */ () => {
+  test('干净状态不出现卡片保存按钮', /* 验证未修改时不占位。 */ async () => {
+    render(<CustomerAgent embedded />);
+    expect(await screen.findByText('AI 总闸')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '保存 AI 总闸' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '保存接管范围' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '保存 MCP 工具' })).toBeNull();
+  });
+
+  test('修改 AI 总闸后出现本卡保存按钮且只提交该字段', /* 验证脏判定与提交范围隔离。 */ async () => {
+    render(<CustomerAgent embedded />);
+    // 用标题文本展开卡片：能力档位描述里也含「AI 总闸」，按角色名会命中多个。
+    fireEvent.click(await screen.findByText('AI 总闸'));
+    // checkbox 是 AI 总闸卡片里的总开关。
+    const checkbox = await screen.findByLabelText('启用 AI 自动回复');
+    fireEvent.click(checkbox);
+    fireEvent.click(await screen.findByRole('button', { name: '保存 AI 总闸' }));
+    await waitFor(/* 等待保存请求发出。 */ () => expect(updateSettingsMock).toHaveBeenCalledWith(
+      { ai_master_enabled: false },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ));
+  });
+
+  test('保存成功后本卡保存按钮消失', /* 验证基准推进后不再提示未保存。 */ async () => {
+    render(<CustomerAgent embedded />);
+    // 用标题文本展开卡片：能力档位描述里也含「AI 总闸」，按角色名会命中多个。
+    fireEvent.click(await screen.findByText('AI 总闸'));
+    fireEvent.click(await screen.findByLabelText('启用 AI 自动回复'));
+    fireEvent.click(await screen.findByRole('button', { name: '保存 AI 总闸' }));
+    await waitFor(/* 等待成功提示出现。 */ () => expect(screen.getByText('已保存')).toBeTruthy());
+    await waitFor(/* 等待成功提示消失且按钮撤下。 */ () => expect(screen.queryByRole('button', { name: '保存 AI 总闸' })).toBeNull(), { timeout: 4000 });
+  });
+});

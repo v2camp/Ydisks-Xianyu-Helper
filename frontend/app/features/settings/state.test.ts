@@ -9,6 +9,7 @@ import {
   DEFAULT_DELIVERY_GUARD_CONFIG,
   formatMCPUnixSeconds,
   isCurrentSettingsRequest,
+  pickSettingsKeys,
   MCP_AUDIT_CATEGORY_LABELS,
   parseDeliveryGuardConfig,
   serializeDeliveryGuardConfig,
@@ -152,3 +153,11 @@ test('MCP 时间与提示辅助函数覆盖占位与成功分支',
     expect(createMCPServiceMessage('success', '已保存')).toEqual({ type: 'success', text: '已保存' });
     expect(MCP_AUDIT_CATEGORY_LABELS.tool).toBe('工具调用');
   });
+
+test('pickSettingsKeys 只保留指定键，供卡片独立保存裁剪体积', /* 验证卡片级保存不会带上其他卡的字段。 */ () => {
+  // payload 是完整可持久化载荷。
+  const payload = { ai_master_enabled: false, ai_scope_config: '{}', 'mcp.servers': '[]' };
+  expect(pickSettingsKeys(payload, ['ai_master_enabled'])).toEqual({ ai_master_enabled: false });
+  expect(pickSettingsKeys(payload, ['mcp.servers'])).toEqual({ 'mcp.servers': '[]' });
+  expect(pickSettingsKeys(payload, ['ai_scope_config', 'ai_knowledge_config'])).toEqual({ ai_scope_config: '{}' });
+});
