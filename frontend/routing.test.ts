@@ -119,7 +119,7 @@ describe('frontend navigation routing', () => {
     // 客服配置不再有独立页面，壳层只在聊天抽屉里注入面板。
     expect(shell).not.toContain("case 'customer-agent'");
     // 运营 Agent 属于管理员页面，壳层按管理员身份分流。
-    expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQCommandChannel={QQCommandChannelSection} /> : <Dashboard />;");
+    expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQInbound={QQInboundSection} /> : <Dashboard />;");
     expect(sidebar).toContain('isAdmin = false');
     expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts'");
     expect(sidebar).toContain("{ id: 'settings', icon: Settings, label: '系统设置' }");
@@ -198,7 +198,7 @@ describe('frontend navigation routing', () => {
   test('QQ inbound commands are configured on the ops agent page instead of the connector', () => {
     const registry = readFrontendFile('app/features/connectors/registry.ts'); /* registry 表示连接器注册表源码。 */
     const opsAgent = readFrontendFile('app/features/ops-agent/pages/OpsAgent.tsx'); /* opsAgent 表示运营 Agent 页源码。 */
-    const opsAgentQQChannel = readFrontendFile('app/features/ops-agent/components/QQCommandChannelSection.tsx'); /* opsAgentQQChannel 表示运营 Agent 页按需加载的旧 QQ 命令通道区源码。 */
+    const opsAgentQQInbound = readFrontendFile('app/features/ops-agent/components/QQInboundSection.tsx'); /* opsAgentQQInbound 表示运营 Agent 页按需加载的 QQ 接入配置区源码。 */
     const settingsConstants = readFrontendFile('app/features/settings/constants.ts'); /* settingsConstants 表示设置页字段白名单。 */
     const opsAgentPanel = readFrontendFile('app/features/ops-agent/components/OpsSidePanel.tsx'); /* opsAgentPanel 表示运营页通道设置抽屉源码。 */
 
@@ -208,13 +208,15 @@ describe('frontend navigation routing', () => {
     expect(settingsConstants).toContain('OPS_AGENT_SETTING_KEYS');
     expect(settingsConstants).toContain("'qqbot.commands_enabled'");
     expect(settingsConstants).toContain("'qqbot.command_openids'");
-    // 入站命令配置随旧 QQ 折叠区拆到运营 feature 的按需分片，运营页把该折叠区挂进通道设置抽屉。
+    // 入站命令与远程对话同属 QQ 机器人的两种能力，收在运营 feature 的按需分片里，抽屉打开即挂载。
     expect(opsAgent).toContain('OpsSidePanel');
-    expect(opsAgent).toContain('QQCommandChannel={QQCommandChannel}');
-    expect(opsAgentPanel).toContain('QQ 命令通道');
-    expect(opsAgentQQChannel).toContain("'qqbot.commands_enabled'");
-    expect(opsAgentQQChannel).toContain("'qqbot.command_openids'");
-    expect(opsAgentQQChannel).toContain('启用运营 Agent（QQ 入站）');
+    expect(opsAgent).toContain('QQInbound={QQInbound}');
+    expect(opsAgentPanel).toContain('QQ 机器人（入站）');
+    expect(opsAgentQQInbound).toContain("'qqbot.commands_enabled'");
+    expect(opsAgentQQInbound).toContain("'qqbot.agent_conversation'");
+    expect(opsAgentQQInbound).toContain("'qqbot.command_openids'");
+    expect(opsAgentQQInbound).toContain('固定命令');
+    expect(opsAgentQQInbound).toContain('自然语言对话');
   } /* 测试回调断言 QQ 入站命令开关与白名单已从连接器迁到运营 Agent 页。 */);
 
   test('email notification config uses the current user integration SMTP', () => {

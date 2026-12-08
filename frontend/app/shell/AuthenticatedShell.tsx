@@ -57,8 +57,8 @@ const Settings = lazy(/* Settings 页面按路由激活时加载。 */ () => imp
 const CustomerAgentPanel = lazy(/* 客服配置面板在抽屉切到配置页签时加载。 */ () => import('../features/settings/components/CustomerAgentPanel'));
 // OpsAgent 是按需加载的运营 Agent 页面，仅在管理员访问时加载。
 const OpsAgent = lazy(/* OpsAgent 页面按路由激活时加载。 */ () => import('../features/ops-agent/pages/OpsAgent'));
-// QQCommandChannelSection 在运营页展开旧 QQ 折叠区后按需加载，避免 QQ 会话代码进入运营主分片。
-const QQCommandChannelSection = lazy(/* 旧 QQ 命令通道区随运营页展开后加载。 */ () => import('../features/ops-agent/components/QQCommandChannelSection'));
+// QQInboundSection 在运营页打开通道抽屉后按需加载，避免 QQ 接入与会话代码进入运营主分片。
+const QQInboundSection = lazy(/* QQ 接入配置区随通道抽屉打开后加载。 */ () => import('../features/ops-agent/components/QQInboundSection'));
 // Rules 是按需加载的自动化规则页面，避免首屏载入规则编辑器代码。
 const Rules = lazy(/* Rules 页面按路由激活时加载。 */ () => import('../features/rules/pages/Rules'));
 // DeliveryTemplates 是按需加载的发货模板管理页面。
@@ -139,7 +139,7 @@ export const AppContent: React.FC<AppContentProps> = ({
       case 'notifications': return <NotificationCenter />;
       case 'system-alerts': return isAdmin ? <SystemAlerts /> : <Dashboard />;
       case 'settings': return isAdmin ? <Settings /> : <Dashboard />;
-      case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQCommandChannel={QQCommandChannelSection} /> : <Dashboard />;
+      case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQInbound={QQInboundSection} /> : <Dashboard />;
       default: return <Dashboard />;
     }
   };

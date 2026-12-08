@@ -7,15 +7,15 @@ import { AutoApproveToggle } from '../components/AutoApproveToggle';
 import { OpsMessageList } from '../components/OpsMessageList';
 import { OpsSidePanel } from '../components/OpsSidePanel';
 import { ThreadDateList } from '../components/ThreadDateList';
-import { useOpsAgentSettings, useOpsAutoApprove, useOpsChannels, useOpsThreads } from '../hooks';
+import { useOpsPushSettings, useOpsAutoApprove, useOpsChannels, useOpsThreads } from '../hooks';
 import { isHistoricalThread, threadDateLabel, threadDateTitle } from '../state';
 
 /** OpsAgentProps 描述运营 Agent 页可选的跨页跳转能力与按需注入的旧 QQ 通道区。 */
 export interface OpsAgentProps {
   /** onNavigate 由外层提供时，通道设置抽屉可跳转到连接器页；缺省时只展示就绪状态。 */
   onNavigate?: (tab: string) => void;
-  /** QQCommandChannel 是应用壳按需注入的旧 QQ 会话与入站配置组件，保持路由级动态导入边界。 */
-  QQCommandChannel?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
+  /** QQInbound 是应用壳按需注入的 QQ 接入配置区，保持路由级动态导入边界。 */
+  QQInbound?: React.ComponentType<{ onNavigate?: (tab: string) => void }>;
 }
 
 /** localDateLabel 把浏览器本地日期格式化为 YYYY-MM-DD，用于判断今日线程与历史线程。 */
@@ -28,15 +28,15 @@ const localDateLabel = (date: Date = new Date()): string => {
 };
 
 /** OpsAgent 是运营 Agent 工作区：左侧按日期线程，右侧消息流、确认卡片与输入区，通道设置收纳在抽屉。 */
-const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => {
+const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQInbound }) => {
   // threadsState 管理线程列表、消息分页、发送、动作确认与运营实时事件。
   const threadsState = useOpsThreads();
   // autoApproveState 管理用户级免授权开关。
   const autoApproveState = useOpsAutoApprove();
   // channelsState 管理 Web 与后续接入通道的状态。
   const channelsState = useOpsChannels();
-  // agentSettings 管理推送通道、推送内容与 QQ 远程对话开关。
-  const agentSettings = useOpsAgentSettings();
+  // pushSettings 管理出站推送的渠道与内容。
+  const pushSettings = useOpsPushSettings();
   // autoScroll 维护消息区贴底状态与自动滚动引用；把流式正文长度并入依赖，生成时持续贴底。
   const autoScroll = useAutoScroll(threadsState.messages.length + threadsState.streaming.content.length);
   // panelOpen 表示通道与接入设置抽屉是否展开。
@@ -200,9 +200,9 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
         channels={channelsState.channels}
         channelsLoading={channelsState.loading}
         channelsError={channelsState.error}
-        QQCommandChannel={QQCommandChannel}
+        QQInbound={QQInbound}
         onNavigate={onNavigate}
-        agentSettings={agentSettings}
+        pushSettings={pushSettings}
       />
     </ChatShell>
   );
