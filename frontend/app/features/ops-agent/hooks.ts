@@ -1,7 +1,8 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { cancelOpsPendingAction,confirmOpsPendingAction,getOpsAutoApprove,getOpsChannels,getOpsPendingActions,getOpsThreadMessages,getOpsThreads,isOpsTurnConflict,sendOpsThreadMessage,setOpsAutoApprove } from './api';
 import type { OpsChannelView,OpsPendingActionView,OpsThreadMessageView,OpsThreadView } from './models';
-import { ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction } from './state';
+import { EMPTY_STREAMING,applyDelta,ensureTodayThread,isHistoricalThread,mergeThreadMessages,parseOpsEventFrame,upsertPendingAction,upsertToolStep } from './state';
+import type { OpsStreamingState } from './state';
 import { useUserEventsByPrefix } from '../../../shared/realtime/userEvents';
 
 /** OPS_THREAD_PAGE_LIMIT 是线程列表默认读取条数。 */
@@ -38,6 +39,8 @@ export interface UseOpsThreadsResult {
   pendingActions: OpsPendingActionView[];
   /** agentStatus 是 Agent 运行状态：running、completed、failed 或空串。 */
   agentStatus: string;
+  /** streaming 是本回合的流式过程；落库消息到达或线程切换时清空。 */
+  streaming: OpsStreamingState;
   /** loading 表示线程列表是否正在读取。 */
   loading: boolean;
   /** messagesLoading 表示当前线程消息是否正在读取。 */
@@ -80,6 +83,8 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
   const [pendingActions, setPendingActions] = useState<OpsPendingActionView[]>([]);
   // agentStatus 保存 Agent 运行状态；线程切换时重置。
   const [agentStatus, setAgentStatus] = useState('');
+  // streaming 保存本回合的流式正文与工具步骤；不落库，收到落库消息即清空。
+  const [streaming, setStreaming] = useState<OpsStreamingState>(EMPTY_STREAMING);
   // loading 表示线程列表是否正在读取。
   const [loading, setLoading] = useState(false);
   // messagesLoading 表示当前线程消息是否正在读取。
@@ -174,6 +179,7 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
     setPendingActions([]);
     setHasMoreMessages(false);
     setAgentStatus('');
+    setStreaming(EMPTY_STREAMING);
     setError('');
     setNotice('');
     if (thread.id <= 0) return;
@@ -343,17 +349,35 @@ export const useOpsThreads = (): UseOpsThreadsResult => {
       // incoming 是实时到达的单条线程消息。
       const incoming = parsed.message;
       setMessages(/* updater 合并实时消息并按主键去重。 */ current => mergeThreadMessages(current, [incoming]));
+      // Agent 回复落库后流式预览不再需要，直接收口避免与正式气泡重复。
+      if (incoming.actor === 'agent') setStreaming(EMPTY_STREAMING);
     }
     if (parsed.pendingAction) {
       // action 是实时到达或更新的待确认动作。
       const action = parsed.pendingAction;
       setPendingActions(/* updater 按动作主键覆盖最新状态。 */ current => upsertPendingAction(current, action));
     }
-    if (parsed.type === 'ops.agent_status' && typeof parsed.status === 'string') setAgentStatus(parsed.status);
+    if (parsed.type === 'ops.agent_status' && typeof parsed.status === 'string') {
+      setAgentStatus(parsed.status);
+      // 终态表示回合已结束，无论成功失败都清空流式预览。
+      if (parsed.status !== 'running') setStreaming(EMPTY_STREAMING);
+    }
+    if (parsed.type === 'ops.delta' && typeof parsed.delta === 'string') {
+      // delta 是本次增量的累积正文。
+      const delta = parsed.delta;
+      // seq 是本次增量的序号；落后于已应用值时由 applyDelta 丢弃。
+      const seq = parsed.seq ?? 0;
+      setStreaming(/* updater 应用增量并保留工具步骤。 */ current => ({ ...current, ...applyDelta(current, delta, seq) }));
+    }
+    if (parsed.tool) {
+      // step 是本次工具过程快照；开始与结束事件按调用标识合并成一条。
+      const step = parsed.tool;
+      setStreaming(/* updater 按调用标识合并工具步骤。 */ current => ({ ...current, tools: upsertToolStep(current.tools, step) }));
+    }
   });
 
   return {
-    threads, selectedThread, messages, pendingActions, agentStatus,
+    threads, selectedThread, messages, pendingActions, agentStatus, streaming,
     loading, messagesLoading, hasMoreMessages, sending, error, notice, draft, setDraft,
     selectThread, loadOlderMessages, send, confirmAction, cancelAction, refresh,
   };

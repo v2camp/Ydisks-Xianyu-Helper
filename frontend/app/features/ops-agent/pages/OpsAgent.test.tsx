@@ -74,6 +74,7 @@ const buildThreadsState = (overrides: Partial<UseOpsThreadsResult> = {}): UseOps
   messages: [adminMessage, agentMessage],
   pendingActions: [pendingAction],
   agentStatus: 'completed',
+  streaming: { content: '', seq: 0, tools: [] },
   loading: false,
   messagesLoading: false,
   hasMoreMessages: false,

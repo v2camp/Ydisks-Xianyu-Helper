@@ -40,6 +40,43 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、确认卡片�
     expect(onConfirm).toHaveBeenCalledWith(5);
   });
 
+  test('有流式内容时渲染临时气泡与执行过程折叠区', /* 当前测试验证流式阶段的可视化。 */ () => {
+    render(
+      <OpsMessageList
+        messages={[adminMessage]}
+        pendingActions={[]}
+        hasMore={false}
+        onLoadOlder={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        streaming={{
+          content: '正在查询',
+          seq: 3,
+          tools: [{ name: 'order_list', callId: 'c1', argsSummary: '', resultSummary: '', status: 'running', durationMs: 0 }],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('ops-message-streaming')).toBeTruthy();
+    expect(screen.getByTestId('ops-turn-trace')).toBeTruthy();
+    expect(screen.getByText('正在查询')).toBeTruthy();
+  });
+
+  test('流式内容为空时不渲染临时气泡', /* 当前测试验证空闲态不出现空气泡。 */ () => {
+    render(
+      <OpsMessageList
+        messages={[adminMessage]}
+        pendingActions={[]}
+        hasMore={false}
+        onLoadOlder={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        streaming={{ content: '', seq: 0, tools: [] }}
+      />,
+    );
+    expect(screen.queryByTestId('ops-message-streaming')).toBeNull();
+    expect(screen.queryByTestId('ops-turn-trace')).toBeNull();
+  });
+
   test('有待加载历史时展示加载更早入口', /* 当前测试验证分页入口。 */ () => {
     // onLoadOlder 是加载更早消息回调替身。
     const onLoadOlder = vi.fn();

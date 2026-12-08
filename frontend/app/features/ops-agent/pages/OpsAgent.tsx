@@ -109,6 +109,7 @@ const OpsAgent: React.FC<OpsAgentProps> = ({ onNavigate, QQCommandChannel }) => 
           pendingActions={threadsState.pendingActions}
           hasMore={threadsState.hasMoreMessages}
           loading={threadsState.messagesLoading}
+          streaming={threadsState.streaming}
           onLoadOlder={/* 加载更早消息。 */ () => threadsState.loadOlderMessages()}
           onConfirm={/* 确认并执行待确认动作。 */ actionId => void threadsState.confirmAction(actionId)}
           onCancel={/* 取消待确认动作。 */ actionId => void threadsState.cancelAction(actionId)}

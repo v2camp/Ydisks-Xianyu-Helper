@@ -176,3 +176,45 @@ export const toOpsChannelView = (row: OpsChannelDTO): OpsChannelView => ({
   available: row.available === true,
   status: typeof row.status === 'string' ? row.status : '',
 });
+
+/** OpsToolStepView 是一次工具调用的过程视图；用于流式阶段的执行过程折叠展示。 */
+export interface OpsToolStepView {
+  /** name 是工具名。 */
+  name: string;
+  /** callId 是调用标识，用于把开始与结束事件配对。 */
+  callId: string;
+  /** argsSummary 是脱敏后的参数摘要。 */
+  argsSummary: string;
+  /** resultSummary 是截断后的结果摘要。 */
+  resultSummary: string;
+  /** status 取 running、succeeded 或 failed。 */
+  status: string;
+  /** durationMs 是调用耗时毫秒数；running 状态为 0。 */
+  durationMs: number;
+}
+
+/** OpsToolStepDTO 是工具过程帧的最小结构视图，仅供本 feature 适配层归一。 */
+export interface OpsToolStepDTO {
+  /** name 是工具名。 */
+  name?: string;
+  /** call_id 是调用标识。 */
+  call_id?: string;
+  /** args_summary 是脱敏后的参数摘要。 */
+  args_summary?: string;
+  /** result_summary 是截断后的结果摘要。 */
+  result_summary?: string;
+  /** status 取 running、succeeded 或 failed。 */
+  status?: string;
+  /** duration_ms 是调用耗时毫秒数。 */
+  duration_ms?: number;
+}
+
+/** toOpsToolStepView 把工具过程帧载荷转换为视图模型；缺失字段按空串与 0 回落。 */
+export const toOpsToolStepView = (raw: OpsToolStepDTO): OpsToolStepView => ({
+  name: typeof raw.name === 'string' ? raw.name : '',
+  callId: typeof raw.call_id === 'string' ? raw.call_id : '',
+  argsSummary: typeof raw.args_summary === 'string' ? raw.args_summary : '',
+  resultSummary: typeof raw.result_summary === 'string' ? raw.result_summary : '',
+  status: typeof raw.status === 'string' ? raw.status : '',
+  durationMs: Number(raw.duration_ms) || 0,
+});
