@@ -3940,9 +3940,15 @@ export interface components {
             account_id?: string;
             is_new_account?: boolean;
         };
+        McpTierSettings: {
+            core: boolean;
+            optional: boolean;
+            restricted: boolean;
+        };
         McpStatusResponse: {
             enabled: boolean;
             allow_non_loopback: boolean;
+            tiers: components["schemas"]["McpTierSettings"];
             has_token: boolean;
             token_created_at: number;
             token_last_used_at: number;
@@ -3956,6 +3962,7 @@ export interface components {
         McpSettingsUpdateRequest: {
             enabled: boolean;
             allow_non_loopback: boolean;
+            tiers: components["schemas"]["McpTierSettings"];
         };
         McpAuditEntry: {
             id: number;

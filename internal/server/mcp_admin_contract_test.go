@@ -48,7 +48,7 @@ func TestOpenAPIMCPAdminResponses(t *testing.T) {
 	assertOpenAPIResponse(t, nonAdmin, nonAdminRecorder)
 
 	// 启用 MCP 服务并保持非本机访问关闭。
-	settingsRequest := httptest.NewRequest(http.MethodPut, "/api/v1/mcp/settings", strings.NewReader(`{"enabled":true,"allow_non_loopback":false}`))
+	settingsRequest := httptest.NewRequest(http.MethodPut, "/api/v1/mcp/settings", strings.NewReader(`{"enabled":true,"allow_non_loopback":false,"tiers":{"core":true,"optional":false,"restricted":false}}`))
 	settingsRequest.AddCookie(sessionCookie)
 	// settingsRecorder 捕获设置更新响应。
 	settingsRecorder := httptest.NewRecorder()

@@ -29,6 +29,10 @@ type fakeRepository struct {
 	enabledSets []bool
 	// policySets 记录 SetAllowNonLoopback 收到的值。
 	policySets []bool
+	// tiers 是当前三档工具开放状态。
+	tiers TierSettings
+	// tierSets 记录 SetTierSettings 收到的值。
+	tierSets []TierSettings
 	// revokeCalls 记录吊销调用次数。
 	revokeCalls int
 }
@@ -56,6 +60,18 @@ func (f *fakeRepository) SetAllowNonLoopback(_ context.Context, allowed bool) er
 		return f.err
 	}
 	f.policySets = append(f.policySets, allowed)
+	return nil
+}
+
+// TierSettings 返回注入的三档工具开放状态。
+func (f *fakeRepository) TierSettings(context.Context) (TierSettings, error) { return f.tiers, f.err }
+
+// SetTierSettings 记录三档工具开放状态写入值。
+func (f *fakeRepository) SetTierSettings(_ context.Context, settings TierSettings) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.tierSets = append(f.tierSets, settings)
 	return nil
 }
 
@@ -101,7 +117,7 @@ func (f *fakeInvalidator) Invalidate() { f.calls++ }
 // TestStatusAggregatesNonSensitiveState 验证状态查询聚合三个非敏感字段且不触发缓存失效。
 func TestStatusAggregatesNonSensitiveState(t *testing.T) {
 	// repository 是注入的假仓储。
-	repository := &fakeRepository{enabled: true, allowNonLoopback: false, token: TokenStatus{HasCurrent: true, CurrentCreatedAt: 100}}
+	repository := &fakeRepository{enabled: true, allowNonLoopback: false, tiers: TierSettings{Core: true}, token: TokenStatus{HasCurrent: true, CurrentCreatedAt: 100}}
 	// invalidator 是失效计数器。
 	invalidator := &fakeInvalidator{}
 	// service 是待测应用服务。
@@ -113,6 +129,10 @@ func TestStatusAggregatesNonSensitiveState(t *testing.T) {
 	}
 	if !status.Enabled || status.AllowNonLoopback || !status.Token.HasCurrent || status.Token.CurrentCreatedAt != 100 {
 		t.Fatalf("状态聚合异常: %+v", status)
+	}
+	// 档位状态必须随状态查询一并返回。
+	if !status.Tiers.Core || status.Tiers.Optional || status.Tiers.Restricted {
+		t.Fatalf("档位状态聚合异常: %+v", status.Tiers)
 	}
 	if invalidator.calls != 0 {
 		t.Fatalf("只读状态查询不应触发缓存失效: %d", invalidator.calls)
@@ -127,8 +147,10 @@ func TestUpdateSettingsWritesBothAndInvalidates(t *testing.T) {
 	invalidator := &fakeInvalidator{}
 	// service 是待测应用服务。
 	service := NewService(repository, invalidator)
+	// tiers 是本次期望写入的档位状态；仅开核心档。
+	tiers := TierSettings{Core: true}
 	// err 是更新设置用例的错误。
-	if err := service.UpdateSettings(context.Background(), SettingsUpdate{Enabled: true, AllowNonLoopback: true}); err != nil {
+	if err := service.UpdateSettings(context.Background(), SettingsUpdate{Enabled: true, AllowNonLoopback: true, Tiers: tiers}); err != nil {
 		t.Fatalf("UpdateSettings: %v", err)
 	}
 	if len(repository.enabledSets) != 1 || !repository.enabledSets[0] {
@@ -136,6 +158,9 @@ func TestUpdateSettingsWritesBothAndInvalidates(t *testing.T) {
 	}
 	if len(repository.policySets) != 1 || !repository.policySets[0] {
 		t.Fatalf("网络策略未写入: %+v", repository.policySets)
+	}
+	if len(repository.tierSets) != 1 || repository.tierSets[0] != tiers {
+		t.Fatalf("档位状态未写入: %+v", repository.tierSets)
 	}
 	if invalidator.calls != 1 {
 		t.Fatalf("设置变更应失效缓存一次: %d", invalidator.calls)

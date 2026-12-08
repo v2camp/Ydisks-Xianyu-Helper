@@ -10702,12 +10702,20 @@ components:
           type: string
         is_new_account:
           type: boolean
+    McpTierSettings:
+      type: object
+      required: [core, optional, restricted]
+      properties:
+        core: {type: boolean}
+        optional: {type: boolean}
+        restricted: {type: boolean}
     McpStatusResponse:
       type: object
-      required: [enabled, allow_non_loopback, has_token, token_created_at, token_last_used_at, has_previous_token, previous_token_expires_at, endpoint]
+      required: [enabled, allow_non_loopback, tiers, has_token, token_created_at, token_last_used_at, has_previous_token, previous_token_expires_at, endpoint]
       properties:
         enabled: {type: boolean}
         allow_non_loopback: {type: boolean}
+        tiers: {$ref: '#/components/schemas/McpTierSettings'}
         has_token: {type: boolean}
         token_created_at: {type: integer}
         token_last_used_at: {type: integer}
@@ -10721,10 +10729,11 @@ components:
         token: {type: string}
     McpSettingsUpdateRequest:
       type: object
-      required: [enabled, allow_non_loopback]
+      required: [enabled, allow_non_loopback, tiers]
       properties:
         enabled: {type: boolean}
         allow_non_loopback: {type: boolean}
+        tiers: {$ref: '#/components/schemas/McpTierSettings'}
     McpAuditEntry:
       type: object
       required: [id, created_at, user_id, token_source, category, name, cookie_id, arguments, success, error_class, duration_ms]

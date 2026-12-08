@@ -29,22 +29,36 @@ type TokenStatus struct {
 	PreviousExpiresAt int64
 }
 
+// TierSettings 是 MCP 三档工具开放状态的非敏感视图。
+type TierSettings struct {
+	// Core 表示核心档是否开放；默认开启。
+	Core bool
+	// Optional 表示按需档是否开放；默认关闭。
+	Optional bool
+	// Restricted 表示受限档是否开放；默认关闭。
+	Restricted bool
+}
+
 // Status 是 MCP 服务管理状态的非敏感聚合视图。
 type Status struct {
 	// Enabled 表示 MCP 服务是否已启用。
 	Enabled bool
 	// AllowNonLoopback 表示是否显式放行非本机来源访问 /mcp。
 	AllowNonLoopback bool
+	// Tiers 是三档工具开放状态。
+	Tiers TierSettings
 	// Token 是持久化令牌的非敏感配置态。
 	Token TokenStatus
 }
 
-// SettingsUpdate 是启用开关与网络策略的一次性更新请求。
+// SettingsUpdate 是启用开关、网络策略与工具档位的一次性更新请求。
 type SettingsUpdate struct {
 	// Enabled 是更新后的启用状态。
 	Enabled bool
 	// AllowNonLoopback 是更新后的非本机访问策略。
 	AllowNonLoopback bool
+	// Tiers 是更新后的三档工具开放状态。
+	Tiers TierSettings
 }
 
 // AuditEntry 是一条调用审计的非敏感字段视图；参数摘要已由持久化层按白名单脱敏。
@@ -108,6 +122,10 @@ type Repository interface {
 	SetEnabled(context.Context, bool) error
 	// SetAllowNonLoopback 保存非本机来源放行策略。
 	SetAllowNonLoopback(context.Context, bool) error
+	// TierSettings 读取三档工具开放状态。
+	TierSettings(context.Context) (TierSettings, error)
+	// SetTierSettings 保存三档工具开放状态。
+	SetTierSettings(context.Context, TierSettings) error
 	// TokenStatus 返回持久化令牌的非敏感配置态。
 	TokenStatus(context.Context) (TokenStatus, error)
 	// RotateToken 轮换持久化令牌并返回一次性明文。
@@ -165,12 +183,17 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	// tiers、tiersErr 是三档工具开放状态及其读取错误。
+	tiers, tiersErr := s.repository.TierSettings(ctx)
+	if tiersErr != nil {
+		return Status{}, tiersErr
+	}
 	// token、err 是持久化令牌配置态及其读取错误。
 	token, err := s.repository.TokenStatus(ctx)
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{Enabled: enabled, AllowNonLoopback: allowNonLoopback, Token: token}, nil
+	return Status{Enabled: enabled, AllowNonLoopback: allowNonLoopback, Tiers: tiers, Token: token}, nil
 }
 
 // UpdateSettings 保存启用开关与网络策略，并立即使安全守卫缓存失效。
@@ -184,6 +207,10 @@ func (s *Service) UpdateSettings(ctx context.Context, update SettingsUpdate) err
 	}
 	// 再保存网络策略；失败立即返回并由调用方按普通错误处理。
 	if err := s.repository.SetAllowNonLoopback(ctx, update.AllowNonLoopback); err != nil {
+		return err
+	}
+	// 最后保存三档工具开放状态；失败立即返回。
+	if err := s.repository.SetTierSettings(ctx, update.Tiers); err != nil {
 		return err
 	}
 	s.invalidate()
