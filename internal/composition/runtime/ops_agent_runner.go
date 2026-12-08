@@ -53,6 +53,38 @@ type opsAgentRunner struct {
 	logger *slog.Logger
 	// model 是模型补全端口；测试可注入替身。
 	model agent.ModelClient
+	// budget 是回合预算；构造时给运营默认值，测试可覆盖。
+	budget agent.Budget
+}
+
+// opsAgentBudget 返回运营后台回合的默认预算。
+// 自洽约束：MaxRounds 个工具回合加一次收尾补全共 5 次模型调用，
+// 5 × StepTimeout 必须小于 TotalTimeout，余量留给工具调用。
+func opsAgentBudget() agent.Budget {
+	return agent.Budget{
+		TotalTimeout:     120 * time.Second,
+		MaxRounds:        4,
+		MaxCallsPerRound: 4,
+		ToolTimeout:      15 * time.Second,
+		StepTimeout:      20 * time.Second,
+	}
+}
+
+// mapAgentTurnError 把 agent 包的内部错误转换为应用层可分类的哨兵错误。
+// 未识别的错误原样返回，由应用层归入「未知」。
+func mapAgentTurnError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, agent.ErrBudgetExhausted):
+		return fmt.Errorf("%w: %v", opschatapp.ErrTurnBudgetExhausted, err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %v", opschatapp.ErrTurnModelTimeout, err)
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("%w: %v", opschatapp.ErrTurnCancelled, err)
+	default:
+		return err
+	}
 }
 
 // 编译期断言：Runner 覆盖应用层回合端口。
@@ -67,7 +99,7 @@ func newOpsAgentRunner(store *db.Store, ports func() composition.TransportPorts,
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &opsAgentRunner{store: store, ports: ports, lifecycle: lifecycle, proposal: proposal, logger: logger, model: agent.NewDefaultModelClient()}
+	return &opsAgentRunner{store: store, ports: ports, lifecycle: lifecycle, proposal: proposal, logger: logger, model: agent.NewDefaultModelClient(), budget: opsAgentBudget()}
 }
 
 // toolRegistry 延迟构造共享工具目录；首次回合时应用服务已完成装配。
@@ -86,17 +118,17 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 	// registry 是延迟构造的共享工具目录。
 	registry := r.toolRegistry()
 	if registry == nil {
-		return "", errors.New("运营 Agent 工具未装配")
+		return "", fmt.Errorf("%w: 运营 Agent 工具未装配", opschatapp.ErrTurnToolFailed)
 	}
 	// tools 是绑定当前线程的只读 + 提议工具源。
 	tools := newOpsTurnToolSource(registry, input.ThreadID, r.proposal)
 	// cfg 是本次回合使用的用户 AI 配置；apiKey 只在内存中使用。
 	cfg, err := r.modelConfig(ctx, input.UserID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %v", opschatapp.ErrTurnModelUnavailable, err)
 	}
 	// loop 是本次回合的工具循环。
-	loop := agent.NewLoop(r.model, tools, agent.Budget{TotalTimeout: 60 * time.Second, MaxRounds: 4, MaxCallsPerRound: 4, ToolTimeout: 10 * time.Second}, r.logger)
+	loop := agent.NewLoop(r.model, tools, r.budget, r.logger)
 	// history 是线程历史投影，系统消息不进入模型上下文。
 	history := make([]engine.ConversationTurn, 0, len(input.History))
 	// message 是当前遍历到的线程消息。
@@ -117,10 +149,15 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 		current = input.History[len(input.History)-1].Content
 		history = history[:len(history)-1]
 	}
-	return loop.Run(ctx, agent.Session{UserID: input.UserID}, engine.GenerateRequest{
+	// reply、runErr 是循环的最终答复与失败原因；失败统一转换为可分类的哨兵错误。
+	reply, runErr := loop.Run(ctx, agent.Session{UserID: input.UserID}, engine.GenerateRequest{
 		APIKey: cfg.apiKey, BaseURL: cfg.baseURL, Model: cfg.model, Temperature: 0.2,
 		System: opsSystemPrompt(time.Now()), History: history, Current: current,
 	})
+	if runErr != nil {
+		return "", mapAgentTurnError(runErr)
+	}
+	return reply, nil
 }
 
 // opsModelConfig 是用户 AI 配置的非敏感视图；apiKey 只在内存中使用。

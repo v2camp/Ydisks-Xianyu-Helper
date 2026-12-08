@@ -6,6 +6,7 @@ package agent
 
 import (
 	"context"
+	"time"
 
 	"xianyu-go/internal/capability"
 )
@@ -94,6 +95,8 @@ type StepRequest struct {
 	Messages []Message
 	// Tools 是本次可用的工具声明；为空表示本轮要求模型直接作答。
 	Tools []ToolSchema
+	// Timeout 是本次补全的收口预算；0 表示由实现回落到内置默认值。
+	Timeout time.Duration
 }
 
 // StepResult 是一次模型补全结果。

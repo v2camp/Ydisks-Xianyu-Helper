@@ -225,7 +225,7 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64) {
 	reply, runErr := s.turns.runner.Run(ctx, TurnInput{UserID: userID, ThreadID: threadID, History: page.Messages})
 	if runErr != nil {
 		status = "failed"
-		s.appendSystemMessage(ctx, threadID, userID, "运营 Agent 处理失败，请稍后重试或检查 AI 配置。", "failed")
+		s.appendSystemMessage(ctx, threadID, userID, TurnErrorText(ClassifyTurnError(runErr)), "failed")
 		return
 	}
 	if strings.TrimSpace(reply) == "" {

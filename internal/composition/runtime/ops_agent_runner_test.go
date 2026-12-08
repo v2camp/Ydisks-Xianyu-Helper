@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -285,5 +286,45 @@ func TestOpsAgentRunnerRun(t *testing.T) {
 	}
 	if strings.Count(strings.Join([]string{request.Messages[1].Content, request.Messages[3].Content}, "|"), "查销量") != 1 {
 		t.Fatal("当前管理员消息不得在历史中重复")
+	}
+}
+
+// TestOpsAgentRunnerMapsConfigErrorToUnavailable 验证模型配置缺失被映射为可分类的哨兵错误。
+// 应用层只认 opschat 的哨兵错误，直接透传 agent 包内部错误会让失败退化成「未知」。
+func TestOpsAgentRunnerMapsConfigErrorToUnavailable(t *testing.T) {
+	// store、userID 是测试仓储与管理员主键。
+	store, userID := newOpsAgentTestStore(t)
+	// runner 是未配置任何 AI 参数的回合执行器。
+	runner := &opsAgentRunner{store: store, logger: slog.Default(), model: &fakeOpsModel{reply: "x"}, budget: opsAgentBudget()}
+	runner.registryOnce.Do(func() {})
+	runner.registry = toolkit.NewRegistry()
+	_, err := runner.Run(context.Background(), opschatapp.TurnInput{UserID: userID, ThreadID: 1})
+	if !errors.Is(err, opschatapp.ErrTurnModelUnavailable) {
+		t.Fatalf("err = %v, want ErrTurnModelUnavailable", err)
+	}
+}
+
+// TestOpsAgentRunnerMapsBudgetExhaustion 验证预算不足被映射为 ErrTurnBudgetExhausted。
+func TestOpsAgentRunnerMapsBudgetExhaustion(t *testing.T) {
+	// store、userID 是测试仓储与管理员主键。
+	store, userID := newOpsAgentTestStore(t)
+	// ctx 是写入测试配置使用的上下文。
+	ctx := context.Background()
+	if err := store.UserSettings.SetForUser(ctx, userID, "ai_api_key", "sk-test"); err != nil {
+		t.Fatalf("写入密钥失败: %v", err)
+	}
+	if err := store.UserSettings.SetForUser(ctx, userID, "ai_model", "qwen-test"); err != nil {
+		t.Fatalf("写入模型失败: %v", err)
+	}
+	// runner 的总预算远小于单次补全预算，循环必须在调用模型前终止。
+	runner := &opsAgentRunner{
+		store: store, logger: slog.Default(), model: &fakeOpsModel{reply: "x"},
+		budget: agent.Budget{TotalTimeout: time.Second, MaxRounds: 1, MaxCallsPerRound: 1, ToolTimeout: time.Second, StepTimeout: 20 * time.Second},
+	}
+	runner.registryOnce.Do(func() {})
+	runner.registry = toolkit.NewRegistry()
+	_, err := runner.Run(ctx, opschatapp.TurnInput{UserID: userID, ThreadID: 1})
+	if !errors.Is(err, opschatapp.ErrTurnBudgetExhausted) {
+		t.Fatalf("err = %v, want ErrTurnBudgetExhausted", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"xianyu-go/internal/engine"
 )
@@ -70,6 +71,11 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 
 	// round 是当前回合序号；前 budget.MaxRounds 个回合允许调用工具。
 	for round := 0; round <= l.budget.MaxRounds; round++ {
+		// 剩余预算不足半次补全时提前终止：继续调用只会把时间耗到超时，
+		// 让调用方拿到「预算耗尽」而不是笼统的超时。
+		if deadline, ok := loopCtx.Deadline(); ok && time.Until(deadline) < l.budget.StepTimeout/2 {
+			return "", fmt.Errorf("%w：剩余预算不足以完成下一次模型调用", ErrBudgetExhausted)
+		}
 		// stepTools 是本回合交给模型的工具声明；最后一轮不再给工具，逼它给出最终答复。
 		var stepTools []ToolSchema
 		if round < l.budget.MaxRounds {
@@ -83,6 +89,7 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 			Temperature: req.Temperature,
 			Messages:    messages,
 			Tools:       stepTools,
+			Timeout:     l.budget.StepTimeout,
 		})
 		if err != nil {
 			return "", err

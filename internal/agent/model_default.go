@@ -53,8 +53,13 @@ func (DefaultModelClient) Step(ctx context.Context, req StepRequest) (StepResult
 	// client 是本次补全使用的 OpenAI 兼容客户端。
 	client := openai.NewClientWithConfig(clientCfg)
 
+	// timeout 是本次补全的收口预算；调用方未指定时回落到默认值。
+	timeout := req.Timeout
+	if timeout <= 0 {
+		timeout = modelStepTimeout
+	}
 	// stepCtx、cancel 是本次补全的有限收口预算，禁止使用脱离调用方的根 Context。
-	stepCtx, cancel := context.WithTimeout(ctx, modelStepTimeout)
+	stepCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// resp、err 分别是模型响应及其调用失败原因。
 	resp, err := client.CreateChatCompletion(stepCtx, openai.ChatCompletionRequest{

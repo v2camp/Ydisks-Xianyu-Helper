@@ -68,3 +68,42 @@ func TestThreadServiceTurnSingleFlight(t *testing.T) {
 	}
 	t.Fatalf("未写入 Agent 回复: %+v", repository.snapshotMessages())
 }
+
+// TestRunTurnWritesClassifiedFailureMessage 验证回合失败按分类写入对应系统消息。
+// 预算耗尽必须与模型超时给出不同文案，否则管理员无法判断该拆分任务还是该换模型。
+func TestRunTurnWritesClassifiedFailureMessage(t *testing.T) {
+	// repository 是内存线程仓储。
+	repository := &fakeThreadRepository{}
+	// publisher 是记录事件的测试发布器。
+	publisher := &fakeThreadPublisher{}
+	// runner 是固定返回预算耗尽的回合替身。
+	runner := &fakeTurnRunner{
+		started: make(chan struct{}), release: make(chan struct{}),
+		err: ErrTurnBudgetExhausted,
+	}
+	// service 是装配回合运行时的线程服务。
+	service := NewThreadServiceWithTurns(repository, publisher, context.Background(), ThreadServiceOptions{Runner: runner})
+	service.SetClock(func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) })
+	defer service.Close()
+	if _, _, err := service.SendAdminMessage(context.Background(), 7, "跑一个复杂任务"); err != nil {
+		t.Fatalf("发送失败: %v", err)
+	}
+	<-runner.started
+	close(runner.release)
+	// want 是该分类应写入的系统消息正文。
+	want := TurnErrorText(TurnErrorBudgetExhausted)
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, message := range repository.snapshotMessages() {
+			if message.Actor != "system" {
+				continue
+			}
+			if message.Content != want {
+				t.Fatalf("系统消息 = %q, want %q", message.Content, want)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("未写入失败系统消息: %+v", repository.snapshotMessages())
+}

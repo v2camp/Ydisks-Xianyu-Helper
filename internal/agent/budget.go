@@ -20,6 +20,8 @@ const (
 	defaultTotalTimeout = 25 * time.Second
 	// defaultToolTimeout 是单次工具调用的预算。
 	defaultToolTimeout = 8 * time.Second
+	// defaultStepTimeout 是单次模型补全的预算。
+	defaultStepTimeout = 20 * time.Second
 )
 
 // Budget 是客服 Agent 循环的步数与时长预算。
@@ -33,6 +35,9 @@ type Budget struct {
 	TotalTimeout time.Duration
 	// ToolTimeout 是单次工具调用的预算。
 	ToolTimeout time.Duration
+	// StepTimeout 是单次模型补全的预算；调用方必须保证
+	// TotalTimeout 至少能容纳 MaxRounds+1 次补全，否则循环会在中途提前耗尽。
+	StepTimeout time.Duration
 }
 
 // normalized 返回补齐零值后的预算，保证每次循环都有确定的上界。
@@ -50,6 +55,9 @@ func (b Budget) normalized() Budget {
 	}
 	if result.ToolTimeout <= 0 {
 		result.ToolTimeout = defaultToolTimeout
+	}
+	if result.StepTimeout <= 0 {
+		result.StepTimeout = defaultStepTimeout
 	}
 	return result
 }
