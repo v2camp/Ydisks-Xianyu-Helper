@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"xianyu-go/internal/db"
@@ -25,8 +26,13 @@ func TestBusinessSilenceAlerterUsesSystemScope(t *testing.T) {
 	if err != nil || len(events) != 1 {
 		t.Fatalf("系统事件=%+v err=%v", events, err)
 	}
-	if events[0].Scope != db.NotificationScopeSystem || events[0].EventType != notify.EventBusinessSilence || events[0].Body != "长时间没有业务事件" {
+	// 正文以调用方传入的说明开头，并追加原因与建议，故按包含断言而不是全等。
+	if events[0].Scope != db.NotificationScopeSystem || events[0].EventType != notify.EventBusinessSilence ||
+		!strings.HasPrefix(events[0].Body, "长时间没有业务事件") {
 		t.Fatalf("系统事件=%+v", events[0])
+	}
+	if !strings.Contains(events[0].Body, "原因：") || !strings.Contains(events[0].Body, "建议：") {
+		t.Fatalf("系统事件缺少原因与建议: %q", events[0].Body)
 	}
 	// tenantEvents、tenantErr 保存租户视图事件；系统告警不得落入任何租户视图。
 	tenantEvents, tenantErr := store.Notifications.ListEventsForUser(context.Background(), 1, 10)
