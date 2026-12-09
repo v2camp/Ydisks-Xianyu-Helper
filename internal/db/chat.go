@@ -734,17 +734,6 @@ func (s *ChatStore) MarkRead(ctx context.Context, userID int64, cookieID, chatID
 	return err
 }
 
-// CountUnreadUserMessages 返回入站真实用户未读数；无消息行时返回 sql.ErrNoRows 供调用方回退平台红点。
-func (s *ChatStore) CountUnreadUserMessages(ctx context.Context, cookieID, chatID string) (int, error) {
-	// count 保存符合当前账号、会话及未读条件的消息总数。
-	var count int
-	// err 保存聚合查询错误；HAVING 让无真实用户消息行的会话回退平台红点。
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN read_status<>2 THEN 1 END) FROM chat_messages
-		WHERE cookie_id=? AND chat_id=? AND direction='incoming' AND message_type<>'system'
-		HAVING COUNT(*) > 0`, cookieID, chatID).Scan(&count)
-	return count, err
-}
-
 // UpdateMessageStatus 更新消息状态。
 func (s *ChatStore) UpdateMessageStatus(ctx context.Context, cookieID, key, status string) (*ChatMessage, error) {
 	if // err 用于本次流程后续判断的err
