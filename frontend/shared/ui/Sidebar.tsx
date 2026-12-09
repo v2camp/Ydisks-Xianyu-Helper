@@ -61,8 +61,8 @@ const Sidebar: React.FC<SidebarProps> = ({
           <YdisksBrandIcon sizeClass="h-10 w-10" />
           {!collapsed && (
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-base font-black tracking-tight text-slate-950">闲鱼助手</div>
-              <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.22em] text-brand-600">Operations</div>
+              <div className="truncate text-base font-black tracking-tight text-slate-950">鲲鹏</div>
+              <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.22em] text-brand-600">Agent Ops</div>
             </div>
           )}
         </div>

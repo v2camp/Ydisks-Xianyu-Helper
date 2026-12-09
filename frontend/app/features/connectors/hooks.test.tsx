@@ -334,20 +334,20 @@ describe('useConnectors', /* 当前回调处理通知渠道与动作状态。 */
     const barkChannel: NotificationChannel = { id: 'bark-1', name: 'Bark', type: 'bark', config: {}, enabled: true, event_types: [] };
     getChannelMock.mockResolvedValueOnce({
       id: 5, name: 'Bark', type: 'bark', enabled: true,
-      config: { server_url: 'https://bark.example.com', title: '闲鱼助手' }, saved_credential_keys: ['device_key'],
+      config: { server_url: 'https://bark.example.com', title: '鲲鹏' }, saved_credential_keys: ['device_key'],
     });
     // hook 是编辑 bark 渠道的 Hook 渲染结果。
     const hook = renderHook(/* barkHookFactory 创建 bark 编辑状态。 */ () => useConnectors());
     await waitFor(/* barkLoadedAssertion 等待渠道列表加载完成。 */ () => expect(hook.result.current.loading).toBe(false));
 
     await act(/* barkEditAction 打开 bark 渠道表单。 */ async () => hook.result.current.openEdit(barkChannel));
-    expect(hook.result.current.form.config).toEqual({ server_url: 'https://bark.example.com', title: '闲鱼助手' });
+    expect(hook.result.current.form.config).toEqual({ server_url: 'https://bark.example.com', title: '鲲鹏' });
     expect(hook.result.current.savedCredentialKeys).toEqual(['device_key']);
 
     await act(/* barkSaveAction 直接保存未重填 device_key 的表单。 */ async () => hook.result.current.handleSave());
     // payload 是本轮 bark 渠道保存提交的请求体。
     const payload = updateChannelMock.mock.calls.at(-1)?.[1];
-    expect(payload?.config).toEqual({ server_url: 'https://bark.example.com', title: '闲鱼助手' });
+    expect(payload?.config).toEqual({ server_url: 'https://bark.example.com', title: '鲲鹏' });
     expect(payload?.config).not.toHaveProperty('device_key');
     hook.unmount();
   });
