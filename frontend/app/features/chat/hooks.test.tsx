@@ -100,9 +100,10 @@ describe('useChat', /* 当前回调处理聊天加载、分页、发送和实时
     expect(hook.result.current.accounts[0]).toMatchObject(accountFixture);
     expect(hook.result.current.activeChatID).toBe('chat-1');
     expect(hook.result.current.messages).toEqual([messageFixture]);
+    // 已读上报不绑定消息请求的取消信号：绑定后切换会话即被 abort，服务端从未收到已读。
     expect(markReadMock).toHaveBeenCalledWith('account-1', 'chat-1', [
       { messageId: 'message-1', sessionId: 'chat-1', cid: 'chat-1@goofish', conversationType: 1 },
-    ], expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    ]);
     expect(hook.result.current.unreadForAccount('account-1')).toBe(0);
     await act(
       // emptySendAction 在没有草稿时阻止文字发送。
@@ -918,6 +919,16 @@ describe('useChat', /* 当前回调处理聊天加载、分页、发送和实时
     expect(hook.result.current.messages.some(/* message 表示当前会话可见消息。 */ message => message.content === '不应显示')).toBe(false);
     expect(hook.result.current.deletingChatID).toBe('chat-2');
     await act(/* 当前回调完成新删除并释放所有 Promise。 */ async () => { newDeletePending.resolve({ success: true }); await newDelete; });
+    hook.unmount();
+  });
+});
+
+describe('useChat 已读上报', /* 用例组验证已读上报不绑定可取消信号，并在失败时重试一次。 */ () => {
+  test('首次失败会重试一次', /* 验证偶发失败不会让服务端永久保留未读。 */ async () => {
+    markReadMock.mockRejectedValueOnce(new Error('network'));
+    // hook 是挂载后的聊天 Hook。
+    const hook = renderHook(/* 当前回调挂载聊天 Hook。 */ () => useChat());
+    await waitFor(/* 等待重试发生。 */ () => expect(markReadMock.mock.calls.length).toBeGreaterThanOrEqual(2));
     hook.unmount();
   });
 });

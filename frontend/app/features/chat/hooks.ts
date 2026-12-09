@@ -402,7 +402,10 @@ export const useChat = (): UseChatResult => {
       if (!isCurrentChatRequest(messageSequence.current, sequence, controller.signal)) return;
       // readReceipts 只确认可被平台接受的普通入站消息。
       const readReceipts = collectChatReadReceipts(page.messages, activeChatID);
-      void markChatRead(activeAccountID, activeChatID, readReceipts, { signal: controller.signal });
+      // 已读上报不绑定消息请求的取消信号：会话切换或组件卸载会中止它，导致本地已清零而服务端仍留未读、刷新后红点回来。
+      void markChatRead(activeAccountID, activeChatID, readReceipts)
+        .catch(/* 首次失败重试一次，覆盖偶发网络抖动。 */ () => markChatRead(activeAccountID, activeChatID, readReceipts))
+        .catch(/* 二次失败不再阻断渲染：下次进入该会话会重新上报。 */ () => undefined);
       setMessages(page.messages);
       setHasOlder(page.has_more);
       setHistoryCursor(page.next_cursor);
