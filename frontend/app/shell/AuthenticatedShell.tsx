@@ -18,6 +18,24 @@ export interface DeliveryRuleTarget {
   requestId: number;
 }
 
+// ChatFocusTarget 描述规则页跳转到在线聊天并聚焦指定会话的目标信息。
+export interface ChatFocusTarget {
+  // cookieId 表示目标闲鱼账号标识。
+  cookieId: string;
+  // chatId 表示目标会话标识。
+  chatId: string;
+  // requestId 用于区分连续发起的跳转请求。
+  requestId: number;
+}
+
+// ChatFocusRequest 描述规则页发起的会话聚焦目标，不含应用壳附加的请求序号。
+export interface ChatFocusRequest {
+  // cookieId 表示目标闲鱼账号标识。
+  cookieId: string;
+  // chatId 表示目标会话标识。
+  chatId: string;
+}
+
 // AuthenticatedShellProps 描述认证后应用壳需要的导航、权限和联动回调。
 export interface AuthenticatedShellProps {
   // activeTab 表示当前正在展示的业务页面标识。
@@ -30,6 +48,8 @@ export interface AuthenticatedShellProps {
   deliveryRuleTarget?: DeliveryRuleTarget;
   // notificationFilterTarget 表示 logo 徽章发起的通知分类跳转目标。
   notificationFilterTarget?: NotificationFilterTarget;
+  // chatFocusTarget 表示规则页死信卡片发起的会话聚焦跳转目标。
+  chatFocusTarget?: ChatFocusTarget;
   // onToggleCollapsed 负责切换侧边栏折叠状态。
   onToggleCollapsed: () => void;
   // onNavigate 负责切换业务页面并同步外部路由。
@@ -44,6 +64,10 @@ export interface AuthenticatedShellProps {
   onSelectNotificationLevel: (level: NotificationBadgeLevel) => void;
   // onNotificationFilterHandled 负责确认通知页已经消费分类跳转目标。
   onNotificationFilterHandled: () => void;
+  // onOpenChat 负责接收规则页发起的会话聚焦跳转目标。
+  onOpenChat: (target: ChatFocusTarget) => void;
+  // onChatFocusHandled 负责确认聊天页已经消费会话聚焦目标。
+  onChatFocusHandled: () => void;
 }
 
 // Dashboard 是按需加载的仪表盘页面，避免首屏同步载入图表依赖。
@@ -98,12 +122,18 @@ export interface AppContentProps {
   deliveryRuleTarget?: DeliveryRuleTarget;
   // notificationFilterTarget 表示 logo 徽章传给通知页的分类跳转目标。
   notificationFilterTarget?: NotificationFilterTarget;
+  // chatFocusTarget 表示规则页传给聊天页的会话聚焦目标。
+  chatFocusTarget?: ChatFocusTarget;
   // onConfigureDelivery 负责接收商品页面发起的规则配置目标。
   onConfigureDelivery: (target: DeliveryRuleTarget) => void;
   // onDeliveryTargetHandled 负责确认规则页已经消费跳转目标。
   onDeliveryTargetHandled: () => void;
   // onNotificationFilterHandled 负责确认通知页已经消费分类跳转目标。
   onNotificationFilterHandled?: () => void;
+  // onOpenChat 负责接收规则页发起的会话聚焦跳转目标，由应用壳附加请求序号。
+  onOpenChat?: (target: ChatFocusTarget) => void;
+  // onChatFocusHandled 负责确认聊天页已经消费会话聚焦目标。
+  onChatFocusHandled?: () => void;
   // onNavigate 是可选的跨页跳转入口，由壳层注入；页面据此渲染指向其他配置页的依赖跳转，缺省时页面只展示依赖状态。
   onNavigate?: (tab: string) => void;
 }
@@ -114,9 +144,12 @@ export const AppContent: React.FC<AppContentProps> = ({
   isAdmin,
   deliveryRuleTarget,
   notificationFilterTarget,
+  chatFocusTarget,
   onConfigureDelivery,
   onDeliveryTargetHandled,
   onNotificationFilterHandled,
+  onOpenChat,
+  onChatFocusHandled,
   onNavigate,
 }) => {
   // handleConfigureDelivery 将商品页面对象转换成路由壳使用的最小联动载荷。
@@ -128,6 +161,11 @@ export const AppContent: React.FC<AppContentProps> = ({
     });
   };
 
+  // handleOpenChat 为规则页会话目标附加请求序号后交给应用壳导航。
+  const handleOpenChat = (target: ChatFocusRequest): void => {
+    onOpenChat?.({ ...target, requestId: Date.now() });
+  };
+
   // renderPage 根据当前页面标识选择唯一的业务页面组件。
   const renderPage = () => {
     switch (activeTab) {
@@ -135,6 +173,8 @@ export const AppContent: React.FC<AppContentProps> = ({
       case 'accounts': return <AccountList />;
       case 'chat': return (
         <Chat
+          focusTarget={chatFocusTarget}
+          onFocusHandled={onChatFocusHandled}
           customerAgentConfig={isAdmin ? (
             <Suspense fallback={<div className="py-6 text-center text-xs text-slate-400" role="status">客服配置加载中…</div>}>
               <CustomerAgentPanel onNavigate={onNavigate} />
@@ -148,6 +188,7 @@ export const AppContent: React.FC<AppContentProps> = ({
       case 'rules': return <Rules
         initialDeliveryTarget={deliveryRuleTarget}
         onDeliveryTargetHandled={onDeliveryTargetHandled}
+        onOpenChat={onOpenChat ? handleOpenChat : undefined}
       />;
       case 'delivery-templates': return <DeliveryTemplates />;
       case 'connectors': return <Connectors />;
@@ -176,6 +217,7 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
   collapsed,
   deliveryRuleTarget,
   notificationFilterTarget,
+  chatFocusTarget,
   onToggleCollapsed,
   onNavigate,
   onLogout,
@@ -183,6 +225,8 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
   onDeliveryTargetHandled,
   onSelectNotificationLevel,
   onNotificationFilterHandled,
+  onOpenChat,
+  onChatFocusHandled,
 }) => {
   // buildInfo 保存壳层加载的公开构建版本，侧边栏保持为无请求的共享展示组件。
   const [buildInfo, setBuildInfo] = useState<BuildInfo>({ version: 'dev', commit: 'unknown' });
@@ -230,9 +274,12 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
           isAdmin={isAdmin}
           deliveryRuleTarget={deliveryRuleTarget}
           notificationFilterTarget={notificationFilterTarget}
+          chatFocusTarget={chatFocusTarget}
           onConfigureDelivery={onConfigureDelivery}
           onDeliveryTargetHandled={onDeliveryTargetHandled}
           onNotificationFilterHandled={onNotificationFilterHandled}
+          onOpenChat={onOpenChat}
+          onChatFocusHandled={onChatFocusHandled}
           onNavigate={onNavigate}
         />
       </div>

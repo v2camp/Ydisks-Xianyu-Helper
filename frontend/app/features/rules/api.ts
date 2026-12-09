@@ -402,6 +402,13 @@ export interface DeferredAutomationIssue {
   /** error_message 保存延迟自动化任务的失败说明，不包含账号凭证。 */ error_message: string;
   /** attempt_count 表示尝试次数。 */ attempt_count: number;
   /** updated_at 表示最后更新时间。 */ updated_at: string;
+  /** chat_id 表示死信事件关联的会话标识，供跳转到在线聊天核对。 */ chat_id: string;
+  /** order_id 表示事件携带的订单标识，未知角色事件可能为空。 */ order_id: string;
+  /** item_id 表示事件携带的商品标识，未知角色事件可能为空。 */ item_id: string;
+  /** buyer_id 表示事件或本地会话关联的买家标识。 */ buyer_id: string;
+  /** buyer_name 表示本地会话关联的买家昵称摘要。 */ buyer_name: string;
+  /** item_title 表示本地会话关联的商品标题摘要。 */ item_title: string;
+  /** event_text 表示事件文本摘要，例如等待买家付款。 */ event_text: string;
 }
 
 // getAutomationIssues 读取自动化问题列表。

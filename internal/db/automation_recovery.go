@@ -82,26 +82,47 @@ func (a *AutomationRules) ListIssues(ctx context.Context, userID int64) ([]Autom
 	}
 	// taskRows、err 用于本次流程后续判断的任务Rows、err
 	taskRows, err := a.DB.QueryContext(ctx, `SELECT apt.id,apt.cookie_id,apt.trigger_type,apt.error_message,
-		apt.attempt_count,apt.updated_at
+		apt.attempt_count,apt.updated_at,apt.task_json
 		FROM automation_pending_tasks apt JOIN cookies c ON c.id=apt.cookie_id
 		WHERE c.user_id=? AND apt.status='dead_letter' ORDER BY apt.updated_at DESC,apt.id DESC`, userID)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer taskRows.Close()
 	// tasks 用于本次流程后续判断的任务列表
 	tasks := []DeferredAutomationIssue{}
 	for taskRows.Next() {
 		// issue 用于本次流程后续判断的问题
 		var issue DeferredAutomationIssue
+		// taskJSON 保存原始任务快照，只用于白名单字段解析，不进入任何响应或日志。
+		var taskJSON string
 		if // err 用于本次流程后续判断的err
 		err := taskRows.Scan(&issue.ID, &issue.CookieID, &issue.TriggerType, &issue.ErrorMessage,
-			&issue.AttemptCount, &issue.UpdatedAt); err != nil {
+			&issue.AttemptCount, &issue.UpdatedAt, &taskJSON); err != nil {
+			_ = taskRows.Close()
 			return nil, nil, err
 		}
+		// facts 保存事件快照中的会话、订单、商品等定位字段。
+		facts := parseDeferredTaskFacts(taskJSON)
+		issue.ChatID, issue.OrderID = facts.ChatID, facts.OrderID
+		issue.ItemID, issue.BuyerID = facts.ItemID, facts.BuyerID
+		issue.EventText = facts.Text
 		tasks = append(tasks, issue)
 	}
-	return runs, tasks, taskRows.Err()
+	// taskRowsErr 保存任务游标遍历错误，必须先关闭再补齐会话事实。
+	taskRowsErr := taskRows.Err()
+	// closeErr 保存任务游标关闭错误。
+	closeErr := taskRows.Close()
+	if taskRowsErr != nil {
+		return nil, nil, taskRowsErr
+	}
+	if closeErr != nil {
+		return nil, nil, closeErr
+	}
+	// enrichErr 保存本地会话补齐错误；补齐失败时保留已解析的事件事实。
+	if enrichErr := a.enrichDeferredIssuesWithChatSessions(ctx, tasks); enrichErr != nil {
+		return nil, nil, enrichErr
+	}
+	return runs, tasks, nil
 }
 
 // ResolveRunIssue 处理运行问题。

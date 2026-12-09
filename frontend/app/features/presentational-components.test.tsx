@@ -107,10 +107,12 @@ describe('前端纯展示组件', /* 当前回调处理无浏览器依赖的展�
   test('自动化异常面板渲染运行异常和延迟任务操作', /* 当前回调处理人工核对面板的异常分支。 */ () => {
     // runIssue 是允许继续、重试和终止的运行异常。
     const runIssue: AutomationRunIssue = { id: 1, cookie_id: 'account-1', order_id: 'order-1', trigger_type: 'order_paid', error_message: '发送结果未知', issue_kind: 'external_result_unknown', allowed_resolutions: ['continue', 'retry', 'cancel'], action_cursor: 1, sent_count: 1, updated_at: '2026-08-15T00:00:00Z' };
-    // deferredIssue 是达到重试上限的延迟任务异常。
-    const deferredIssue: DeferredAutomationIssue = { id: 2, cookie_id: 'account-1', trigger_type: 'review_missing_timeout', error_message: '任务重试失败', attempt_count: 3, updated_at: '2026-08-15T00:00:00Z' };
+    // deferredIssue 是达到重试上限的延迟任务异常，携带定位用的业务上下文与会话标识。
+    const deferredIssue: DeferredAutomationIssue = { id: 2, cookie_id: 'account-1', trigger_type: 'order_created', error_message: '未知角色事件暂缺本地卖家事实', attempt_count: 5, updated_at: '2026-08-15T00:00:00Z', chat_id: 'chat-1', order_id: '', item_id: '', buyer_id: 'buyer-1', buyer_name: '书语听阁', item_title: '有声小说', event_text: '等待买家付款' };
+    // noopOpenChat 是静态渲染测试使用的会话跳转占位实现。
+    const noopOpenChat = (): void => undefined;
     // panel 是自动化异常面板生成的静态 HTML。
-    const panel = render(<AutomationIssuePanel runs={[runIssue]} pendingTasks={[deferredIssue]} onResolveRun={noopRunResolution} onResolveDeferredTask={noopDeferredResolution} onDismissAllPendingTasks={noopDismissAll} dismissingAllPendingTasks={false} />);
+    const panel = render(<AutomationIssuePanel runs={[runIssue]} pendingTasks={[deferredIssue]} onResolveRun={noopRunResolution} onResolveDeferredTask={noopDeferredResolution} onDismissAllPendingTasks={noopDismissAll} dismissingAllPendingTasks={false} onOpenChat={noopOpenChat} />);
     expect(panel).toContain('需要人工处理的自动化任务');
     expect(panel).toContain('外部动作结果未知');
     expect(panel).toContain('已执行，继续下一步');
@@ -119,6 +121,16 @@ describe('前端纯展示组件', /* 当前回调处理无浏览器依赖的展�
     expect(panel).toContain('重新入队');
     expect(panel).toContain('忽略');
     expect(panel).toContain('全部忽略');
+    // 死信卡片暴露买家、商品、事件与失败原因，并提供会话跳转入口。
+    expect(panel).toContain('书语听阁');
+    expect(panel).toContain('有声小说');
+    expect(panel).toContain('等待买家付款');
+    expect(panel).toContain('拍下');
+    expect(panel).toContain('原因：未知角色事件暂缺本地卖家事实');
+    expect(panel).toContain('查看会话');
+    // 没有跳转回调时不渲染会话入口，避免不可点击的按钮。
+    const noJumpPanel = render(<AutomationIssuePanel runs={[]} pendingTasks={[deferredIssue]} onResolveRun={noopRunResolution} onResolveDeferredTask={noopDeferredResolution} onDismissAllPendingTasks={noopDismissAll} dismissingAllPendingTasks={false} />);
+    expect(noJumpPanel).not.toContain('查看会话');
     // busyPanel 是批量忽略执行中的静态 HTML，用于验证按钮禁用状态。
     const busyPanel = render(<AutomationIssuePanel runs={[]} pendingTasks={[deferredIssue]} onResolveRun={noopRunResolution} onResolveDeferredTask={noopDeferredResolution} onDismissAllPendingTasks={noopDismissAll} dismissingAllPendingTasks />);
     expect(busyPanel).toContain('disabled');

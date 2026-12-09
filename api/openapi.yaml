@@ -9079,7 +9079,7 @@ components:
         updated_at: {type: string}
     DeferredAutomationIssue:
       type: object
-      required: [id, cookie_id, trigger_type, error_message, attempt_count, updated_at]
+      required: [id, cookie_id, trigger_type, error_message, attempt_count, updated_at, chat_id, order_id, item_id, buyer_id, buyer_name, item_title, event_text]
       properties:
         id: {type: integer}
         cookie_id: {type: string}
@@ -9087,6 +9087,13 @@ components:
         error_message: {type: string}
         attempt_count: {type: integer}
         updated_at: {type: string}
+        chat_id: {type: string, description: "死信事件关联的会话标识，供跳转到在线聊天核对"}
+        order_id: {type: string, description: "事件携带的订单标识，未知角色事件可能为空"}
+        item_id: {type: string, description: "事件携带的商品标识，未知角色事件可能为空"}
+        buyer_id: {type: string, description: "事件或本地会话关联的买家标识"}
+        buyer_name: {type: string, description: "本地会话关联的买家昵称摘要"}
+        item_title: {type: string, description: "本地会话关联的商品标题摘要"}
+        event_text: {type: string, description: "事件文本摘要，例如等待买家付款"}
     AutomationIssuesResponse:
       type: object
       required: [runs, pending_tasks]

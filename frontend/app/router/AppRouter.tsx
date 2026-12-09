@@ -5,6 +5,7 @@ import type { NotificationFilterTarget } from '../features/connectors/notificati
 import { SessionGate } from '../features/session/pages/SessionGate';
 import { useSession } from '../providers/SessionProvider';
 import AuthenticatedShell, { type DeliveryRuleTarget } from '../shell/AuthenticatedShell';
+import type { ChatFocusTarget } from '../shell/AuthenticatedShell';
 import { pathByRoute, routeFromLocation, type AppRoute } from './routes';
 
 // adminOnlyRoutes 是仅管理员可访问的配置类路由；地址栏直达、历史回退与侧边栏跳转都按这一份名单做门禁。
@@ -20,6 +21,8 @@ export const AppRouter: React.FC = () => {
   const [deliveryRuleTarget, setDeliveryRuleTarget] = useState<DeliveryRuleTarget | undefined>();
   // notificationFilterTarget 是 logo 徽章发起、通知页消费后即清除的短暂跨页面载荷。
   const [notificationFilterTarget, setNotificationFilterTarget] = useState<NotificationFilterTarget | undefined>();
+  // chatFocusTarget 是规则页死信卡片发起、聊天页消费后即清除的短暂跨页面载荷。
+  const [chatFocusTarget, setChatFocusTarget] = useState<ChatFocusTarget | undefined>();
   // sidebarCollapsed 是用户本地偏好，不属于服务端业务数据。
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
 
@@ -94,6 +97,15 @@ export const AppRouter: React.FC = () => {
   /** handleNotificationFilterHandled 在通知页消费一次性分类目标后释放短暂 UI 状态。 */
   const handleNotificationFilterHandled = (): void => setNotificationFilterTarget(undefined);
 
+  /** handleOpenChat 保存死信卡片选择的会话目标并导航到在线聊天。 */
+  const handleOpenChat = (target: ChatFocusTarget): void => {
+    setChatFocusTarget(target);
+    navigate('chat');
+  };
+
+  /** handleChatFocusHandled 在聊天页消费一次性会话目标后释放短暂 UI 状态。 */
+  const handleChatFocusHandled = (): void => setChatFocusTarget(undefined);
+
   if (!isLoggedIn) return <SessionGate />;
 
   return (
@@ -103,6 +115,7 @@ export const AppRouter: React.FC = () => {
       collapsed={sidebarCollapsed}
       deliveryRuleTarget={deliveryRuleTarget}
       notificationFilterTarget={notificationFilterTarget}
+      chatFocusTarget={chatFocusTarget}
       onToggleCollapsed={handleToggleSidebar}
       onNavigate={handleShellNavigation}
       onLogout={handleLogout}
@@ -110,6 +123,8 @@ export const AppRouter: React.FC = () => {
       onDeliveryTargetHandled={handleDeliveryTargetHandled}
       onSelectNotificationLevel={handleSelectNotificationLevel}
       onNotificationFilterHandled={handleNotificationFilterHandled}
+      onOpenChat={handleOpenChat}
+      onChatFocusHandled={handleChatFocusHandled}
     />
   );
 };

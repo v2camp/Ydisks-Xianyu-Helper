@@ -46,6 +46,9 @@ func (r *AutomationRepository) ListIssues(ctx context.Context, userID int64) ([]
 		tasks = append(tasks, automationapp.DeferredIssue{
 			ID: deferredIssue.ID, CookieID: deferredIssue.CookieID, TriggerType: deferredIssue.TriggerType,
 			ErrorMessage: deferredIssue.ErrorMessage, AttemptCount: deferredIssue.AttemptCount, UpdatedAt: deferredIssue.UpdatedAt,
+			ChatID: deferredIssue.ChatID, OrderID: deferredIssue.OrderID, ItemID: deferredIssue.ItemID,
+			BuyerID: deferredIssue.BuyerID, BuyerName: deferredIssue.BuyerName,
+			ItemTitle: deferredIssue.ItemTitle, EventText: deferredIssue.EventText,
 		})
 	}
 	return runs, tasks, nil

@@ -527,5 +527,19 @@ export interface AutomationIssuesEnvelope {
     attempt_count: number;
     /** 更新时间。 */
     updated_at: string;
+    /** 关联会话标识。 */
+    chat_id: string;
+    /** 关联订单标识。 */
+    order_id: string;
+    /** 关联商品标识。 */
+    item_id: string;
+    /** 关联买家标识。 */
+    buyer_id: string;
+    /** 买家昵称摘要。 */
+    buyer_name: string;
+    /** 商品标题摘要。 */
+    item_title: string;
+    /** 事件文本摘要。 */
+    event_text: string;
   }>;
 }

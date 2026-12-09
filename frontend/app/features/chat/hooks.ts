@@ -91,8 +91,18 @@ export type UseChatResult = ChatFeatureState & {
   messageTime: typeof messageTime;
 };
 
+// ChatFocusRequest 描述一次性会话聚焦目标，来自规则页死信卡片的跨页跳转。
+export interface ChatFocusRequest {
+  // cookieId 表示目标闲鱼账号标识。
+  cookieId: string;
+  // chatId 表示目标会话标识。
+  chatId: string;
+  // requestId 用于区分连续发起的跳转请求。
+  requestId: number;
+}
+
 /** 统一管理聊天账号、会话、消息分页、实时连接和发送重试状态。 */
-export const useChat = (): UseChatResult => {
+export const useChat = (focusTarget?: ChatFocusRequest,onFocusHandled?: () => void): UseChatResult => {
   // accounts 保存启用账号及其运行状态。
   const [accounts, setAccounts] = useState<AccountDetail[]>([]);
   // activeAccountID 保存当前选中的账号。
@@ -205,6 +215,17 @@ export const useChat = (): UseChatResult => {
 	const deletingSessionIDRef = useRef('');
 	// deletionNeedsLocalReloadRef 记录删除隔离期间是否收到目标事件，收口后只追加一次本地读取。
 	const deletionNeedsLocalReloadRef = useRef(false);
+  // focusRequestRef 保存待消费的一次性会话聚焦目标，只在 requestId 变化时更新。
+  const focusRequestRef = useRef<ChatFocusRequest | undefined>(focusTarget);
+  // focusAppliedRef 标记当前聚焦目标是否已经完成账号与会话定位。
+  const focusAppliedRef = useRef(false);
+
+  useEffect(/* 当前回调在收到新的跨页聚焦目标时重置消费标记。 */ () => {
+    // 目标为空或 requestId 未变化时保持已有聚焦状态。
+    if (!focusTarget || focusTarget.requestId === focusRequestRef.current?.requestId) return;
+    focusRequestRef.current = focusTarget;
+    focusAppliedRef.current = false;
+  }, [focusTarget]);
 
   useEffect(/* 当前回调同步 React 副作用和资源生命周期。 */ () => { activeAccountRef.current = activeAccountID; }, [activeAccountID]);
   useEffect(/* 当前回调同步当前会话并在用户主动选择后解除该账号的自动选择屏蔽。 */ () => {
@@ -312,8 +333,12 @@ export const useChat = (): UseChatResult => {
         setStoredHasMoreContacts(Object.fromEntries(sessionPages.map(/* 当前回调记录每个账号本地联系人分页状态。 */ ([id, page]) => [id, page.stored_has_more ?? page.has_more])));
         // stored 已保存数据。
         const stored = window.localStorage.getItem('ydisks.chat.account.v1') || '';
-        // first 首项。
-        const first = enabled.some(/* 当前回调处理集合中的单个元素。 */ account => account.id === stored) ? stored : enabled[0]?.id || '';
+        // focus 是待消费的一次性会话聚焦目标。
+        const focus = focusRequestRef.current;
+        // first 首项；跨页聚焦指定的账号若仍启用则优先选中，避免加载完成后被覆盖为上次账号。
+        const first = focus && enabled.some(/* 当前回调处理集合中的单个元素。 */ account => account.id === focus.cookieId)
+          ? focus.cookieId
+          : enabled.some(/* 当前回调处理集合中的单个元素。 */ account => account.id === stored) ? stored : enabled[0]?.id || '';
         setActiveAccountID(first);
       } catch (/* loadError 表示加载错误。 */ loadError) {
         if (!controller.signal.aborted) setError(loadError instanceof Error ? loadError.message : '加载聊天数据失败');
@@ -363,8 +388,20 @@ export const useChat = (): UseChatResult => {
     // sessions 会话列表。
     const sessions = sessionsByAccount[activeAccountID] || [];
     if (suppressAutoSelectAccountRef.current === activeAccountID && !activeChatRef.current) return;
-    setActiveChatID(/* 当前回调处理集合中的单个元素。 */ current => sessions.some(/* 当前回调处理集合中的单个元素。 */ session => session.chat_id === current) ? current : sessions[0]?.chat_id || '');
-  }, [activeAccountID, sessionsByAccount]);
+    // focus 是待消费的一次性聚焦目标；仅当目标属于当前账号且会话已在列表中时才覆盖自动选择。
+    const focus = focusRequestRef.current;
+    // focusValid 保存聚焦目标是否尚未消费、属于当前账号且会话已加载完成。
+    const focusValid = !focusAppliedRef.current && focus && focus.cookieId === activeAccountID && sessions.some(/* 当前回调处理集合中的单个元素。 */ session => session.chat_id === focus.chatId);
+    setActiveChatID(/* 当前回调处理集合中的单个元素。 */ current => {
+      if (focusValid && focus) return focus.chatId;
+      return sessions.some(/* 当前回调处理集合中的单个元素。 */ session => session.chat_id === current) ? current : sessions[0]?.chat_id || '';
+    });
+    // 聚焦目标已落到会话列表时只消费一次并通知应用壳清除载荷。
+    if (focusValid) {
+      focusAppliedRef.current = true;
+      onFocusHandled?.();
+    }
+  }, [activeAccountID, sessionsByAccount, onFocusHandled]);
 
   useEffect(/* 当前副作用将所有已加载账号会话的未读聚合状态回传给应用壳，红点只能在没有任何未读时消失。 */ () => {
     // loadedAccountCount 保存已成功写入会话列表状态的账号数量；初始请求尚未完成或失败时不得错误发布无未读。

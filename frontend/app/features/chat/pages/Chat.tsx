@@ -14,7 +14,7 @@ import ChatMetadataFeature from '../components/ChatMetadataFeature';
 import { ConversationListItem } from '../components/ConversationListItem';
 import { DeleteConversationDialog } from '../components/DeleteConversationDialog';
 import { ItemMessageCard } from '../components/ItemMessageCard';
-import { useChat } from '../hooks';
+import { useChat,type ChatFocusRequest } from '../hooks';
 import type { ChatSession } from '../models';
 import { isAIMessage,shouldShowAIBadge,unreadBadgeClassName,unreadBadgeLabel } from '../state';
 import { CHIP_TONE_STYLES } from '../../../../shared/ui/tokens';
@@ -25,10 +25,14 @@ import { MessageBubble } from '../../../../shared/chat/MessageBubble';
 export interface ChatProps {
   /** customerAgentConfig 是应用壳注入的客服配置面板节点，聊天页不感知其实现。 */
   customerAgentConfig?: React.ReactNode;
+  /** focusTarget 是规则页死信卡片发起的一次性会话聚焦目标。 */
+  focusTarget?: ChatFocusRequest;
+  /** onFocusHandled 在会话聚焦目标被消费后通知应用壳清除载荷。 */
+  onFocusHandled?: () => void;
 }
 
 // Chat 展示实时会话、消息分页和消息发送界面。
-const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
+const Chat: React.FC<ChatProps> = ({ customerAgentConfig, focusTarget, onFocusHandled }) => {
   // chatState 是 Chat feature Hook 提供的状态、引用和交互动作。
   const {
     accounts, activeAccountID, activeChatID, activeAccount, selectedSession, filteredSessions,
@@ -37,7 +41,7 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig }) => {
     setActiveChatID, setSearch, setUnreadOnly, setMinAIReplyCount, setSessionDays, setDraft, setEmojiOpen, reloadSessions, loadMoreContacts,
     loadOlderMessages, handleMessageScroll, handleSend, handleQuickReply, handleImage, handlePastedImages, confirmSendImage, closeImagePreview, retrySend, retryAvailable,
     deletingChatID, deleteError, deleteConversation, clearDeleteError, acceptOutgoingMessage, unreadForAccount, emojiURL, xianyuEmojis, renderXianyuText, formatClock, messageTime,
-  } = useChat();
+  } = useChat(focusTarget, onFocusHandled);
 
 
   // imageMessages 保存当前会话中的图片消息，供灯箱按消息顺序浏览。
