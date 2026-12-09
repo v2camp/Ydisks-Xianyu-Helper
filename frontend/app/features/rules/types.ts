@@ -30,6 +30,14 @@ ShippingVariant
 // RulesTab 表示规则页面的三个业务页签。
 export type RulesTab = 'automation' | 'reply' | 'default';
 
+// ChatFocusRequest 描述规则页发起的会话聚焦目标，不含应用壳附加的请求序号。
+export interface ChatFocusRequest {
+  // cookieId 表示目标闲鱼账号标识。
+  cookieId: string;
+  // chatId 表示目标会话标识。
+  chatId: string;
+}
+
 // RulesProps 描述规则页面从父级接收的联动参数。
 export interface RulesProps {
   // initialDeliveryTarget 表示商品页跳转过来的待配置发货目标。
@@ -43,6 +51,8 @@ export interface RulesProps {
   };
   // onDeliveryTargetHandled 表示页面完成外部跳转处理后的回调。
   onDeliveryTargetHandled?: () => void;
+  // onOpenChat 表示从死信卡片跳转到指定账号会话的回调。
+  onOpenChat?: (target: ChatFocusRequest) => void;
 }
 
 // DefaultReplyForm 表示账号默认回复弹窗的可编辑字段。

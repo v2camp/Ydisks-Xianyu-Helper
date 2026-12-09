@@ -204,6 +204,20 @@ type deferredAutomationIssueDTO struct {
 	AttemptCount int `json:"attempt_count"`
 	// UpdatedAt 是任务状态最近更新的时间文本。
 	UpdatedAt string `json:"updated_at"`
+	// ChatID 是死信事件关联的会话标识，供前端跳转到在线聊天核对。
+	ChatID string `json:"chat_id"`
+	// OrderID 是事件携带的订单标识，未知角色事件可能为空。
+	OrderID string `json:"order_id"`
+	// ItemID 是事件携带的商品标识，未知角色事件可能为空。
+	ItemID string `json:"item_id"`
+	// BuyerID 是事件或本地会话关联的买家标识。
+	BuyerID string `json:"buyer_id"`
+	// BuyerName 是本地会话关联的买家昵称摘要。
+	BuyerName string `json:"buyer_name"`
+	// ItemTitle 是本地会话关联的商品标题摘要。
+	ItemTitle string `json:"item_title"`
+	// EventText 是事件文本摘要，例如"等待买家付款"。
+	EventText string `json:"event_text"`
 }
 
 // automationIssuesResponse 是自动化异常任务接口的具名响应 DTO。

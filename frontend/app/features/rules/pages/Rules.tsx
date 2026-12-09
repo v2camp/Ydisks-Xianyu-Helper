@@ -33,7 +33,7 @@ import type { AutomationTriggerType,ReplyRule,RulesProps,RulesTab } from '../typ
 import { accentClasses,accountLabel,actionSummary,adjustPriceTarget,buildReviewConfig,cardActionsForTrigger,isDeliveryCardReady,needsAllItemsConfirmation,statusPill,triggerMeta,triggerOrder,withAllItemsConfirmation } from '../utils';
 
 // Rules 是规则 feature 在旧页面目录下保留的兼容入口组件。
-const Rules: React.FC<RulesProps> = ({ initialDeliveryTarget, onDeliveryTargetHandled }) => {
+const Rules: React.FC<RulesProps> = ({ initialDeliveryTarget, onDeliveryTargetHandled, onOpenChat }) => {
   // [activeTab, 解构得到当前 Hook 返回的状态和操作函数。
   const [activeTab, setActiveTab] = useState<RulesTab>('automation');
   // [selectedAccountId, 解构得到当前 Hook 返回的状态和操作函数。
@@ -284,6 +284,7 @@ const Rules: React.FC<RulesProps> = ({ initialDeliveryTarget, onDeliveryTargetHa
 	      onResolveDeferredTask={/* 当前回调处理用户交互或异步状态变化。 */ (id, resolution) => void handleResolveDeferredIssue(id, resolution)}
 	      onDismissAllPendingTasks={/* 当前回调批量忽略当前筛选账号下可见的异常任务。 */ () => void handleDismissAllDeferredIssues(visibleAutomationIssues.pending_tasks.map(/* 当前回调提取待忽略任务标识。 */ task => task.id))}
 	      dismissingAllPendingTasks={dismissAllState.submitting}
+	      onOpenChat={onOpenChat}
 	    />
 	  ) : null}
 

@@ -921,6 +921,34 @@ describe('useChat', /* 当前回调处理聊天加载、分页、发送和实时
     await act(/* 当前回调完成新删除并释放所有 Promise。 */ async () => { newDeletePending.resolve({ success: true }); await newDelete; });
     hook.unmount();
   });
+
+  test('跨页聚焦目标覆盖默认账号与会话选择并只消费一次', /* 当前回调验证死信跳转能定位到指定账号会话。 */ async () => {
+    // secondAccount 是第二个启用账号，默认选择应为第一个账号。
+    const secondAccount: AccountDetail = { id: 'account-2', enabled: true, auto_confirm: false, nickname: '账号二' };
+    // secondSession 是第二个账号下的目标会话。
+    const secondSession: ChatSession = { account_id: 'account-2', chat_id: 'chat-2', peer_user_id: 'buyer-2', peer_name: '买家二', item_title: '商品二', last_message: '在吗', last_message_at: 1, unread_count: 0 };
+    getDetailsMock.mockResolvedValue([accountFixture, secondAccount]);
+    getRuntimeMock.mockResolvedValue({
+      'account-1': { state: 'online', connected: true, failures: 0, updated_at: '2026-08-15T00:00:00Z' },
+      'account-2': { state: 'online', connected: true, failures: 0, updated_at: '2026-08-15T00:00:00Z' },
+    });
+    getSessionPageMock.mockImplementation(/* sessionFactory 按账号返回独立会话首页。 */ async accountId => ({ sessions: accountId === 'account-2' ? [secondSession] : [sessionFixture], has_more: false, next_cursor: 0 }));
+    // onFocusHandled 记录一次性聚焦目标的消费次数。
+    const onFocusHandled = vi.fn();
+    // hook 以指向第二账号第二会话的聚焦目标挂载。
+    const hook = renderHook(
+      // chatHookFactory 创建带聚焦目标的聊天 Hook。
+      () => useChat({ cookieId: 'account-2', chatId: 'chat-2', requestId: 1 }, onFocusHandled),
+    );
+    await waitFor(
+      // focusAssertion 等待加载完成并聚焦到目标账号会话。
+      () => expect(hook.result.current.activeChatID).toBe('chat-2'),
+    );
+    expect(hook.result.current.activeAccountID).toBe('account-2');
+    // 聚焦目标只通知一次，避免应用壳反复清除载荷。
+    await waitFor(() => expect(onFocusHandled).toHaveBeenCalledTimes(1));
+    hook.unmount();
+  });
 });
 
 describe('useChat 已读上报', /* 用例组验证已读上报不绑定可取消信号，并在失败时重试一次。 */ () => {

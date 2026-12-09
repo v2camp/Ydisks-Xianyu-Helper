@@ -2672,6 +2672,20 @@ export interface components {
             error_message: string;
             attempt_count: number;
             updated_at: string;
+            /** @description 死信事件关联的会话标识，供跳转到在线聊天核对 */
+            chat_id: string;
+            /** @description 事件携带的订单标识，未知角色事件可能为空 */
+            order_id: string;
+            /** @description 事件携带的商品标识，未知角色事件可能为空 */
+            item_id: string;
+            /** @description 事件或本地会话关联的买家标识 */
+            buyer_id: string;
+            /** @description 本地会话关联的买家昵称摘要 */
+            buyer_name: string;
+            /** @description 本地会话关联的商品标题摘要 */
+            item_title: string;
+            /** @description 事件文本摘要，例如等待买家付款 */
+            event_text: string;
         };
         AutomationIssuesResponse: {
             runs: components["schemas"]["AutomationRunIssue"][];

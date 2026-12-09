@@ -160,16 +160,6 @@ type AutomationRunIssue struct {
 	UpdatedAt          string   `json:"updated_at"`
 }
 
-// DeferredAutomationIssue 用于本次流程后续判断的Deferred自动化问题
-type DeferredAutomationIssue struct {
-	ID           int64  `json:"id"`
-	CookieID     string `json:"cookie_id"`
-	TriggerType  string `json:"trigger_type"`
-	ErrorMessage string `json:"error_message"`
-	AttemptCount int    `json:"attempt_count"`
-	UpdatedAt    string `json:"updated_at"`
-}
-
 // AutomationRuleInput 是创建/更新规则的输入。
 type AutomationRuleInput struct {
 	UserID      int64

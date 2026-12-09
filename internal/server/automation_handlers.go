@@ -75,6 +75,9 @@ func deferredAutomationIssueDTOs(issues []automationapp.DeferredIssue) []deferre
 		result = append(result, deferredAutomationIssueDTO{
 			ID: issue.ID, CookieID: issue.CookieID, TriggerType: issue.TriggerType,
 			ErrorMessage: issue.ErrorMessage, AttemptCount: issue.AttemptCount, UpdatedAt: issue.UpdatedAt,
+			ChatID: issue.ChatID, OrderID: issue.OrderID, ItemID: issue.ItemID,
+			BuyerID: issue.BuyerID, BuyerName: issue.BuyerName,
+			ItemTitle: issue.ItemTitle, EventText: issue.EventText,
 		})
 	}
 	return result
