@@ -86,6 +86,14 @@ export const SessionGate: React.FC = () => {
           </div>
           <h1 className="text-3xl font-extrabold text-gray-900">{heading}</h1>
           <p className="mt-2 font-medium text-gray-600">{description}</p>
+          {!needsInit && (
+            <figure className="mx-auto mt-5 max-w-sm border-t border-line pt-4">
+              <blockquote className="text-[13px] leading-relaxed text-muted" style={{ fontFamily: '"Songti SC", "STSong", "SimSun", serif' }}>
+                北冥有鱼，其名为鲲……化而为鸟，其名为鹏
+              </blockquote>
+              <figcaption className="mt-2 text-[11px] tracking-wide text-muted">——《庄子·逍遥游》</figcaption>
+            </figure>
+          )}
         </header>
 
         {needsInit ? (
