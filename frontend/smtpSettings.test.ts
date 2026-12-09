@@ -10,8 +10,8 @@ describe('normalizeSMTPSettings', () => {
   } /* 测试回调断言旧发件人字段迁移为 envelope 地址。 */);
 
   test('migrates a legacy display name and falls back to the SMTP user address', () => {
-    expect(normalizeSMTPSettings({ smtp_from: '闲鱼助手', smtp_user: 'login@example.com' })).toMatchObject({
-      smtp_from_name: '闲鱼助手',
+    expect(normalizeSMTPSettings({ smtp_from: '鲲鹏', smtp_user: 'login@example.com' })).toMatchObject({
+      smtp_from_name: '鲲鹏',
       smtp_from_address: 'login@example.com',
     });
   } /* 测试回调断言旧显示名和 SMTP 用户地址的回退规则。 */);

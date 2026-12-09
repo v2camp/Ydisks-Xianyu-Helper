@@ -118,6 +118,6 @@ func (s *SystemAlertChannelService) Test(ctx context.Context, channelID int64, n
 		now = time.Now()
 	}
 	// body 是固定测试通知正文，不包含渠道敏感配置。
-	body := fmt.Sprintf("🧪 系统告警渠道测试\n\n这是一条来自闲鱼助手的系统告警测试通知，收到说明渠道配置正常。\n时间: %s", now.Format("2006-01-02 15:04:05"))
+	body := fmt.Sprintf("🧪 系统告警渠道测试\n\n这是一条来自鲲鹏的系统告警测试通知，收到说明渠道配置正常。\n时间: %s", now.Format("2006-01-02 15:04:05"))
 	return s.sender.SendToChannel(channelID, body)
 }
