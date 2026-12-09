@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { readSidebarCollapsed, writeSidebarCollapsed } from '../../shared/browser/sidebarState';
+import type { NotificationBadgeLevel } from '../../shared/ui/NotificationBadges';
+import type { NotificationFilterTarget } from '../features/connectors/notificationLevels';
 import { SessionGate } from '../features/session/pages/SessionGate';
 import { useSession } from '../providers/SessionProvider';
 import AuthenticatedShell, { type DeliveryRuleTarget } from '../shell/AuthenticatedShell';
@@ -16,6 +18,8 @@ export const AppRouter: React.FC = () => {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(routeFromLocation);
   // deliveryRuleTarget 是商品页发起、规则页消费后即清除的短暂跨页面载荷。
   const [deliveryRuleTarget, setDeliveryRuleTarget] = useState<DeliveryRuleTarget | undefined>();
+  // notificationFilterTarget 是 logo 徽章发起、通知页消费后即清除的短暂跨页面载荷。
+  const [notificationFilterTarget, setNotificationFilterTarget] = useState<NotificationFilterTarget | undefined>();
   // sidebarCollapsed 是用户本地偏好，不属于服务端业务数据。
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
 
@@ -81,6 +85,15 @@ export const AppRouter: React.FC = () => {
   /** handleDeliveryTargetHandled 在规则页消费一次性联动目标后释放短暂 UI 状态。 */
   const handleDeliveryTargetHandled = (): void => setDeliveryRuleTarget(undefined);
 
+  /** handleSelectNotificationLevel 保存 logo 徽章选择的分类目标并导航到通知中心。 */
+  const handleSelectNotificationLevel = (level: NotificationBadgeLevel): void => {
+    setNotificationFilterTarget({ level, requestId: Date.now() });
+    navigate('notifications');
+  };
+
+  /** handleNotificationFilterHandled 在通知页消费一次性分类目标后释放短暂 UI 状态。 */
+  const handleNotificationFilterHandled = (): void => setNotificationFilterTarget(undefined);
+
   if (!isLoggedIn) return <SessionGate />;
 
   return (
@@ -89,11 +102,14 @@ export const AppRouter: React.FC = () => {
       isAdmin={isAdmin}
       collapsed={sidebarCollapsed}
       deliveryRuleTarget={deliveryRuleTarget}
+      notificationFilterTarget={notificationFilterTarget}
       onToggleCollapsed={handleToggleSidebar}
       onNavigate={handleShellNavigation}
       onLogout={handleLogout}
       onConfigureDelivery={handleConfigureDelivery}
       onDeliveryTargetHandled={handleDeliveryTargetHandled}
+      onSelectNotificationLevel={handleSelectNotificationLevel}
+      onNotificationFilterHandled={handleNotificationFilterHandled}
     />
   );
 };

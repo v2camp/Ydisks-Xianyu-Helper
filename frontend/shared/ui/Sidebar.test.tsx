@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar';
 
@@ -89,6 +89,34 @@ describe('Sidebar', /* 当前测试组验证全局聊天新消息状态在侧边
     // adminNavigationLabels 保存管理员侧边栏按钮的可见顺序。
     const adminNavigationLabels = screen.getAllByRole('button').map(/* button 是管理员侧边栏中的可见按钮。 */ button => button.textContent?.trim() || '');
     expect(adminNavigationLabels.indexOf('运营 Agent')).toBe(adminNavigationLabels.indexOf('在线聊天') + 1);
+  });
+
+  test('logo 区展示三档未读徽章并回调选中级别', /* 当前回调验证红黄绿徽章点击后返回对应级别。 */ () => {
+    // navigationHandler 是侧边栏导航测试使用的无副作用回调。
+    const navigationHandler = vi.fn();
+    // logoutHandler 是侧边栏注销测试使用的无副作用回调。
+    const logoutHandler = vi.fn();
+    // collapseHandler 是侧边栏折叠测试使用的无副作用回调。
+    const collapseHandler = vi.fn();
+    // selectLevelHandler 记录徽章点击的级别。
+    const selectLevelHandler = vi.fn();
+    // buildInfo 是渲染侧边栏所需的最小公开构建标识。
+    const buildInfo = { version: 'dev', commit: 'test' };
+    render(
+      <Sidebar
+        activeTab="dashboard"
+        collapsed={false}
+        onToggleCollapsed={collapseHandler}
+        onNavigate={navigationHandler}
+        onLogout={logoutHandler}
+        buildInfo={buildInfo}
+        notificationCounts={{ critical: 2, warn: 1, info: 0 }}
+        onSelectNotificationLevel={selectLevelHandler}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /严重通知 2 条未读/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /警告通知 1 条未读/ }));
+    expect(selectLevelHandler).toHaveBeenCalledWith('warn');
   });
 
   test('普通用户不可见运营 Agent 入口', /* 当前回调验证非管理员菜单不出现运营 Agent。 */ () => {

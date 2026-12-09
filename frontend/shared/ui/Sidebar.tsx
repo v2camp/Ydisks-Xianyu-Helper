@@ -3,6 +3,8 @@ import {
   Bell, Box, ChevronLeft, ChevronRight, CreditCard, FileStack, LayoutDashboard,
   GitCommitHorizontal, LogOut, MessageCircleMore, PlugZap, Radio, Settings, ShieldAlert, ShoppingBag, Users, Zap,
 } from 'lucide-react';
+import { NotificationBadges } from './NotificationBadges';
+import type { NotificationBadgeCounts,NotificationBadgeLevel } from './NotificationBadges';
 import { YdisksBrandIcon } from './YdisksLogo';
 
 // SidebarBuildInfo 描述应用壳传递给侧边栏的公开构建版本信息。
@@ -23,11 +25,14 @@ interface SidebarProps {
   /** onLogout 表示注销当前会话的回调。 */ onLogout: () => void;
   /** buildInfo 是由应用壳加载并传入的公开构建版本信息。 */ buildInfo: SidebarBuildInfo;
   /** hasUnreadChatMessage 表示在线聊天入口是否仍有未读消息，需要展示红点。 */ hasUnreadChatMessage?: boolean;
+  /** notificationCounts 保存 logo 处红黄绿徽章要展示的三档未读数。 */ notificationCounts?: NotificationBadgeCounts;
+  /** onSelectNotificationLevel 在点击某档未读徽章时接收对应级别，用于跳转通知分类。 */ onSelectNotificationLevel?: (level: NotificationBadgeLevel) => void;
 }
 
 // Sidebar 渲染侧边栏导航组件。
 const Sidebar: React.FC<SidebarProps> = ({
   activeTab, isAdmin = false, collapsed, onToggleCollapsed, onNavigate, onLogout, buildInfo, hasUnreadChatMessage = false,
+  notificationCounts, onSelectNotificationLevel,
 }) => {
   // menuItems 侧边栏菜单项。
   const menuItems = [
@@ -51,12 +56,19 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside className={`fixed inset-y-0 left-0 z-20 flex flex-col border-r border-slate-200/80 bg-white/95 shadow-sidebar backdrop-blur-xl transition-[width] duration-300 ${collapsed ? 'w-16' : 'w-64'}`}>
-      <div className={`flex h-20 items-center border-b border-slate-100 ${collapsed ? 'justify-center px-2' : 'gap-3 px-5'}`}>
-        <YdisksBrandIcon sizeClass="h-10 w-10" />
-        {!collapsed && (
-          <div className="min-w-0 leading-tight">
-            <div className="truncate text-base font-black tracking-tight text-slate-950">闲鱼助手</div>
-            <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.22em] text-brand-600">Operations</div>
+      <div className={`flex min-h-20 flex-col justify-center border-b border-slate-100 py-3 ${collapsed ? 'items-center px-1' : 'gap-2 px-4'}`}>
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
+          <YdisksBrandIcon sizeClass="h-10 w-10" />
+          {!collapsed && (
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-base font-black tracking-tight text-slate-950">闲鱼助手</div>
+              <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.22em] text-brand-600">Operations</div>
+            </div>
+          )}
+        </div>
+        {notificationCounts && onSelectNotificationLevel && (
+          <div className={collapsed ? 'flex justify-center' : 'pl-1'}>
+            <NotificationBadges counts={notificationCounts} onSelect={onSelectNotificationLevel} compact={collapsed} />
           </div>
         )}
       </div>

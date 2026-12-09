@@ -1,7 +1,10 @@
 import React,{ lazy,Suspense,useEffect,useState } from 'react';
 import type { Item } from '../features/items/api';
 import Sidebar from '../../shared/ui/Sidebar';
+import type { NotificationBadgeLevel } from '../../shared/ui/NotificationBadges';
 import { useChatTitleNotification } from '../features/chat/titleNotification';
+import type { NotificationFilterTarget } from '../features/connectors/notificationLevels';
+import { useNotificationBadges } from '../features/connectors/useNotificationBadges';
 import { getHealth } from '../features/system/api';
 import type { BuildInfo } from '../features/system/types';
 
@@ -25,6 +28,8 @@ export interface AuthenticatedShellProps {
   collapsed: boolean;
   // deliveryRuleTarget 表示待传递给规则页的商品发货目标。
   deliveryRuleTarget?: DeliveryRuleTarget;
+  // notificationFilterTarget 表示 logo 徽章发起的通知分类跳转目标。
+  notificationFilterTarget?: NotificationFilterTarget;
   // onToggleCollapsed 负责切换侧边栏折叠状态。
   onToggleCollapsed: () => void;
   // onNavigate 负责切换业务页面并同步外部路由。
@@ -35,6 +40,10 @@ export interface AuthenticatedShellProps {
   onConfigureDelivery: (target: DeliveryRuleTarget) => void;
   // onDeliveryTargetHandled 负责确认规则页已经消费跳转目标。
   onDeliveryTargetHandled: () => void;
+  // onSelectNotificationLevel 负责接收 logo 徽章点击并跳转到对应通知分类。
+  onSelectNotificationLevel: (level: NotificationBadgeLevel) => void;
+  // onNotificationFilterHandled 负责确认通知页已经消费分类跳转目标。
+  onNotificationFilterHandled: () => void;
 }
 
 // Dashboard 是按需加载的仪表盘页面，避免首屏同步载入图表依赖。
@@ -87,10 +96,14 @@ export interface AppContentProps {
   isAdmin: boolean;
   // deliveryRuleTarget 表示商品页传递给规则页的目标信息。
   deliveryRuleTarget?: DeliveryRuleTarget;
+  // notificationFilterTarget 表示 logo 徽章传给通知页的分类跳转目标。
+  notificationFilterTarget?: NotificationFilterTarget;
   // onConfigureDelivery 负责接收商品页面发起的规则配置目标。
   onConfigureDelivery: (target: DeliveryRuleTarget) => void;
   // onDeliveryTargetHandled 负责确认规则页已经消费跳转目标。
   onDeliveryTargetHandled: () => void;
+  // onNotificationFilterHandled 负责确认通知页已经消费分类跳转目标。
+  onNotificationFilterHandled?: () => void;
   // onNavigate 是可选的跨页跳转入口，由壳层注入；页面据此渲染指向其他配置页的依赖跳转，缺省时页面只展示依赖状态。
   onNavigate?: (tab: string) => void;
 }
@@ -100,8 +113,10 @@ export const AppContent: React.FC<AppContentProps> = ({
   activeTab,
   isAdmin,
   deliveryRuleTarget,
+  notificationFilterTarget,
   onConfigureDelivery,
   onDeliveryTargetHandled,
+  onNotificationFilterHandled,
   onNavigate,
 }) => {
   // handleConfigureDelivery 将商品页面对象转换成路由壳使用的最小联动载荷。
@@ -136,7 +151,7 @@ export const AppContent: React.FC<AppContentProps> = ({
       />;
       case 'delivery-templates': return <DeliveryTemplates />;
       case 'connectors': return <Connectors />;
-      case 'notifications': return <NotificationCenter />;
+      case 'notifications': return <NotificationCenter initialTarget={notificationFilterTarget} onInitialTargetHandled={onNotificationFilterHandled} />;
       case 'system-alerts': return isAdmin ? <SystemAlerts /> : <Dashboard />;
       case 'settings': return isAdmin ? <Settings /> : <Dashboard />;
       case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQInbound={QQInboundSection} /> : <Dashboard />;
@@ -160,16 +175,21 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
   isAdmin,
   collapsed,
   deliveryRuleTarget,
+  notificationFilterTarget,
   onToggleCollapsed,
   onNavigate,
   onLogout,
   onConfigureDelivery,
   onDeliveryTargetHandled,
+  onSelectNotificationLevel,
+  onNotificationFilterHandled,
 }) => {
   // buildInfo 保存壳层加载的公开构建版本，侧边栏保持为无请求的共享展示组件。
   const [buildInfo, setBuildInfo] = useState<BuildInfo>({ version: 'dev', commit: 'unknown' });
   // hasUnreadChatMessage 保存侧边栏在线聊天入口的服务端/实时聚合未读状态，不因导航动作改变。
   const { hasUnreadChatMessage } = useChatTitleNotification();
+  // badges 保存壳层加载的租户通知三档未读数，供 logo 徽章展示并在通知变更后刷新。
+  const badges = useNotificationBadges();
 
   useEffect(/* effect 在壳层挂载时读取版本信息，并在卸载时中止尚未完成的请求。 */ () => {
     // controller 取消壳层卸载后不再需要的健康检查请求。
@@ -196,6 +216,8 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
       onLogout={onLogout}
       buildInfo={buildInfo}
       hasUnreadChatMessage={hasUnreadChatMessage}
+      notificationCounts={badges.counts}
+      onSelectNotificationLevel={onSelectNotificationLevel}
     />
 
     <main className={`h-screen min-w-0 flex-1 overflow-x-hidden overflow-y-auto scroll-smooth transition-[margin] duration-300 ${collapsed ? 'ml-16' : 'ml-64'} ${IMMERSIVE_TABS.has(activeTab) ? 'p-4 md:p-6' : 'p-8 md:p-12'}`}>
@@ -207,8 +229,10 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
           activeTab={activeTab}
           isAdmin={isAdmin}
           deliveryRuleTarget={deliveryRuleTarget}
+          notificationFilterTarget={notificationFilterTarget}
           onConfigureDelivery={onConfigureDelivery}
           onDeliveryTargetHandled={onDeliveryTargetHandled}
+          onNotificationFilterHandled={onNotificationFilterHandled}
           onNavigate={onNavigate}
         />
       </div>
