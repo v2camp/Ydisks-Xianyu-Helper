@@ -459,21 +459,29 @@ func (s *ChatStore) SaveMessage(ctx context.Context, session ChatSession, messag
 		return nil, false, nil
 	}
 
-	// prefix 用于本次流程后续判断的prefix
-	prefix := dialectInsertIgnorePrefix(s.Dialect)
-	// query 保存带已读字段的幂等插入 SQL，三方言冲突时保持同一列顺序。
-	query := prefix + ` INTO chat_messages
+	// adoptedID 是本次回显并入的本地临时行 id；非零表示已有行被改键，本次不再插入。
+	adoptedID, adoptErr := adoptOutgoingEchoRow(ctx, tx, message)
+	if adoptErr != nil {
+		return nil, false, fmt.Errorf("合并出站消息回显: %w", adoptErr)
+	}
+	// inserted 用于本次流程后续判断的inserted；并轨成功时保持 0，避免重复广播与重复累加。
+	inserted := int64(0)
+	if adoptedID == 0 {
+		// prefix 用于本次流程后续判断的prefix
+		prefix := dialectInsertIgnorePrefix(s.Dialect)
+		// query 保存带已读字段的幂等插入 SQL，三方言冲突时保持同一列顺序。
+		query := prefix + ` INTO chat_messages
 		(cookie_id,chat_id,message_key,direction,sender_id,sender_name,message_type,content,media_duration,status,read_status,read_at,sent_at,created_at,source)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)` + dialectInsertIgnore(s.Dialect, []string{"cookie_id", "message_key"})
-	// res、err 保存插入结果及执行错误，用于判断是否更新会话摘要。
-	res, err := tx.ExecContext(ctx, query, message.CookieID, message.ChatID, message.MessageKey,
-		message.Direction, message.SenderID, message.SenderName, message.MessageType, message.Content, message.MediaDuration,
-		message.Status, message.ReadStatus, message.ReadAt, message.SentAt, now, normalizedMessageSource(message.Source))
-	if err != nil {
-		return nil, false, fmt.Errorf("保存聊天消息: %w", err)
+		// res、err 保存插入结果及执行错误，用于判断是否更新会话摘要。
+		res, err := tx.ExecContext(ctx, query, message.CookieID, message.ChatID, message.MessageKey,
+			message.Direction, message.SenderID, message.SenderName, message.MessageType, message.Content, message.MediaDuration,
+			message.Status, message.ReadStatus, message.ReadAt, message.SentAt, now, normalizedMessageSource(message.Source))
+		if err != nil {
+			return nil, false, fmt.Errorf("保存聊天消息: %w", err)
+		}
+		inserted, _ = res.RowsAffected()
 	}
-	// inserted 用于本次流程后续判断的inserted
-	inserted, _ := res.RowsAffected()
 	if inserted > 0 {
 		// inheritErr 保存买家后续消息确认此前出站消息已读时的失败；同一会话中的后续回复是已读历史的确定证据。
 		if message.Direction == "incoming" && message.MessageType != "system" {
