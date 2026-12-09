@@ -71,6 +71,8 @@ func TestMergeEchoDuplicateMigration(t *testing.T) {
 		{"8888000111222.PNM", "有回显的 AI 回复", "unknown", 1_700_000_000_300},
 		{"sent-ai-lone", "没有回显的 AI 回复", "ai", 1_700_000_100_000},
 		{"sent-auto-lone", "没有回显的自动化消息", "unknown", 1_700_000_200_000},
+		{"local-manual-pair", "有回显的人工回复", "manual", 1_700_000_300_000},
+		{"9999000111222.PNM", "有回显的人工回复", "unknown", 1_700_000_300_400},
 	}
 	// item 是当前待写入的历史形态。
 	for _, item := range seeds {
@@ -94,8 +96,8 @@ func TestMergeEchoDuplicateMigration(t *testing.T) {
 	if listErr != nil {
 		t.Fatalf("读取消息失败: %v", listErr)
 	}
-	if len(rows) != 3 {
-		t.Fatalf("迁移后 %d 行，期望 3 行（孪生合并为一行）", len(rows))
+	if len(rows) != 4 {
+		t.Fatalf("迁移后 %d 行，期望 4 行（两对孪生各合并为一行）", len(rows))
 	}
 	// platform 是继承来源后的平台行。
 	platform, findErr := store.Chats.GetMessageByKey(ctx, "acc-1", "8888000111222.PNM")
@@ -104,6 +106,11 @@ func TestMergeEchoDuplicateMigration(t *testing.T) {
 	}
 	if platform.Source != "ai" {
 		t.Fatalf("平台行来源 %q，期望 ai", platform.Source)
+	}
+	// manualPlatform 是继承人工来源后的平台行。
+	manualPlatform, manualErr := store.Chats.GetMessageByKey(ctx, "acc-1", "9999000111222.PNM")
+	if manualErr != nil || manualPlatform.Source != "manual" {
+		t.Fatalf("人工平台行来源异常: %+v err=%v", manualPlatform, manualErr)
 	}
 	// goneErr 应表示孪生临时行已不存在。
 	if _, goneErr := store.Chats.GetMessageByKey(ctx, "acc-1", "sent-ai-pair"); goneErr == nil {

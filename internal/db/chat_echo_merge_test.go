@@ -115,3 +115,48 @@ func TestSaveMessageKeepsDistinctOutgoingWhenContentDiffers(t *testing.T) {
 		t.Fatalf("内容不同时行数 %d，期望 2", len(rows))
 	}
 }
+
+// TestSaveMessageMergesLocalManualEcho 断言人工发送的 local- 占位行同样被回显并轨。
+func TestSaveMessageMergesLocalManualEcho(t *testing.T) {
+	// store 是带迁移的临时存储。
+	store := newSourceTestStore(t)
+	// ctx 是用例取消边界。
+	ctx := context.Background()
+	// err 是用户准备阶段的失败原因。
+	if _, err := store.Users.Create(ctx, "owner", "o@e.com", "pw"); err != nil {
+		t.Fatalf("创建用户失败: %v", err)
+	}
+	// owner 是账号所有者。
+	owner, _ := store.Users.GetByUsername(ctx, "owner")
+	// err 是账号写入失败原因。
+	if err := store.Cookies.Save(ctx, "acc-1", "unb=1;", owner.ID); err != nil {
+		t.Fatalf("写入账号失败: %v", err)
+	}
+	// session 是测试会话。
+	session := ChatSession{CookieID: "acc-1", ChatID: "chat-1", BuyerID: "buyer-1"}
+	// local 是人工发送时写入的 local- 前缀占位行。
+	local := ChatMessage{MessageKey: "local-manual-1", Direction: "outgoing", SenderID: "acc-1", SenderName: "我",
+		MessageType: "text", Content: "人工回复的原文", Status: "sent", Source: "manual", SentAt: 1_700_000_500_000}
+	// err 是占位行写入失败原因。
+	if _, _, err := store.Chats.SaveMessage(ctx, session, local, false); err != nil {
+		t.Fatalf("写入占位行失败: %v", err)
+	}
+	// echo 是平台回显，键为平台消息 ID。
+	echo := local
+	echo.MessageKey = "7777000111222.PNM"
+	echo.Source = ""
+	echo.SentAt = local.SentAt + 200
+	// stored 是并轨后的行。
+	stored, inserted, err := store.Chats.SaveMessage(ctx, session, echo, false)
+	if err != nil {
+		t.Fatalf("并轨失败: %v", err)
+	}
+	if inserted || stored == nil || stored.Source != "manual" {
+		t.Fatalf("local- 并轨结果异常: inserted=%v stored=%+v", inserted, stored)
+	}
+	// rows 是并轨后的全部消息，必须只剩 1 行。
+	rows, _ := store.Chats.ListMessages(ctx, owner.ID, "acc-1", "chat-1", 0, 50)
+	if len(rows) != 1 {
+		t.Fatalf("local- 并轨后 %d 行，期望 1", len(rows))
+	}
+}
