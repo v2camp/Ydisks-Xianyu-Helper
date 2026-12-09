@@ -1,12 +1,15 @@
 import { Bell,Check,CheckCheck,Loader2,Plus,RefreshCw,ShieldAlert,X } from 'lucide-react';
-import React from 'react';
+import React,{ useMemo,useState } from 'react';
 import { PageHeader } from '../../../../shared/ui/PageHeader';
 import { PageShell } from '../../../../shared/ui/PageShell';
 import { SectionHeader } from '../../../../shared/ui/SectionHeader';
 import { NotificationChannelList } from '../components/NotificationChannelList';
 import { NotificationChannelModal } from '../components/NotificationChannelModal';
 import { NotificationEventList } from '../components/NotificationEventList';
+import { NotificationLevelTabs } from '../components/NotificationLevelTabs';
 import { useSystemAlertChannels } from '../hooks';
+import { countUnreadByLevel,filterEventsByLevel } from '../notificationLevels';
+import type { NotificationLevelFilter } from '../notificationLevels';
 import { systemAlertEvents } from '../state';
 import { useNotificationEvents } from '../useNotificationEvents';
 
@@ -16,6 +19,12 @@ const SystemAlerts: React.FC = () => {
   const events = useNotificationEvents('system');
   // channels 提供系统告警渠道的列表、编辑弹窗与渠道动作。
   const channels = useSystemAlertChannels();
+  // filter 是当前选中的级别分类。
+  const [filter, setFilter] = useState<NotificationLevelFilter>('all');
+  // counts 按级别统计当前系统事件列表中的未读条数。
+  const counts = useMemo(/* countsFactory 基于最新事件列表重算各档未读。 */ () => countUnreadByLevel(events.items), [events.items]);
+  // visibleItems 是按当前分类过滤后的系统事件列表。
+  const visibleItems = useMemo(/* visibleFactory 基于最新事件与分类生成可见列表。 */ () => filterEventsByLevel(events.items, filter), [events.items, filter]);
   // refreshAll 同时刷新系统事件与系统告警渠道。
   const refreshAll = async () => {
     await Promise.all([events.load(), channels.loadChannels()]);
@@ -49,6 +58,8 @@ const SystemAlerts: React.FC = () => {
           title="系统事件"
           description="进程与实例级告警；不归属任何租户账号。"
         />
+        <NotificationLevelTabs value={filter} counts={counts} onChange={setFilter} />
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-gray-600">未读 {events.unreadCount} 条</span>
           <button
@@ -66,10 +77,10 @@ const SystemAlerts: React.FC = () => {
           <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-brand" /></div>
         ) : (
           <NotificationEventList
-            items={events.items}
+            items={visibleItems}
             marking={events.marking}
             onMarkRead={/* 单条系统事件已读入口。 */ eventID => void events.markRead(eventID)}
-            emptyText="暂无系统告警"
+            emptyText={filter === 'all' ? '暂无系统告警' : '该分类下暂无系统告警'}
           />
         )}
       </section>

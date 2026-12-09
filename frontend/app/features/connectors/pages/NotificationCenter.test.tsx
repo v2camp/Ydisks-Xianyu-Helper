@@ -55,3 +55,30 @@ test('仅看严重在没有任何严重事件时展示空态提示', /* 当前�
   fireEvent.click(screen.getByRole('button', { name: '仅看严重' }));
   expect(screen.getByText('没有严重告警')).toBeTruthy();
 });
+
+test('四档分类标签按级别过滤事件', /* 当前测试验证点击警告标签后只显示警告级别事件。 */ () => {
+  useNotificationEventsMock.mockReturnValue(createState([
+    makeEvent('1', 'info', '提示事件'),
+    makeEvent('2', 'warn', '警告事件'),
+    makeEvent('3', 'critical', '严重事件'),
+  ]));
+  render(<NotificationCenter />);
+  fireEvent.click(screen.getByRole('tab', { name: /警告/ }));
+  expect(screen.queryByText('提示事件')).toBeNull();
+  expect(screen.queryByText('严重事件')).toBeNull();
+  expect(screen.getByText('警告事件')).toBeTruthy();
+});
+
+test('跳转载荷自动选中对应分类并回调消费确认', /* 当前测试验证 logo 徽章跳转载荷落到选中标签。 */ () => {
+  useNotificationEventsMock.mockReturnValue(createState([
+    makeEvent('1', 'info', '提示事件'),
+    makeEvent('2', 'critical', '严重事件'),
+  ]));
+  // handledHandler 记录跳转载荷已被页面消费。
+  const handledHandler = vi.fn();
+  render(<NotificationCenter initialTarget={{ level: 'critical', requestId: 1 }} onInitialTargetHandled={handledHandler} />);
+  expect(screen.getByRole('tab', { name: /严重/ }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.queryByText('提示事件')).toBeNull();
+  expect(screen.getByText('严重事件')).toBeTruthy();
+  expect(handledHandler).toHaveBeenCalledTimes(1);
+});

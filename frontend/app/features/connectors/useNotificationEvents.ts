@@ -1,6 +1,7 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import type { NotificationEvent } from './api';
 import { getNotificationEvents,getSystemNotificationEvents,markAllNotificationEventsRead,markAllSystemNotificationEventsRead,markNotificationEventRead,markSystemNotificationEventRead } from './api';
+import { publishNotificationBadgeRefresh } from './notificationBadgeLive';
 import { notificationErrorMessage } from './state';
 
 /** NotificationEventScope 是站内通知视图的作用域。 */
@@ -67,6 +68,7 @@ export const useNotificationEvents = (scope: NotificationEventScope): Notificati
         if (generation !== loadGeneration.current || controller.signal.aborted) return;
         setItems(result.items);
         setUnreadCount(result.unread_count);
+        if (scope === 'tenant') publishNotificationBadgeRefresh();
       } catch (loadError: unknown /* 列表加载异常 */) {
         if (generation === loadGeneration.current && !controller.signal.aborted) {
           setError(notificationErrorMessage(loadError, '读取通知事件失败'));
@@ -120,6 +122,7 @@ export const useNotificationEvents = (scope: NotificationEventScope): Notificati
           ),
         );
         setUnreadCount(/* previous 是更新前未读数。 */ previous => Math.max(0, previous - 1));
+        if (scope === 'tenant') publishNotificationBadgeRefresh();
       } catch (markError: unknown /* 单条已读异常 */) {
         if (generation === actionGeneration.current && !controller.signal.aborted) {
           setError(notificationErrorMessage(markError, '标记已读失败'));
@@ -156,6 +159,7 @@ export const useNotificationEvents = (scope: NotificationEventScope): Notificati
           ),
         );
         setUnreadCount(0);
+        if (scope === 'tenant') publishNotificationBadgeRefresh();
       } catch (markError: unknown /* 全部已读异常 */) {
         if (generation === actionGeneration.current && !controller.signal.aborted) {
           setError(notificationErrorMessage(markError, '标记全部已读失败'));

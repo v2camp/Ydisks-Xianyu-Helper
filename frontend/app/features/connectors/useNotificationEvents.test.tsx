@@ -5,14 +5,23 @@ import type { NotificationEvent } from './api';
 import { getNotificationEvents,getSystemNotificationEvents,markAllNotificationEventsRead,markNotificationEventRead } from './api';
 import { useNotificationEvents } from './useNotificationEvents';
 
+// publishBadgeRefreshMock 记录通知变更后发布的徽章刷新信号。
+const { publishBadgeRefreshMock } = vi.hoisted(/* hoistedPublishMock 在模块求值前创建广播替身。 */ () => ({
+  publishBadgeRefreshMock: vi.fn(),
+}));
+
 // 事件接口替身只控制站内通知事件请求，不访问网络。
-vi.mock('./api', () => ({
+vi.mock('./api', /* apiModuleMock 替换通知接口为可控替身。 */ () => ({
   getNotificationEvents: vi.fn(),
   getSystemNotificationEvents: vi.fn(),
   markNotificationEventRead: vi.fn(),
   markAllNotificationEventsRead: vi.fn(),
   markSystemNotificationEventRead: vi.fn(),
   markAllSystemNotificationEventsRead: vi.fn(),
+}));
+
+vi.mock('./notificationBadgeLive', /* badgeLiveMock 替换真实徽章广播通道。 */ () => ({
+  publishNotificationBadgeRefresh: publishBadgeRefreshMock,
 }));
 
 // tenantEvent 是租户视图的单条未读事件。
@@ -52,6 +61,7 @@ describe('useNotificationEvents', /* 当前回调验证站内通知事件的加�
     vi.mocked(getSystemNotificationEvents).mockResolvedValue({ items: [systemEvent], unread_count: 1 });
     vi.mocked(markNotificationEventRead).mockResolvedValue({ success: true });
     vi.mocked(markAllNotificationEventsRead).mockResolvedValue({ success: true, updated: 1 });
+    publishBadgeRefreshMock.mockClear();
   });
 
   test('加载租户事件后单条与全部已读都同步未读数', /* 当前回调验证租户事件已读状态。 */ async () => {
@@ -107,5 +117,19 @@ describe('useNotificationEvents', /* 当前回调验证站内通知事件的加�
       await Promise.resolve();
     });
     expect(hook.result.current.items[0]?.id).toBe('new');
+  });
+
+  test('租户作用域变更后发布徽章刷新，系统作用域不发布', /* 当前用例验证徽章刷新只跟随租户通知变化。 */ async () => {
+    // hook 保存可切换作用域的通知事件状态。
+    const hook = renderHook(/* badgeScopeFactory 按当前作用域创建 Hook。 */ ({ scope }: ScopeProps) => useNotificationEvents(scope), { initialProps: { scope: 'tenant' as 'tenant' | 'system' } });
+    await waitFor(/* 等待租户事件加载完成。 */ () => expect(hook.result.current.loading).toBe(false));
+    publishBadgeRefreshMock.mockClear();
+    await act(/* 标记单条已读应触发徽章刷新。 */ async () => { await hook.result.current.markRead('1'); });
+    expect(publishBadgeRefreshMock).toHaveBeenCalledTimes(1);
+    hook.rerender({ scope: 'system' });
+    await waitFor(/* 等待系统事件加载完成。 */ () => expect(hook.result.current.items[0]?.id).toBe('2'));
+    publishBadgeRefreshMock.mockClear();
+    await act(/* 标记系统事件已读不应触发徽章刷新。 */ async () => { await hook.result.current.markRead('2'); });
+    expect(publishBadgeRefreshMock).not.toHaveBeenCalled();
   });
 });
