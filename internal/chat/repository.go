@@ -25,7 +25,7 @@ type Repository interface {
 	UpdateMessageMediaDuration(ctx context.Context, cookieID, key string, duration int64) error
 	// UpdateMessageStatus 更新外发消息状态并返回最新消息。
 	UpdateMessageStatus(ctx context.Context, cookieID, key, status string) (*db.ChatMessage, error)
-	// CountUnreadUserMessages 返回当前会话中非系统入站消息的未读数量。
+	// CountUnreadUserMessages 返回当前会话中非系统入站消息的未读数量；无消息行时返回错误供调用方回退平台红点。
 	CountUnreadUserMessages(ctx context.Context, cookieID, chatID string) (int, error)
 	// MarkMessageRead 根据平台回执标记指定出站消息已读。
 	MarkMessageRead(ctx context.Context, cookieID, key string, readAt int64) (*db.ChatMessage, error)

@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 )
@@ -63,6 +64,11 @@ func TestChatSessionAndMessageLifecycle(t *testing.T) {
 	count, countErr := store.Chats.CountUnreadUserMessages(ctx, cookieID, "chat")
 	if countErr != nil || count != 1 {
 		t.Fatalf("unread count=%d err=%v", count, countErr)
+	}
+	// emptyCount、emptyCountErr 验证无真实用户消息行的会话返回 ErrNotFound。
+	emptyCount, emptyCountErr := store.Chats.CountUnreadUserMessages(ctx, cookieID, "no-messages-chat")
+	if emptyCount != 0 || !errors.Is(emptyCountErr, sql.ErrNoRows) {
+		t.Fatalf("empty unread count=%d err=%v", emptyCount, emptyCountErr)
 	}
 	// sessions、sessionsErr 保存会话列表结果。
 	sessions, sessionsErr := store.Chats.ListSessions(ctx, userID, cookieID, 0)

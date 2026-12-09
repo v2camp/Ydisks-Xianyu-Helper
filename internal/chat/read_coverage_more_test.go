@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -119,6 +120,23 @@ func TestConversationUnreadCountCoversFallbackRules(t *testing.T) {
 	// got 表示已读系统消息保持官方红点的结果。
 	if got := systemService.conversationUnreadCount(context.Background(), "account", "chat", "peer", map[string]any{"redPoint": 3}, readSystemLast, "发来一条新消息"); got != 3 {
 		t.Fatalf("read system unread=%d", got)
+	}
+}
+
+// TestConversationUnreadCountKeepsLocalReadState 验证本地消息全已读时红点不被平台未读数覆盖。
+func TestConversationUnreadCountKeepsLocalReadState(t *testing.T) {
+	// readService 保存本地已有真实用户消息且全部已读的聊天服务。
+	readService := NewWithRepository(&unreadRepository{unread: 0})
+	// got 表示平台仍有红点但本地已读时的展示未读数。
+	got := readService.conversationUnreadCount(context.Background(), "account", "chat", "peer", map[string]any{"redPoint": 3}, nil, "普通消息")
+	if got != 0 {
+		t.Fatalf("本地已读应展示 0，实际=%d", got)
+	}
+	// noRowsService 保存本地尚无消息行的聊天服务。
+	noRowsService := NewWithRepository(&unreadRepository{err: sql.ErrNoRows})
+	// fallback 表示新会话无本地消息行时仍应回退平台红点。
+	if fallback := noRowsService.conversationUnreadCount(context.Background(), "account", "chat", "peer", map[string]any{"redPoint": 3}, nil, "普通消息"); fallback != 3 {
+		t.Fatalf("无本地消息行应回退平台红点，实际=%d", fallback)
 	}
 }
 
