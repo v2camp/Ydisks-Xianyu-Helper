@@ -204,8 +204,8 @@ func (s *Service) conversationUnreadCount(ctx context.Context, accountID, chatID
 		return 0
 	}
 
-	// local、err 保存本地真实用户未读数及查询错误；查询失败时回退平台红点。
-	if local, err := s.repository.CountUnreadUserMessages(ctx, accountID, chatID); err == nil && local > 0 {
+	// local、err 保存本地真实用户未读数及查询错误；无本地消息行或查询失败时回退平台红点。
+	if local, err := s.repository.CountUnreadUserMessages(ctx, accountID, chatID); err == nil {
 		// A stale local event must not make the badge exceed the official
 		// conversation signal. In normal operation these values are equal.
 		if local > official {
