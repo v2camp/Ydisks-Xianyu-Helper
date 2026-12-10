@@ -150,7 +150,7 @@
 
 ### `item_batch_preview` · 只读
 
-对批量发布 JSON 行做本地预检（不触达平台、不落库）。每行是对象，字段与上传表格一致：account_id、title、description、price、original_price、quantity、postage_mode、postage、image_urls、category。图片只接受公网 URL。只读。
+对批量发布 JSON 行做本地预检（不触达平台、不落库）。每行是对象，字段与上传表格一致：`account_id`、`title`、`description`、`price`、`original_price`、`quantity`、`postage_mode`、`postage`、`image_urls`（公网图片 URL 数组）、`category_cat_id`（类目 CatID，可附带 `category_cat_name`、`channel_category_id`、`tb_category_id`）。图片只接受公网 URL。只读。
 
 **入参**：
 
@@ -161,7 +161,7 @@
 
 ### `item_batch_create` · 写入
 
-把批量发布 JSON 行预检通过后持久化为待发布批次，返回 batch_id（不自动开始发布）。图片只接受公网 URL；location 为整批统一发货地，缺发布时平台会拒绝。
+把批量发布 JSON 行预检通过后持久化为待发布批次，返回 batch_id（不自动开始发布）。行字段与 `item_batch_preview` 一致（含 `image_urls`、`category_cat_id`、`category_cat_name`、`channel_category_id`、`tb_category_id`）；图片只接受公网 URL；location 为整批统一发货地，缺发布时平台会拒绝。
 
 **入参**：
 
