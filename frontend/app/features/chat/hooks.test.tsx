@@ -946,7 +946,7 @@ describe('useChat', /* 当前回调处理聊天加载、分页、发送和实时
     );
     expect(hook.result.current.activeAccountID).toBe('account-2');
     // 聚焦目标只通知一次，避免应用壳反复清除载荷。
-    await waitFor(() => expect(onFocusHandled).toHaveBeenCalledTimes(1));
+    await waitFor(/* 当前回调验证聚焦通知只触发一次。 */ () => expect(onFocusHandled).toHaveBeenCalledTimes(1));
     hook.unmount();
   });
 });
