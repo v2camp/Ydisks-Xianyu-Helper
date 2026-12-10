@@ -644,29 +644,27 @@ func (s *MCPAuthStore) SetTierSettings(ctx context.Context, settings MCPTierSett
 	if s == nil || s.settings == nil {
 		return errors.New("MCP 仓储未初始化")
 	}
-	// boolValue 把布尔状态转换为落库字符串。
+	// boolValue 把布尔状态转换为落库字符串：关闭写空串，读取端按「尚未配置」处理。
 	boolValue := func(value bool) string {
 		if value {
 			return mcpBoolTrue
 		}
 		return ""
 	}
-	// coreValue 是核心档落库值，必须显式写 "0" 或 "1" 以区分未配置与显式关闭。
-	coreValue := "0"
-	if settings.Core {
-		coreValue = mcpBoolTrue
+	// explicitValue 把布尔状态转换为显式落库值：关闭写 "0"、开启写 "1"，
+	// 用于默认开启的档位（核心档、发布档），区分「未配置」与「显式关闭」。
+	explicitValue := func(value bool) string {
+		if value {
+			return mcpBoolTrue
+		}
+		return "0"
 	}
-	// coreErr 是写入核心档开关的错误。
-	if coreErr := s.settings.Set(ctx, mcpSettingTierCore, coreValue); coreErr != nil {
+	// coreErr 是写入核心档开关的错误；核心档必须显式写 "0" 或 "1"，避免关闭被误读为未配置。
+	if coreErr := s.settings.Set(ctx, mcpSettingTierCore, explicitValue(settings.Core)); coreErr != nil {
 		return coreErr
 	}
-	// publishValue 是发布档落库值，与核心档一样显式写 "0" 或 "1"，避免显式关闭被误读为未配置。
-	publishValue := "0"
-	if settings.Publish {
-		publishValue = mcpBoolTrue
-	}
-	// publishErr 是写入发布档开关的错误。
-	if publishErr := s.settings.Set(ctx, mcpSettingTierPublish, publishValue); publishErr != nil {
+	// publishErr 是写入发布档开关的错误；发布档与核心档同样显式写 "0" 或 "1"。
+	if publishErr := s.settings.Set(ctx, mcpSettingTierPublish, explicitValue(settings.Publish)); publishErr != nil {
 		return publishErr
 	}
 	// optionalErr 是写入按需档开关的错误。

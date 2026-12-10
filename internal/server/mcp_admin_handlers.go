@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -50,6 +51,19 @@ type mcpTokenResponse struct {
 	Token string `json:"token"`
 }
 
+// mcpTierSettingsRequestDTO 是档位更新的请求模型：发布档为三态，缺省表示本次不修改。
+// 发布档独立成档晚于其他三档，旧客户端请求体没有该字段，若按布尔零值解码会把它静默关闭。
+type mcpTierSettingsRequestDTO struct {
+	// Core 表示核心档是否开放。
+	Core bool `json:"core"`
+	// Publish 为 nil 表示沿用已保存值；true/false 才覆盖发布档开关。
+	Publish *bool `json:"publish"`
+	// Optional 表示按需档是否开放。
+	Optional bool `json:"optional"`
+	// Restricted 表示受限档是否开放。
+	Restricted bool `json:"restricted"`
+}
+
 // mcpSettingsUpdateRequest 是 MCP 启用开关与网络策略的更新请求 DTO。
 type mcpSettingsUpdateRequest struct {
 	// Enabled 是更新后的启用状态。
@@ -57,7 +71,7 @@ type mcpSettingsUpdateRequest struct {
 	// AllowNonLoopback 是更新后的非本机访问策略。
 	AllowNonLoopback bool `json:"allow_non_loopback"`
 	// Tiers 是更新后的四档工具开放状态。
-	Tiers mcpTierSettingsDTO `json:"tiers"`
+	Tiers mcpTierSettingsRequestDTO `json:"tiers"`
 }
 
 // mcpAuditEntryResponse 是单条调用审计的具名响应 DTO；参数已是白名单脱敏摘要。
@@ -174,15 +188,34 @@ func (s *Server) mcpUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	// updateErr 是保存启用开关与网络策略的错误。
 	if updateErr := s.mcpAdminApplication().UpdateSettings(r.Context(), mcpadminapp.SettingsUpdate{
 		Enabled: payload.Enabled, AllowNonLoopback: payload.AllowNonLoopback,
-		Tiers: mcpadminapp.TierSettings{
-			Core: payload.Tiers.Core, Publish: payload.Tiers.Publish,
-			Optional: payload.Tiers.Optional, Restricted: payload.Tiers.Restricted,
-		},
+		Tiers: s.resolveTierUpdate(r.Context(), payload.Tiers),
 	}); updateErr != nil {
 		writeErr(w, http.StatusInternalServerError, "保存 MCP 设置失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, operationResponse{Success: true})
+}
+
+// resolveTierUpdate 把请求档位解析为待写入的四档开关。
+// 发布档缺省时沿用已保存值：旧客户端请求体没有 publish 字段，不能把「未携带」当成「显式关闭」。
+func (s *Server) resolveTierUpdate(ctx context.Context, request mcpTierSettingsRequestDTO) mcpadminapp.TierSettings {
+	// tiers 是请求显式给出的三档开关；发布档稍后按三态补全。
+	tiers := mcpadminapp.TierSettings{
+		Core: request.Core, Optional: request.Optional, Restricted: request.Restricted,
+	}
+	if request.Publish != nil {
+		tiers.Publish = *request.Publish
+		return tiers
+	}
+	// status、statusErr 是当前已保存的 MCP 管理状态及其读取错误。
+	status, statusErr := s.mcpAdminApplication().Status(ctx)
+	if statusErr != nil {
+		// 读取失败时按默认开放处理，宁可保持发布可用，也不把发布档意外关闭。
+		tiers.Publish = true
+		return tiers
+	}
+	tiers.Publish = status.Tiers.Publish
+	return tiers
 }
 
 // mcpAuditList 分页查询 MCP 调用审计。

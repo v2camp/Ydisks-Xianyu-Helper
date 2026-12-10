@@ -321,7 +321,7 @@ func TestSanitizeMCPAuditArgumentsCardSecrets(t *testing.T) {
 	}
 }
 
-// TestMCPTierSettingsDefaultsAndRoundTrip 验证三档默认值与写入读回一致性。
+// TestMCPTierSettingsDefaultsAndRoundTrip 验证四档默认值与写入读回一致性。
 func TestMCPTierSettingsDefaultsAndRoundTrip(t *testing.T) {
 	// store、cleanup 是临时 SQLite 仓储及其关闭函数。
 	store, cleanup := newTestDB(t)
@@ -350,7 +350,7 @@ func TestMCPTierSettingsDefaultsAndRoundTrip(t *testing.T) {
 	if actual != desired {
 		t.Fatalf("档位读回不一致: want %+v got %+v", desired, actual)
 	}
-	// closedCore 是显式关闭核心档后的状态；三档全关应被正确持久化。
+	// closedCore 是显式关闭核心档后的状态；四档全关应被正确持久化。
 	closedCore := MCPTierSettings{}
 	// setErr 是写入全关档位失败原因。
 	if setErr := store.MCP.SetTierSettings(ctx, closedCore); setErr != nil {
