@@ -185,10 +185,17 @@ func (s *Server) mcpUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "请求体格式错误")
 		return
 	}
+	// tiers、tierErr 是解析后的四档开关与解析失败原因。
+	tiers, tierErr := s.resolveTierUpdate(r.Context(), payload.Tiers)
+	if tierErr != nil {
+		// 发布档缺省时状态读取失败必须整体拒绝：回落默认值会把已关闭的发布档重新打开。
+		writeErr(w, http.StatusInternalServerError, "读取 MCP 设置失败，已拒绝保存")
+		return
+	}
 	// updateErr 是保存启用开关与网络策略的错误。
 	if updateErr := s.mcpAdminApplication().UpdateSettings(r.Context(), mcpadminapp.SettingsUpdate{
 		Enabled: payload.Enabled, AllowNonLoopback: payload.AllowNonLoopback,
-		Tiers: s.resolveTierUpdate(r.Context(), payload.Tiers),
+		Tiers: tiers,
 	}); updateErr != nil {
 		writeErr(w, http.StatusInternalServerError, "保存 MCP 设置失败")
 		return
@@ -198,24 +205,24 @@ func (s *Server) mcpUpdateSettings(w http.ResponseWriter, r *http.Request) {
 
 // resolveTierUpdate 把请求档位解析为待写入的四档开关。
 // 发布档缺省时沿用已保存值：旧客户端请求体没有 publish 字段，不能把「未携带」当成「显式关闭」。
-func (s *Server) resolveTierUpdate(ctx context.Context, request mcpTierSettingsRequestDTO) mcpadminapp.TierSettings {
+// 已保存值读取失败时返回错误而不是回落 true：回落会把用户已关闭的发布档重新打开，
+// 这类「读不到就当作默认开放」的写路径必须在保存前整体拒绝。
+func (s *Server) resolveTierUpdate(ctx context.Context, request mcpTierSettingsRequestDTO) (mcpadminapp.TierSettings, error) {
 	// tiers 是请求显式给出的三档开关；发布档稍后按三态补全。
 	tiers := mcpadminapp.TierSettings{
 		Core: request.Core, Optional: request.Optional, Restricted: request.Restricted,
 	}
 	if request.Publish != nil {
 		tiers.Publish = *request.Publish
-		return tiers
+		return tiers, nil
 	}
 	// status、statusErr 是当前已保存的 MCP 管理状态及其读取错误。
 	status, statusErr := s.mcpAdminApplication().Status(ctx)
 	if statusErr != nil {
-		// 读取失败时按默认开放处理，宁可保持发布可用，也不把发布档意外关闭。
-		tiers.Publish = true
-		return tiers
+		return mcpadminapp.TierSettings{}, statusErr
 	}
 	tiers.Publish = status.Tiers.Publish
-	return tiers
+	return tiers, nil
 }
 
 // mcpAuditList 分页查询 MCP 调用审计。
