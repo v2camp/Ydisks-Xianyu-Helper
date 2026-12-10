@@ -12,6 +12,7 @@ import {
 import React, { useCallback,useState } from 'react';
 import { SaveBar } from '../../../../shared/ui/SaveBar';
 import type { SaveBarState } from '../../../../shared/ui/SaveBar';
+import type { SystemSettings } from '../api';
 import { BACKUP_INTERVAL_OPTIONS, LOG_LEVELS } from '../constants';
 import { DeliveryGuardCard } from '../components/DeliveryGuardCard';
 import { DeliverySlaConfigCard } from '../components/DeliverySlaConfigCard';
@@ -42,6 +43,11 @@ const Settings: React.FC = () => {
 
   // settleSaveBar 在成功提示展示满 2 秒后把保存条复位为空闲待提交。
   const settleSaveBar = useCallback(/* 当前回调在成功提示超时后把保存条复位为空闲。 */ () => setSaveBarState('idle'), []);
+
+  // handleSlaPatch 稳定 SLA 卡的草稿补丁回调，避免父级每次渲染都重跑卡的非法原文修复 effect。
+  const handleSlaPatch = useCallback(/* patch 以函数式更新合并进系统配置草稿，不读取闭包里的旧 settings。 */ (patch: Partial<SystemSettings>) => {
+    setSettings(/* current 是当前系统配置草稿，只覆盖本次提交的补丁字段。 */ current => current ? { ...current, ...patch } : current);
+  }, [setSettings]);
 
   if (!settings) {
     return (
@@ -202,7 +208,7 @@ const Settings: React.FC = () => {
             <DeliveryGuardCard settings={settings} onChange={/* patch 合并进系统配置草稿，由统一保存按钮提交。 */ patch => setSettings({ ...settings, ...patch })} />
 
             {/* 发货 SLA 配置卡：只回写草稿补丁，由页级保存条与系统配置一起提交。 */}
-            <DeliverySlaConfigCard settings={settings} onChange={/* patch 以函数式更新合并进系统配置草稿，避免读取旧闭包值。 */ patch => setSettings(/* current 是当前系统配置草稿，只覆盖本次提交的补丁字段。 */ current => current ? { ...current, ...patch } : current)} />
+            <DeliverySlaConfigCard settings={settings} onChange={handleSlaPatch} />
           </section>
         </div>
 

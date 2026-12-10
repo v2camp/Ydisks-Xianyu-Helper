@@ -38,18 +38,28 @@ const renderCard = (settings: SystemSettings, onChange: (patch: Partial<SystemSe
   return render(<ControlledCardHost settings={settings} onChange={onChange} />);
 };
 
+// expandOverrides 展开默认收起的账号覆盖区，便于用例检查逐行编辑控件。
+const expandOverrides = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: '展开账号覆盖' }));
+};
+
 describe('DeliverySlaConfigCard', /* 本组验证受控 SLA 卡的回填、补丁写回与降级行为。 */ () => {
   test('回填默认分钟数与账号覆盖，编辑只发补丁不自行保存', /* 本用例验证卡片只发草稿补丁且不渲染独立保存按钮。 */ () => {
     // onChange 是系统配置草稿变更回调的替身。
     const onChange = vi.fn();
     renderCard({ delivery_sla_config: JSON.stringify({ default_minutes: 30, per_account: { acc1: 45 } }) }, onChange);
     expect((screen.getByLabelText('默认分钟数') as HTMLInputElement).value).toBe('30');
+    expect(screen.getByText('1 个账号已覆盖')).toBeTruthy();
+    expect(screen.queryByLabelText('覆盖分钟数 acc1')).toBeNull();
+    expandOverrides();
     expect((screen.getByLabelText('覆盖分钟数 acc1') as HTMLInputElement).value).toBe('45');
     fireEvent.change(screen.getByLabelText('默认分钟数'), { target: { value: '60' } });
     expect(JSON.parse(onChange.mock.calls.at(-1)?.[0]?.delivery_sla_config ?? '{}')).toEqual({
       default_minutes: 60, per_account: { acc1: 45 },
     });
     expect(screen.queryByText('保存 SLA 配置')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '收起账号覆盖' }));
+    expect(screen.queryByLabelText('覆盖分钟数 acc1')).toBeNull();
   });
 
   test('非法 JSON 回写合法草稿并保留提示', /* 本用例验证非法原文展示告警并写回合法默认草稿。 */ () => {
@@ -65,6 +75,7 @@ describe('DeliverySlaConfigCard', /* 本组验证受控 SLA 卡的回填、补�
     // onChange 是系统配置草稿变更回调的替身。
     const onChange = vi.fn();
     renderCard({ delivery_sla_config: '{}' }, onChange, { accounts: [], loading: false, error: '账号读取失败' });
+    expandOverrides();
     fireEvent.change(screen.getByLabelText('默认分钟数'), { target: { value: '20' } });
     expect(JSON.parse(onChange.mock.calls.at(-1)?.[0]?.delivery_sla_config ?? '{}').default_minutes).toBe(20);
     expect((screen.getByText('添加账号覆盖') as HTMLButtonElement).disabled).toBe(true);
@@ -74,9 +85,12 @@ describe('DeliverySlaConfigCard', /* 本组验证受控 SLA 卡的回填、补�
     // onChange 是系统配置草稿变更回调的替身。
     const onChange = vi.fn();
     renderCard({ delivery_sla_config: JSON.stringify({ default_minutes: 30, per_account: { acc1: 30 } }) }, onChange);
+    expandOverrides();
     fireEvent.click(screen.getByText('添加账号覆盖'));
     expect(screen.getByLabelText('覆盖分钟数 acc2')).toBeTruthy();
+    expect(screen.getByText('2 个账号已覆盖')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('删除账号覆盖 acc1'));
     expect(screen.queryByLabelText('覆盖分钟数 acc1')).toBeNull();
+    expect(screen.getByText('1 个账号已覆盖')).toBeTruthy();
   });
 });

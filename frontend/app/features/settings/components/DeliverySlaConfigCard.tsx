@@ -29,6 +29,8 @@ export const DeliverySlaConfigCard: React.FC<DeliverySlaConfigCardProps> = ({ se
   const accountsError = accountState.error;
   // repairedRaw 记录非法原文回写后的合法 JSON，供受控刷新后继续展示告警。
   const [repairedRaw, setRepairedRaw] = useState<string | null>(null);
+  // overridesExpanded 表示账号覆盖区是否展开，默认收起时只展示摘要行；展开后才显示逐行编辑。
+  const [overridesExpanded, setOverridesExpanded] = useState(false);
 
   useEffect(/* 本 effect 在非法原文首次读入时写回合法默认草稿，页面告警继续保留。 */ () => {
     if (!slaParse.invalid) {
@@ -100,7 +102,7 @@ export const DeliverySlaConfigCard: React.FC<DeliverySlaConfigCardProps> = ({ se
         </div>
         <div>
           <h4 className="text-sm font-bold text-gray-800">发货 SLA</h4>
-          <p className="text-xs text-gray-500 mt-0.5">按付款时间计算发货时限；0 表示关闭。</p>
+          <p className="text-xs text-gray-500 mt-0.5">按付款时间计算发货时限</p>
         </div>
       </div>
 
@@ -122,63 +124,82 @@ export const DeliverySlaConfigCard: React.FC<DeliverySlaConfigCardProps> = ({ se
       </div>
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h5 className="text-sm font-bold text-gray-800">账号覆盖</h5>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h5 className="text-sm font-bold text-gray-800">账号覆盖</h5>
+            <span className="text-xs text-gray-500">{overrideRows.length} 个账号已覆盖</span>
+          </div>
           <button
             type="button"
-            onClick={addOverrideRow}
-            disabled={overrideDisabled || availableAccounts.length === 0}
-            className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-3 py-2 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50"
+            onClick={/* toggleOverrides 切换账号覆盖区折叠态，只影响本地展示不改变草稿。 */ () => setOverridesExpanded(/* current 是切换前的展开状态，取反后更新折叠态。 */ current => !current)}
+            aria-expanded={overridesExpanded}
+            aria-controls="delivery-sla-overrides"
+            aria-label={overridesExpanded ? '收起账号覆盖' : '展开账号覆盖'}
+            className="rounded-lg px-3 py-2 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-100"
           >
-            <Plus className="w-3.5 h-3.5" />
-            添加账号覆盖
+            {overridesExpanded ? '收起' : '展开'}
           </button>
         </div>
         {accountsError && (
           <p className="text-xs font-medium text-danger-600">账号加载失败：{accountsError}</p>
         )}
-        {overrideRows.length === 0 && (
-          <p className="text-xs text-gray-500">暂无账号覆盖，全部账号使用默认分钟数。</p>
-        )}
-        {overrideRows.map(/* entry 是当前编辑中的账号覆盖行。 */ ([cookieId, minutes]) => (
-          <div key={cookieId} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3">
-            <select
-              aria-label={`账号覆盖 ${cookieId}`}
-              value={cookieId}
-              disabled={overrideDisabled}
-              onChange={/* accountChange 将当前覆盖行迁移到新账号，删除与写入合并为一条补丁。 */ event => {
-                // nextCookieId 是迁移后的账号标识，空值忽略。
-                const nextCookieId = event.target.value;
-                if (!nextCookieId) return;
-                applySlaConfig(upsertAccountOverride(removeAccountOverride(config, cookieId), nextCookieId, minutes));
-              }}
-              className="ios-input px-3 py-2 rounded-xl text-sm min-w-0 flex-1"
-            >
-              <option value={cookieId}>{accounts.find(/* account 是用于展示名称的账号选项。 */ account => account.cookie_id === cookieId)?.label || cookieId}</option>
-              {availableAccounts.map(/* account 是仍可迁移的账号选项。 */ account => (
-                <option key={account.cookie_id} value={account.cookie_id}>{account.label}</option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min={0}
-              aria-label={`覆盖分钟数 ${cookieId}`}
-              value={minutes}
-              disabled={overrideDisabled}
-              onChange={/* minutesChange 同步当前账号的覆盖分钟数草稿。 */ event => applySlaConfig(upsertAccountOverride(config, cookieId, Number(event.target.value)))}
-              className="w-28 ios-input px-3 py-2 rounded-xl text-sm"
-            />
-            <button
-              type="button"
-              onClick={/* removeRow 删除当前账号覆盖行。 */ () => applySlaConfig(removeAccountOverride(config, cookieId))}
-              disabled={overrideDisabled}
-              aria-label={`删除账号覆盖 ${cookieId}`}
-              className="rounded-lg p-2 text-danger-500 transition-colors hover:bg-danger-100"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+        {overridesExpanded && (
+          <div id="delivery-sla-overrides" className="space-y-3">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={addOverrideRow}
+                disabled={overrideDisabled || availableAccounts.length === 0}
+                className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-3 py-2 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                添加账号覆盖
+              </button>
+            </div>
+            {overrideRows.length === 0 && (
+              <p className="text-xs text-gray-500">暂无账号覆盖，全部账号使用默认分钟数。</p>
+            )}
+            {overrideRows.map(/* entry 是当前编辑中的账号覆盖行。 */ ([cookieId, minutes]) => (
+              <div key={cookieId} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3">
+                <select
+                  aria-label={`账号覆盖 ${cookieId}`}
+                  value={cookieId}
+                  disabled={overrideDisabled}
+                  onChange={/* accountChange 将当前覆盖行迁移到新账号，删除与写入合并为一条补丁。 */ event => {
+                    // nextCookieId 是迁移后的账号标识，空值忽略。
+                    const nextCookieId = event.target.value;
+                    if (!nextCookieId) return;
+                    applySlaConfig(upsertAccountOverride(removeAccountOverride(config, cookieId), nextCookieId, minutes));
+                  }}
+                  className="ios-input px-3 py-2 rounded-xl text-sm min-w-0 flex-1"
+                >
+                  <option value={cookieId}>{accounts.find(/* account 是用于展示名称的账号选项。 */ account => account.cookie_id === cookieId)?.label || cookieId}</option>
+                  {availableAccounts.map(/* account 是仍可迁移的账号选项。 */ account => (
+                    <option key={account.cookie_id} value={account.cookie_id}>{account.label}</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  aria-label={`覆盖分钟数 ${cookieId}`}
+                  value={minutes}
+                  disabled={overrideDisabled}
+                  onChange={/* minutesChange 同步当前账号的覆盖分钟数草稿。 */ event => applySlaConfig(upsertAccountOverride(config, cookieId, Number(event.target.value)))}
+                  className="w-28 ios-input px-3 py-2 rounded-xl text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={/* removeRow 删除当前账号覆盖行。 */ () => applySlaConfig(removeAccountOverride(config, cookieId))}
+                  disabled={overrideDisabled}
+                  aria-label={`删除账号覆盖 ${cookieId}`}
+                  className="rounded-lg p-2 text-danger-500 transition-colors hover:bg-danger-100"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     </div>
   );
