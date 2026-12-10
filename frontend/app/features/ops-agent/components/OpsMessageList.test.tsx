@@ -159,6 +159,27 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、卡片关联�
     expect(onPickPrompt).toHaveBeenCalledWith('检查卡密低库存的卡券组，给出补货优先级');
   });
 
+  test('历史脏回复中的模型工具标记在渲染前被清除', /* 当前测试验证前端兜底净化。 */ () => {
+    // dirtyAgent 是历史脏数据：正文原样存着原生工具调用标记与参数原文。
+    const dirtyAgent: OpsThreadMessageView = {
+      id: 6,
+      threadId: 1,
+      actor: 'agent',
+      content: '已核对。\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="item_get">\n<｜｜DSML｜｜ parameter name="item_id">SN001</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>',
+      status: 'sent',
+      pendingActionId: 0,
+      createdAt: 3,
+    };
+    render(
+      <OpsMessageList messages={[dirtyAgent]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    // text 是 Agent 气泡渲染出的全部可见文本。
+    const text = screen.getByTestId('ops-message-agent').textContent ?? '';
+    expect(text).not.toContain('｜DSML｜');
+    expect(text).not.toContain('SN001');
+    expect(text).toContain('已核对。');
+  });
+
   test('线程分隔行展示日期与只读标记', /* 当前测试验证线程上下文标识。 */ () => {
     render(
       <OpsMessageList

@@ -335,7 +335,10 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64, cha
 		s.pushFailure(ctx, userID, threadID, failText)
 		return failText
 	}
-	if strings.TrimSpace(reply) == "" {
+	// cleanReply 是删掉模型工具标记后的回复正文。
+	// 落库、实时事件、外部通道推送与远程通道回包共用这一份，避免标记从任一出口漏出。
+	cleanReply := SanitizeContent(reply)
+	if strings.TrimSpace(cleanReply) == "" {
 		status = "failed"
 		kind = TurnErrorUnknown
 		// emptyText 是模型空回复时的兜底文案。
@@ -357,7 +360,7 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64, cha
 	}
 	// stored 是已落库的 Agent 回复。
 	stored, _, appendErr := s.repository.AppendMessage(ctx, userID, ThreadMessage{
-		ThreadID: threadID, Actor: "agent", SourceChannel: source, Direction: "outbound", Content: reply, Status: "sent",
+		ThreadID: threadID, Actor: "agent", SourceChannel: source, Direction: "outbound", Content: cleanReply, Status: "sent",
 	}, s.now().UnixMilli())
 	if appendErr != nil {
 		status = "failed"
@@ -371,9 +374,9 @@ func (s *ThreadService) runTurn(ctx context.Context, threadID, userID int64, cha
 		s.publisher.Publish(userID, ThreadEvent{Type: "ops.message", ThreadID: threadID, Message: &stored})
 	}
 	s.pushEvent(ctx, OpsPushEvent{
-		UserID: userID, ThreadID: threadID, Kind: OpsPushReply, Title: "运营 Agent 回复", Body: reply,
+		UserID: userID, ThreadID: threadID, Kind: OpsPushReply, Title: "运营 Agent 回复", Body: cleanReply,
 	})
-	return reply
+	return cleanReply
 }
 
 // pushFailure 把回合失败推送到用户绑定的外部通道；取消不推送。

@@ -225,7 +225,17 @@ func (s *ThreadService) Messages(ctx context.Context, userID, threadID, beforeID
 	if _, err := s.repository.GetThread(ctx, userID, threadID); err != nil {
 		return ThreadMessagePage{}, ErrThreadNotFound
 	}
-	return s.repository.ListMessages(ctx, userID, threadID, beforeID, limit)
+	// page、err 是本页消息与读取错误。
+	page, err := s.repository.ListMessages(ctx, userID, threadID, beforeID, limit)
+	if err != nil {
+		return ThreadMessagePage{}, err
+	}
+	// 历史行可能存着未清洗的模型工具标记，读取侧统一净化，
+	// 既覆盖写入侧修复前落库的脏数据，也保证新旧行的展示口径一致。
+	for index := range page.Messages {
+		page.Messages[index].Content = SanitizeContent(page.Messages[index].Content)
+	}
+	return page, nil
 }
 
 // SendAdminMessage 向今日线程追加一条管理员消息并启动异步回合。

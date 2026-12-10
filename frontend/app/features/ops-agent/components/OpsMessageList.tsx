@@ -5,6 +5,7 @@ import { MessageBubble } from '../../../../shared/chat/MessageBubble';
 import { renderMarkdown } from '../../../../shared/chat/renderMarkdown';
 import type { MessageBubbleRole } from '../../../../shared/chat/MessageBubble';
 import type { OpsPendingActionView, OpsThreadMessageView } from '../models';
+import { sanitizeOpsContent } from '../lib/sanitize';
 import type { OpsStreamingState } from '../state';
 import { OpsTurnTrace } from './OpsTurnTrace';
 import { PendingActionCard } from './PendingActionCard';
@@ -96,11 +97,11 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
     return /* 清理回调在状态变化或卸载时取消定时器。 */ () => clearTimeout(timer);
   }, [copiedId]);
 
-  /** handleCopy 把 Agent 回复正文写入剪贴板；环境不支持时保持原状。 */
-  const handleCopy = async (message: OpsThreadMessageView): Promise<void> => {
+  /** handleCopy 把净化后的 Agent 回复正文写入剪贴板；环境不支持时保持原状。 */
+  const handleCopy = async (id: number, content: string): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(message.content);
-      setCopiedId(message.id);
+      await navigator.clipboard.writeText(content);
+      setCopiedId(id);
     } catch {
       // 剪贴板不可用（非安全上下文或权限被拒）时静默失败，不打断阅读。
     }
@@ -153,6 +154,8 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
               : undefined;
             // copied 表示该条 Agent 回复刚刚复制成功。
             const copied = copiedId === message.id;
+            // content 是净化掉模型工具标记后的正文；历史脏数据在这里被兜底清洗。
+            const content = sanitizeOpsContent(message.content);
             return (
               <div key={message.id} className="space-y-2">
                 {message.actor === 'agent' ? (
@@ -168,14 +171,14 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
                         <button
                           type="button"
                           aria-label={copied ? '已复制回复' : '复制回复'}
-                          onClick={/* 点击把该条回复正文写入剪贴板。 */ () => void handleCopy(message)}
+                          onClick={/* 点击把该条回复净化后的正文写入剪贴板。 */ () => void handleCopy(message.id, content)}
                           className="ml-auto flex h-6 w-6 items-center justify-center rounded text-slate-400 opacity-100 transition-opacity hover:bg-white hover:text-slate-700 md:opacity-0 md:focus:opacity-100 md:group-hover:opacity-100"
                         >
                           {copied ? <Check className="h-3.5 w-3.5 text-success-600" /> : <Copy className="h-3.5 w-3.5" />}
                         </button>
                       </div>
                       <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-7 text-slate-800 shadow-sm">
-                        {renderMarkdown(message.content)}
+                        {renderMarkdown(content)}
                       </div>
                     </div>
                   </div>
@@ -208,7 +211,7 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
                       <span className="font-semibold text-brand-600">正在生成</span>
                     </div>
                     <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-7 text-slate-800 shadow-sm">
-                      {renderMarkdown(streaming.content)}
+                      {renderMarkdown(sanitizeOpsContent(streaming.content))}
                       <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-brand-500 align-middle" aria-hidden="true" />
                     </div>
                   </div>
