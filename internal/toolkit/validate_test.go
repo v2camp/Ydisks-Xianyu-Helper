@@ -48,6 +48,7 @@ func TestValidateArgumentsAcceptsObjectArrayItems(t *testing.T) {
 	def := ToolDef{Name: "demo", Args: []ArgSpec{{Name: "actions", Type: ArgArray, Required: true, ItemType: ArgObject}}}
 	// args 是元素为对象、其中含数字字段的模型入参。
 	args := map[string]any{"actions": []any{map[string]any{"action_type": "send_card", "card_id": float64(3)}}}
+	// err 是严格校验返回的参数错误，对象元素必须被放行。
 	if err := ValidateArguments(def, args); err != nil {
 		t.Fatalf("对象数组应通过校验，实际 %v", err)
 	}
@@ -59,6 +60,7 @@ func TestValidateArgumentsRejectsObjectArrayWithScalarItems(t *testing.T) {
 	def := ToolDef{Name: "demo", Args: []ArgSpec{{Name: "actions", Type: ArgArray, Required: true, ItemType: ArgObject}}}
 	// args 是元素为字符串的模型入参。
 	args := map[string]any{"actions": []any{"send_card"}}
+	// err 是严格校验返回的参数错误，标量元素必须被拒绝。
 	if err := ValidateArguments(def, args); err == nil {
 		t.Fatalf("对象数组的标量元素应返回参数错误")
 	}

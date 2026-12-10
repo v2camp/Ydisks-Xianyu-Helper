@@ -34,28 +34,73 @@ func TestToolDefJSONSchemaObjectArrayItems(t *testing.T) {
 		Name: "actions", Type: ArgArray, Required: true, ItemType: ArgObject,
 		ItemSchema: map[string]any{"type": "object", "additionalProperties": true},
 	}}}
-	// prop 是对象数组入参投影出的属性声明。
-	prop := def.JSONSchema()["properties"].(map[string]any)["actions"].(map[string]any)
-	// items 是数组元素 schema。
-	items := prop["items"].(map[string]any)
+	// properties、ok 是投影出的属性映射及其类型断言结果。
+	properties, ok := def.JSONSchema()["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties 投影类型错误: %+v", def.JSONSchema())
+	}
+	// prop、ok 是对象数组入参的属性声明及其类型断言结果。
+	prop, ok := properties["actions"].(map[string]any)
+	if !ok {
+		t.Fatalf("缺少 actions 属性声明: %+v", properties)
+	}
+	// items、ok 是数组元素 schema 及其类型断言结果。
+	items, ok := prop["items"].(map[string]any)
+	if !ok {
+		t.Fatalf("缺少 items 元素 schema: %+v", prop)
+	}
 	if items["type"] != "object" {
 		t.Fatalf("数组元素类型应为 object，实际 %v", items["type"])
 	}
-	// allowed 是元素 schema 中附加属性开关，用于确认 ItemSchema 未被裁剪。
-	if allowed, _ := items["additionalProperties"].(bool); !allowed {
+	// allowed、allowedOK 是元素 schema 附加属性开关及其类型断言结果，用于确认 ItemSchema 未被裁剪。
+	if allowed, allowedOK := items["additionalProperties"].(bool); !allowedOK || !allowed {
 		t.Fatalf("数组元素应保留 ItemSchema 的 additionalProperties，实际 %+v", items)
 	}
 }
 
-// TestToolDefJSONSchemaArrayItemsDefaultString 验证未声明 ItemSchema 时数组元素仍按字符串投影。
-func TestToolDefJSONSchemaArrayItemsDefaultString(t *testing.T) {
-	// def 是仅声明 ItemType 为空的数组入参的示例工具。
-	def := ToolDef{Name: "demo", Args: []ArgSpec{{Name: "tags", Type: ArgArray}}}
-	// prop 是数组入参投影出的属性声明。
-	prop := def.JSONSchema()["properties"].(map[string]any)["tags"].(map[string]any)
-	// items 是数组元素 schema。
+// TestToolDefJSONSchemaItemSchemaWithoutItemType 验证仅声明 ItemSchema 时元素 schema 仍按 ItemSchema 投影。
+func TestToolDefJSONSchemaItemSchemaWithoutItemType(t *testing.T) {
+	// def 是只声明 ItemSchema、未声明 ItemType 的对象数组入参示例工具。
+	def := ToolDef{Name: "demo", Args: []ArgSpec{{
+		Name: "actions", Type: ArgArray, Required: true,
+		ItemSchema: map[string]any{"type": "object", "properties": map[string]any{"action_type": map[string]any{"type": "string"}}},
+	}}}
+	// properties、ok 是投影出的属性映射及其类型断言结果。
+	properties, ok := def.JSONSchema()["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties 投影类型错误: %+v", def.JSONSchema())
+	}
+	// prop、ok 是数组入参的属性声明及其类型断言结果。
+	prop, ok := properties["actions"].(map[string]any)
+	if !ok {
+		t.Fatalf("缺少 actions 属性声明: %+v", properties)
+	}
+	// items、ok 是数组元素 schema 及其类型断言结果。
 	items, ok := prop["items"].(map[string]any)
-	if !ok || items["type"] != "string" {
-		t.Fatalf("默认数组元素类型应为 string，实际 %+v", prop["items"])
+	if !ok {
+		t.Fatalf("缺少 items 元素 schema: %+v", prop)
+	}
+	if items["type"] != "object" {
+		t.Fatalf("仅声明 ItemSchema 时元素类型应为 object，实际 %v", items["type"])
+	}
+}
+
+// TestToolDefJSONSchemaArrayWithoutItemDeclarationsOmitsItems 验证 ItemSchema 与 ItemType 都为空时不输出 items，保持既有工具 schema 不变。
+func TestToolDefJSONSchemaArrayWithoutItemDeclarationsOmitsItems(t *testing.T) {
+	// def 是既不声明 ItemSchema 也不声明 ItemType 的数组入参示例工具。
+	def := ToolDef{Name: "demo", Args: []ArgSpec{{Name: "tags", Type: ArgArray}}}
+	// properties、ok 是投影出的属性映射及其类型断言结果。
+	properties, ok := def.JSONSchema()["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties 投影类型错误: %+v", def.JSONSchema())
+	}
+	// prop、ok 是数组入参的属性声明及其类型断言结果。
+	prop, ok := properties["tags"].(map[string]any)
+	if !ok {
+		t.Fatalf("缺少 tags 属性声明: %+v", properties)
+	}
+	// items、present 是 items 键的值与存在性；未声明元素类型时该键不应出现。
+	if items, present := prop["items"]; present {
+		t.Fatalf("未声明元素类型时不应输出 items，实际 %+v", items)
 	}
 }

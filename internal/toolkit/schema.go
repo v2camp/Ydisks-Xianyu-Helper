@@ -18,17 +18,15 @@ func (d ToolDef) JSONSchema() map[string]any {
 			property["enum"] = spec.Enum
 		}
 		if spec.Type == ArgArray {
-			// items 是数组元素 schema，优先使用显式声明的完整 ItemSchema。
-			items := spec.ItemSchema
-			if items == nil {
-				// itemType 是数组元素基础类型，未声明时按字符串投影以保持既有工具 schema 不变。
-				itemType := spec.ItemType
-				if itemType == "" {
-					itemType = ArgString
-				}
-				items = map[string]any{"type": string(itemType)}
+			switch {
+			// ItemSchema 非空时原样投影完整元素 schema，供对象元素等复杂数组使用。
+			case spec.ItemSchema != nil:
+				property["items"] = spec.ItemSchema
+			// 仅声明了 ItemType 时按该基础类型投影元素 schema。
+			case spec.ItemType != "":
+				property["items"] = map[string]any{"type": string(spec.ItemType)}
 			}
-			property["items"] = items
+			// ItemSchema 与 ItemType 都未声明时不写 items，保持既有工具 schema 原样不变。
 		}
 		properties[spec.Name] = property
 		if spec.Required {
