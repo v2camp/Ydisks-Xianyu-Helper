@@ -369,17 +369,30 @@ func TestOpsToolRegistryRegistersRuleDomain(t *testing.T) {
 	if registry == nil {
 		t.Fatal("依赖齐备时应构造工具目录")
 	}
-	// name 是规则域必须登记的查询、预览、创建与更新工具名。
-	for _, name := range []string{"rule_list", "rule_preview", "rule_create", "rule_update"} {
-		// ok 是该规则工具是否已登记到运营工具目录。
-		if _, ok := registry.Lookup(name); !ok {
-			t.Fatalf("运营工具目录缺少 %s", name)
-		}
+	// riskCases 是规则域四个工具的期望危险等级。
+	// 等级是运营可见性与执行器的唯一依据：只读投影要求 RiskRead，执行器拒绝只读/报价，
+	// 因此创建与更新必须投影为 RiskWrite，任一标注漂移都会造成「可见但调用被拒」或「确认后执行被拒」。
+	riskCases := []struct {
+		// name 是规则工具名。
+		name string
+		// want 是该工具必须投影的危险等级。
+		want capability.Risk
+	}{
+		{name: "rule_list", want: capability.RiskRead},
+		{name: "rule_preview", want: capability.RiskRead},
+		{name: "rule_create", want: capability.RiskWrite},
+		{name: "rule_update", want: capability.RiskWrite},
 	}
-	// def、ok 是 rule_preview 的定义与命中标志；只读白名单要求其登记为只读能力。
-	def, ok := registry.Lookup("rule_preview")
-	if !ok || def.Risk != capability.RiskRead {
-		t.Fatalf("rule_preview 应为只读工具: risk=%q ok=%v", def.Risk, ok)
+	// c 是当前待校验的规则工具名与期望等级。
+	for _, c := range riskCases {
+		// def、ok 是该规则工具的定义与命中标志。
+		def, ok := registry.Lookup(c.name)
+		if !ok {
+			t.Fatalf("运营工具目录缺少 %s", c.name)
+		}
+		if def.Risk != c.want {
+			t.Fatalf("%s 的危险等级错误: got=%q want=%q", c.name, def.Risk, c.want)
+		}
 	}
 }
 
