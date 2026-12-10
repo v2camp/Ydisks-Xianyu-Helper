@@ -14,6 +14,7 @@ import { SaveBar } from '../../../../shared/ui/SaveBar';
 import type { SaveBarState } from '../../../../shared/ui/SaveBar';
 import { BACKUP_INTERVAL_OPTIONS, LOG_LEVELS } from '../constants';
 import { DeliveryGuardCard } from '../components/DeliveryGuardCard';
+import { DeliverySlaConfigCard } from '../components/DeliverySlaConfigCard';
 import { MCPServiceCard } from '../components/MCPServiceCard';
 import { useSettings } from '../hooks';
 
@@ -199,6 +200,9 @@ const Settings: React.FC = () => {
 
             {/* 发货内容门禁配置卡：违禁词拒发与链接健康检查开关及额外违禁词，保存后随系统配置一起提交。 */}
             <DeliveryGuardCard settings={settings} onChange={/* patch 合并进系统配置草稿，由统一保存按钮提交。 */ patch => setSettings({ ...settings, ...patch })} />
+
+            {/* 发货 SLA 配置卡：只回写草稿补丁，由页级保存条与系统配置一起提交。 */}
+            <DeliverySlaConfigCard settings={settings} onChange={/* patch 以函数式更新合并进系统配置草稿，避免读取旧闭包值。 */ patch => setSettings(/* current 是当前系统配置草稿，只覆盖本次提交的补丁字段。 */ current => current ? { ...current, ...patch } : current)} />
           </section>
         </div>
 
