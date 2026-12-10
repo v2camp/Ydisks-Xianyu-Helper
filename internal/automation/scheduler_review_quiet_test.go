@@ -163,3 +163,49 @@ func TestSchedulerReviewScanHonorsPerScanCap(t *testing.T) {
 		t.Fatalf("剩余待催订单应为 20，got %d", pending)
 	}
 }
+
+// TestParseReviewRuleConfigMaxAgeDays 验证账龄上限的默认值、显式覆盖与「0 表示不限制」。
+func TestParseReviewRuleConfigMaxAgeDays(t *testing.T) {
+	// 未配置时使用 7 天默认上限。
+	cfg := parseReviewRuleConfig(`{"after_shipped_hours":24,"max_attempts":1}`)
+	if cfg.MaxAgeDays != defaultReviewMaxAgeDays {
+		t.Fatalf("默认账龄上限应为 %d，got %d", defaultReviewMaxAgeDays, cfg.MaxAgeDays)
+	}
+	// 显式配置覆盖默认值。
+	if cfg = parseReviewRuleConfig(`{"max_age_days":3}`); cfg.MaxAgeDays != 3 {
+		t.Fatalf("显式账龄上限未生效: %+v", cfg)
+	}
+	// 显式 0 表示不限制，不能被当成未配置而回落默认值。
+	if cfg = parseReviewRuleConfig(`{"max_age_days":0}`); cfg.MaxAgeDays != 0 {
+		t.Fatalf("显式 0 应表示不限制: %+v", cfg)
+	}
+}
+
+// TestReviewRequestRuleDueHonorsMaxAge 验证超过账龄上限的订单不再催评。
+func TestReviewRequestRuleDueHonorsMaxAge(t *testing.T) {
+	// now 是固定的白天业务时刻，排除静默窗口干扰。
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, reviewQuietLocation)
+	// rule 使用 1 小时首催与默认 7 天账龄上限。
+	rule := db.AutomationRule{ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1}`}
+	// 发货 6 天：仍在账龄内，应到期。
+	order := db.Order{
+		OrderID:            "age-ok",
+		SystemShipped:      true,
+		ShippedAt:          now.UTC().Add(-6 * 24 * time.Hour).Format("2006-01-02 15:04:05"),
+		ReviewRequestCount: 0,
+	}
+	if !reviewRequestRuleDueAt(order, rule, now) {
+		t.Fatal("发货 6 天应判定到期")
+	}
+	// 发货 8 天：超过默认上限，不应到期。
+	order.ShippedAt = now.UTC().Add(-8 * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	if reviewRequestRuleDueAt(order, rule, now) {
+		t.Fatal("发货 8 天超过默认账龄上限，不应催评")
+	}
+	// 显式关闭上限后，30 天老单恢复可催。
+	unlimited := db.AutomationRule{ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1,"max_age_days":0}`}
+	order.ShippedAt = now.UTC().Add(-30 * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	if !reviewRequestRuleDueAt(order, unlimited, now) {
+		t.Fatal("max_age_days=0 时老单应可催")
+	}
+}
