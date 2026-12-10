@@ -22,9 +22,9 @@
 
 ## Review Focus
 
-- **配置漏掉 `negative` 字段**：整段回落内置负向词表是"看起来正常"的静默降级，投诉与站外引流拦截会变弱。Task 1.2 的回读断言必须检查 `negative` 非空且与备份一致。
-- **`inquiry` 的 match 表达式与 `order` 重叠**：会把单一意图打成 `ambiguous`，接管率反而下降。Task 1.2 用真实问句样本逐条验证只命中一个意图。
-- **FAQ 的 `match` 写得太宽**：例如把「发」写进时效条目会命中所有发货咨询，覆盖 channnel 事实。Task 1.3 用反向样本验证不误命中。
+- **写入时遗漏其它意图或改写 `negative`**：线上负向词表为空，`loadScope` 会以内置投诉词兜底（`internal/engine/ai_scope.go` 的 `scope := &aiScope{negative: compileSafe(builtinComplaintExpr)}`），所以 `negative` 为空是正常态、不是失效。真正的风险是写入时少带了某个已存在的意图（例如 `fulfillment`），或把内置词表复制进 `negative` 造成重复编译。Task 1.2 的回读断言必须逐字段比对写入值与回读值。
+- **`inquiry` 的 match 表达式与既有意图重叠**：线上用的是运营自定义 id（`delivery`/`fulfillment`/`product_qa`），不是代码内置的 `order`/`consult`。重叠会把单一意图打成多命中，接管结论按当前"任一允许即接管"逻辑变化。Task 1.2 用真实问句逐条验证命中集合。
+- **FAQ 的 `match` 写得太宽**：例如把「发」写进时效条目会命中所有发货咨询，覆盖卡密渠道事实。Task 1.3 用反向样本验证不误命中。
 
 ---
 
@@ -78,11 +78,14 @@ ids = {i['id']: i for i in scope['intents']}
 assert 'inquiry' not in ids, '线上已补 inquiry，台账 A7 需重新取证'
 assert ids['spec']['ai'] is True, 'spec 已收回，台账需更新'
 assert ids['usage']['ai'] is True, 'usage 已收回，台账需更新'
-assert scope.get('negative'), 'negative 字段缺失，不得继续'
+# negative 为空是正常态：loadScope 用内置投诉词表兜底，不是失效。
 print('现状与台账 A7 一致：缺 inquiry，spec/usage 仍 ai=true')
+print('意图清单:', sorted(ids))
+print('negative:', repr(scope.get('negative', '')))
 PY
 ```
-Expected: 打印一致结论。若任一断言失败，停止本波次并回写 `docs/SDD.md` A7 行。
+Expected: 打印一致结论。若任一断言失败，停止本波次并回写 `docs/SDD.md` A7 行。**2026-12-11 实测**：意图为
+`bargain/product_qa/delivery/stock/refund/spec/usage/fulfillment/shipping`（运营自定义 id，无 `order`/`consult` 内置名），`negative` 为空串。
 
 - [ ] **Step 4: 写执行记录头部**
 
@@ -154,30 +157,29 @@ raw = json.loads(out)['ai_scope_config']
 live = json.loads(raw) if isinstance(raw, str) else raw
 want = json.load(open('/tmp/ai_scope_config.target.json'))
 assert live == want, '回读与写入不一致'
-assert live['negative'], 'negative 为空，负向拦截失效'
-print('回读一致，negative 非空')
+print('回读逐字段一致，negative =', repr(live.get('negative', '')))
 PY
 ```
 Expected: 打印一致结论。
 
 - [ ] **Step 4: 用只读沙箱验证行为**
 
-对四条真实问句逐条调用试跑沙箱（只读，不发送、不写归因表）：
+对四条真实问句逐条调用试跑沙箱（只读，不发送、不写归因表）。请求必填 `account_id`、`item_id`、`message`，`item_id` 为空时准入层直接跳过，必须传真实在售商品：
 
 ```bash
-for text in '一共多少钱' '什么价格' '全集一共多少集' '有度盘的吗'; do
+for text in '一共多少钱' '这个什么价格' '一共几本' '有度盘的吗'; do
   curl -sS --noproxy '*' -b /tmp/xianyu-cookie.txt \
     -H 'Content-Type: application/json' \
-    -d "{\"account_id\":\"2206802628110\",\"text\":\"$text\"}" \
-    http://127.0.0.1:59188/api/v1/chat/ai-simulate
-  echo
+    -d "{\"account_id\":\"2206802628110\",\"item_id\":\"1107083789014\",\"message\":\"$text\"}" \
+    http://127.0.0.1:59188/api/v1/chat/ai-simulate \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("hit_intents"), d.get("takeover"), d.get("intent"), d.get("latency_ms"))'
 done
 ```
 Expected:
-- 「一共多少钱」「什么价格」→ `intent=inquiry`、`takeover=true`
-- 「全集一共多少集」→ `intent=stock`、不因 spec 被接管
-- 「有度盘的吗」→ `intent=order`、`takeover=true`
-- 任一问句出现两个意图（`ambiguous`）→ 停止，收窄 `inquiry` 的 match。
+- 「一共多少钱」「这个什么价格」→ `hit_intents` 含 `inquiry`、`takeover=true`
+- 「一共几本」→ `hit_intents` 含 `spec`、`takeover=false`
+- 「有度盘的吗」→ `hit_intents` 含 `delivery`、`takeover=true`
+- 任一问句的 `hit_intents` 出现两组以上且结论与上表相反 → 停止，收窄 `inquiry` 的 match，并记录到执行文档（这属于 W5 优先级改造才能覆盖的组合场景）。
 
 - [ ] **Step 5: 追加执行记录并 Commit**
 
@@ -262,12 +264,15 @@ Expected: 回读断言通过。
 ```bash
 for text in '能开发票吗' '多久发货' '有度盘的吗'; do
   curl -sS --noproxy '*' -b /tmp/xianyu-cookie.txt -H 'Content-Type: application/json' \
-    -d "{\"account_id\":\"2206802628110\",\"text\":\"$text\"}" \
-    http://127.0.0.1:59188/api/v1/chat/ai-simulate
+    -d "{\"account_id\":\"2206802628110\",\"item_id\":\"1107083789014\",\"message\":\"$text\"}" \
+    http://127.0.0.1:59188/api/v1/chat/ai-simulate \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("hit_intents"), d.get("takeover")); print((d.get("guarded_reply") or d.get("reply") or "")[:120])'
   echo
 done
 ```
-Expected: 前两条回答里出现新增话术的关键句；第三条仍走卡密渠道事实，**不**出现「多久发货」话术（证明 match 未过宽）。
+Expected: 前两条回答里出现新增话术的关键句（"发票需要人工确认" / "以拍下后平台显示的预计发货时间为准"）；第三条仍走卡密渠道事实，**不**出现时效话术（证明 match 未过宽）。
+
+若模型没有按 FAQ 作答，优先怀疑 `knowledgeCtx` 没命中：检查 `ai_generate_log` 或试跑响应的 `warnings`，不要直接改 answer 文案去"凑"。
 
 - [ ] **Step 5: Commit**
 

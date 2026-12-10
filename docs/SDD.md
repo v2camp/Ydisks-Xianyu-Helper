@@ -48,7 +48,8 @@
 | A4 | 生成后确定性校验兜底 | `已发布` | 提交 `2cc93e09` 已随镜像 `672a9310` 发布（`build_time 2026-11-07T16:00:03Z`，`/health` 已核）。守卫四层齐备：价格守卫 / 回避共现判定 `03079506` / 合规守卫 `0d7b055a` / **话题门控**（本轮）。**跑分(11-07 门控后)**：通过率 77.1%(54/70)，守卫仅触发 4 条且全通过，**守卫导致的回归 0 条**（门控前为 5 条）；`delivery` 7/7、`compliance` 5/7。**差**线上真实信号：`ai_generation_log` 迄 11-04 仍只有 `llm`/`policy-min-price`，`policy-guard`/`policy-compliance` 需等新流量。**残留**：#42 裸「不是」、#39 发票、#41 时效属事实缺口，不在守卫能力内。**12-06 只读**：`ai_generation_log` 6 行（llm 5 / policy-min-price 1×card-channel），仍无 `policy-guard`/`policy-compliance` 行 → **仍非已生效**，待真实流量出现对应 `answer_source`（11-29 的 8 行中 2 行已被 30 天保留清理） | 同上 §12 |
 | A5 | 多意图优先级（refund vs order） | `在树` | `IntentRefund` 已 allowAI。**实测重合极低**：60 条样本中同时命中 refund+order 为 0；此前线上 47 条决策仅 1 条多命中（「请问自提最低多少」→ bargain,shipping，已正常接管）。**差** `ai_scope.go:276` 的 `decide` 仍是纯 OR，但无证据表明造成损失 → 优先级下调 | 同上 §12 |
 | A6 | AI 启用态与凭据启动自检 | `已发布` | 提交 `76542eed` 已随 2026-11-01 镜像发布(`build_time 2026-11-01T15:37:20Z`)；`ai_master_enabled=true`、两账号 `ai_enabled=1`，`ai_decision_log` 录得 `taken` → 自检链路**已生效**。G1(商品归属)依赖具体消息，不在自检范围 | 同上 §12 |
-| A7 | 线上边界配置对齐代码基线（补询价意图、收敛 spec/usage） | `未开始` | 线上 `ai_scope_config` **缺 `inquiry`**（`多少钱\|什么价格\|怎么卖`），而代码基线 `allowAI=true`；同时 `spec`/`usage` 线上为 `ai=true`，与代码基线（false，无事实源）**相反**；这与 11-07「编造 34 集」失败属同一风险面（无事实源却允许接管）。实证：33 条 no-intent 中「那一共多少钱」「星空物语多钱？」均判 chitchat。**12-06 只读复核**：线上 `ai_scope_config` 10 个意图中仍无 `inquiry`，`spec`/`usage` 仍 `ai:true`（与代码基线相反），配置未变。**差**：仅改配置，零代码 | 升级计划 §12 · `docs/customer-service-roi-optimization-20261018.md` |
+| A7 | 线上边界配置对齐代码基线（补询价意图、收敛 spec/usage） | `已发布` | 线上 `ai_scope_config` **缺 `inquiry`**，而代码基线 `allowAI=true`；`spec`/`usage` 线上 `ai=true` 与基线相反。**12-11 已改配置**（零代码）：`spec.ai=false`、`usage.ai=false`，新增 `inquiry`（可接管）与 `invoice`（标注不接管，发票题转人工）；意图 11 条，其余 9 条（`bargain`/`product_qa`/`delivery`/`stock`/`refund`/`fulfillment`/`shipping`）原样保留，`negative` 保持空串（`loadScope` 以内置投诉词兜底）。**取证修正两处台账旧口径**：线上意图是运营自定义 id（`delivery`≈order、`product_qa`≈consult，并有额外 `fulfillment`），不是内置 `order`/`consult`；`negative` 为空属正常态。**沙箱验证** `POST /api/v1/chat/ai-simulate` 五条样本：询价两问 `inquiry`/接管，规格题 `spec`/不接管且 `latency_ms=0`，渠道问 `delivery`/接管，发票 `invoice`/不接管。**差**：真实归因行待流量；多意图组合仍需 W5 优先级改造。依据 `docs/ops/2026-12-11-ai-config-alignment.md` | 升级计划 §12 · `docs/ops/2026-12-11-ai-config-alignment.md` |
+| A7a | 内置边界意图开关守卫测试 | `在树` | `internal/engine/ai_scope_baseline_test.go` 锁定 `defaultScope` 九条意图的 `allowAI`，防止 `spec`/`usage` 被静默放开。随 W1 合并入 main | 同上 |
 | A8 | WS 静默断链检测（读帧空闲超时） | `已发布` | 提交 `0e9a5fd6`（合并 `87743e9c`）：`readPump` 单帧读取由连接级 Context 改为 90 秒空闲上限，到期由底层库关闭连接并走既有重连分支；回归测试 `TestReceiveLoop_SilentConnectionTimesOut`。已随镜像 `v1.0.46-local-20261206-989-g2bccd77a`（`build_time 2026-12-05T17:08:13Z`）部署，`/health` ok、启动无 ERROR。**注**：12-01 事故取证显示该账号断流期间无心跳/重连日志，属凭证失效后主循环退出，**本项不修复该事故**；该风险另记为 A9 | 本文件 §5 · 2026-12-06 记录 |
 | A9 | 会话失效后的自动恢复与离线告警 | `未开始` | 账号 213683525 自 12-01 18:24 起静默 4 天 5 小时，期间无重连尝试、无告警投递（线上 `notification_channels` 0 行，日志反复「通知事件未找到已启用渠道」）。**差**：① 会话失效后需有可观测的自动恢复路径；② 必须先配通知渠道，否则任何告警都发不出去 | 本文件 §5 · 2026-12-06 记录 |
 
@@ -69,7 +70,7 @@
 |---|---|---|---|---|
 | C1 | 砍价边界话术 | `已生效` | 原证据「5 条中 2 条失败」来自 10-11 基线（3/5）。**11-07 真实跑分 bargain 5/5=100%**，价格守卫 + 提示词约束已覆盖。**降级说明**：仅 5 条样本、单次采样，不代表长尾砍价问法 | 升级计划 §12 |
 | C2 | 目录/库存前后矛盾 | `未开始` | 原证据不再复现。11-07 catalog 3/4，唯一失败是「全集一共34集」**编造集数**（属规格事实缺口，见 C3/A7），非库存口径矛盾。需重新采样确认是否仍是独立问题 | 同上 |
-| C3 | FAQ 覆盖度补齐 | `未开始` | 线上 FAQ 仅 6 条（发货/资源码/退款/更新/赠送/链接）。**已定位缺口**：11-07 失败 #39「发票」、#41「时效」在语料中**无对应条目**，模型只能回「以详情页为准」。补这两条即可，无需改代码 | 同上 |
+| C3 | FAQ 覆盖度补齐 | `已发布`（部分） | **12-11**：补「发货时效」与「发票」两条 FAQ（`ai_knowledge_config` FAQ 6→8）。**时效已生效**：沙箱「多久发货」回复命中新话术（「以平台显示的预计发货时间为准，订单里可查看进度」），反向样本「有度盘的吗」未误命中。**发票只做到不编造**：FAQ 只提供知识不决定准入，缺意图时语料不被使用；补 `invoice` 意图并放开接管后，模型把「人工核实」说成「可以开」（两次改文案仍复现），最终按无事实源原则把 `invoice.ai` 收回 `false`、转人工。**真正修复需商家给开票口径**，届时一条配置改动即可放开。依据 `docs/ops/2026-12-11-ai-config-alignment.md` §3.3 | 同上 · `docs/ops/2026-12-11-ai-config-alignment.md` |
 
 ### 1.4 P3 性能
 
@@ -151,6 +152,12 @@
 | G4 | 客服配置抽屉由应用壳注入 | `已发布` | 同镜像；`CustomerAgent` 新增 `embedded` 形态，壳以 prop 注入并 `Suspense` 懒加载；`Chat` 分片 31.91 kB，预算未破 |
 | G5 | 试跑沙箱（模拟器） | `已发布` | 同镜像；线上实测一次 `takeover=true/intent=shipping/deepseek-flash/1030ms`，调用前后归因表行数不变，证实只读；`POST /api/v1/chat/ai-simulate`，复用 `ExportPromptSnapshot` + `ApplyReplyGuardsForEval`，全程只读；未接管时不调用模型。**偏离设计文档两处**：路由放 chat 组（归属校验）而非 `agent/support`，未加管理员门 |
 
+### 1.11 M 组：MCP 工具契约
+
+| 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
+|---|---|---|---|---|
+| M1 | MCP 数组入参元素类型错误（规则 `actions` / 批量 `rows`） | `已发布` | **缺陷**：`ArgArray` 未声明 `ItemType` 时默认元素 string，而服务端按对象数组解析，`rule_create`/`rule_preview`/`item_batch_*` 两条入参路径互相冲突；12-10 运营任务改走 HTTP API 才完成（10 条规则 rule_id 49~58）。**已修**：`9c9855a6` → `597b045d` → `b59edb2d`，合并 `ccc0b329`；契约测试 `registry_schema_test.go:48/71`、`tools_automation_test.go:873`、`tools_items_test.go:269`。**本机验证**：`go test ./internal/mcp -count=1` → ok；数组元素 schema 2 项 + 规则草稿解码/schema 7 项定向 `-v` 全 PASS。**已发布实证 12-11 00:46**：旧镜像 `/health` commit `952d525`、build_time `2026-12-10T00:08:12Z`；发布后 `version=v1.0.61-local-20261211`、commit `832dbb25bae2`、build_time `2026-12-10T16:43:34Z`，四修复提交均为其祖先；镜像 ID `f1ef801fbfd8`（构建 00:45:23），rollback tag `rollback-20261211-0005` 保留旧镜像 `7c4f179cd780`。发布流程：磁盘 60Gi 达标 → `make check` 全绿（清 golangci-lint 陈旧缓存后）→ 停用 3 账号 → 新 `APP_VERSION` + 宿主代理 7890 构建 → `docker compose -f compose.yml -f compose.override.yml up -d app`（postgres 未动）→ `/health` 健康。**端到端实调**：`rule_preview` 传对象 JSON 字符串数组（12-10 被服务端拒的同一组入参）返回 `dry_run:true` + 规范化预览，证新镜像生效；3 账号已恢复 enabled=true，双容器 healthy。**未闭环**：客户端 deferred 工具契约快照仍展示 `actions` 为 string[]，属客户端集成层缓存，非服务端缺陷 | `docs/mcp-array-arg-schema-diagnosis-20261210.md` |
+
 ## 2. 索引：方案与设计文档
 
 | 文档 | 作用 | 状态 |
@@ -161,6 +168,7 @@
 | `docs/architecture/comment-standard.md` | 中文注释标准 | 生效中 |
 | `docs/customer-service-agent-upgrade-plan.md` | 客服 Agent 总体方案 + §12 看板 | 持续演进 |
 | `docs/eval-harness-validity-diagnosis-20261101.md` | 评测口径 7 处缺陷与修复记录 | A1 依据 |
+| `docs/mcp-array-arg-schema-diagnosis-20261210.md` | MCP 数组入参元素类型契约缺陷诊断与修复链 | M1 依据 |
 | `docs/customer-service-ai-default-on-plan.md` | AI 默认开启与一键关闭的阻碍清单与整改方案 | E 组依据 |
 | `docs/eval-replay-runbook.md` | 评测运行手册 | 生效中 |
 | `docs/attribution-queries.md` | 三张归因表 SQL 手册 | 生效中 |
