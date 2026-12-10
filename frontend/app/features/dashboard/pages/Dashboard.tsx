@@ -46,22 +46,35 @@ export const StatusBadge: React.FC<{ /** status 表示状态。 */ status: Order
   );
 };
 
-// StatCard 渲染统计卡片组件。
-const StatCard: React.FC<{ /** title 表示标题。 */ title: string; /** value 表示值。 */ value: string | number; /** icon 表示icon。 */ icon: React.ElementType; /** colorClass 表示颜色Class。 */ colorClass: string; /** trend 表示趋势。 */ trend?: string; /** scopeHint 表示口径提示。 */ scopeHint?: string }> = ({ title, value, icon: Icon, colorClass, trend, scopeHint }) => (
-  <div className="ios-card p-6 rounded-xl flex flex-col justify-between hover:translate-y-[-4px] transition-all duration-300 h-full relative overflow-hidden group border-0">
-    <div className={`absolute -right-6 -top-6 w-32 h-32 ${colorClass} opacity-10 rounded-full group-hover:scale-125 transition-transform duration-500 blur-2xl`}></div>
-    <div className="flex justify-between items-start mb-6">
-      <div className={`p-4 rounded-2xl ${colorClass} bg-opacity-10 backdrop-blur-sm`}>
-        <Icon className={`w-6 h-6 ${colorClass.replace('bg-', 'text-')}`} />
+// StatCard 渲染单个指标卡片，采用紧凑排版以适配单行六列布局。
+const StatCard: React.FC<{
+  /** title 是卡片主标签，说明该指标的含义。 */
+  title: string;
+  /** value 是已格式化好的指标正文，含单位时由调用方拼接。 */
+  value: string | number;
+  /** icon 是左上角的线性图标组件。 */
+  icon: React.ElementType;
+  /** colorClass 是主色类，同时派生图标前景色与背景光晕。 */
+  colorClass: string;
+  /** trend 是可选趋势徽章文案，缺省时不渲染徽章。 */
+  trend?: string;
+  /** scopeHint 是可选口径补充说明，窄卡片下按单行截断。 */
+  scopeHint?: string;
+}> = ({ title, value, icon: Icon, colorClass, trend, scopeHint }) => (
+  <div className="ios-card min-w-0 p-4 rounded-xl flex flex-col justify-between hover:translate-y-[-4px] transition-all duration-300 h-full relative overflow-hidden group border-0">
+    <div className={`absolute -right-6 -top-6 w-24 h-24 ${colorClass} opacity-10 rounded-full group-hover:scale-125 transition-transform duration-500 blur-2xl`}></div>
+    <div className="flex justify-between items-start gap-2 mb-3">
+      <div className={`p-2 rounded-xl shrink-0 ${colorClass} bg-opacity-10 backdrop-blur-sm`}>
+        <Icon className={`w-5 h-5 ${colorClass.replace('bg-', 'text-')}`} />
       </div>
-      {trend && <span className="text-xs font-bold text-white bg-brand px-3 py-1.5 rounded-full flex items-center gap-1 shadow-sm">
-        <TrendingUp className="w-3 h-3" /> {trend}
+      {trend && <span className="text-[10px] leading-none font-bold text-white bg-brand px-1.5 py-1 rounded-full flex items-center gap-1 shadow-sm whitespace-nowrap">
+        <TrendingUp className="w-2.5 h-2.5" /> {trend}
       </span>}
     </div>
-    <div className="relative z-10">
-      <h3 className="text-3xl font-extrabold text-gray-900 tracking-tight font-feature-settings-tnum">{value}</h3>
-      <p className="text-gray-500 text-sm font-medium mt-1">{title}</p>
-      {scopeHint && <p className="text-xs text-gray-400 mt-1">{scopeHint}</p>}
+    <div className="relative z-10 min-w-0">
+      <h3 className="text-2xl font-extrabold text-gray-900 tracking-tight font-feature-settings-tnum truncate" title={String(value)}>{value}</h3>
+      <p className="text-gray-500 text-xs font-medium mt-1 truncate" title={title}>{title}</p>
+      {scopeHint && <p className="text-[11px] text-gray-400 mt-0.5 truncate" title={scopeHint}>{scopeHint}</p>}
     </div>
   </div>
 );
@@ -184,8 +197,8 @@ const Dashboard: React.FC = () => {
         onCookieChange={/* 当前回调在用户切换账号时改变过滤范围，下游全部数据随之重新请求。 */ nextCookieID => setCookieID(nextCookieID)}
       />
 
-      {/* 经营指标 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* 经营指标与资源统计：六项指标同排一行，窄屏依次降为三列、两列 */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard
           title="累计营收 (CNY)"
           value={`¥${analytics.revenue_stats.total_amount.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}`}
@@ -198,38 +211,35 @@ const Dashboard: React.FC = () => {
           value={`${stats.active_cookies} / ${stats.total_cookies}`}
           icon={Users}
           colorClass="bg-brand-500"
-          scopeHint="全局资源，不随筛选变化"
+          scopeHint="不受筛选影响"
         />
         <StatCard
           title="订单数"
           value={analytics.revenue_stats.total_orders.toLocaleString()}
           icon={ShoppingCart}
           colorClass="bg-brand-500"
+          scopeHint="随筛选变化"
         />
-      </div>
-
-      {/* 资源统计 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <StatCard
           title="卡券数量"
           value={stats.total_card_groups}
           icon={Package}
           colorClass="bg-accent-500"
-          scopeHint={`全局资源，不随筛选变化 · 可用卡密行 ${stats.available_stock_lines}`}
+          scopeHint={`可用卡密行 ${stats.available_stock_lines}`}
         />
         <StatCard
           title="模板数量"
           value={stats.total_delivery_templates}
           icon={PackageCheck}
           colorClass="bg-success-500"
-          scopeHint="全局资源，不随筛选变化"
+          scopeHint="不受筛选影响"
         />
         <StatCard
-          title="自动化规则数量"
+          title="规则数量"
           value={stats.total_automation_rules}
           icon={Zap}
           colorClass="bg-warning-500"
-          scopeHint="全局资源，不随筛选变化"
+          scopeHint="不受筛选影响"
         />
       </div>
 
