@@ -141,14 +141,6 @@ export interface Order {
   sla_deadline?: string | null;
 }
 
-/** 发货 SLA 配置卡使用的账号下拉选项，只含非敏感展示字段。 */
-export interface SlaAccountOption {
-  /** 账号 cookie_id，作为 delivery_sla_config per_account 的覆盖键。 */
-  cookie_id: string;
-  /** 账号备注名，缺失时回退昵称或 cookie_id。 */
-  label: string;
-}
-
 /** 由当前 feature adapter 归一后的 Item UI 模型；不直接暴露 HTTP DTO。 */
 export interface Item {
   /** 本地商品数据库主键。 */

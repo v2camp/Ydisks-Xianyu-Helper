@@ -504,6 +504,13 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 	assertE2EPageRendered(t, page, errors, "/app/rules")
 	assertE2EPageRendered(t, page, errors, "/app/cards")
 	assertE2EPageRendered(t, page, errors, "/app/orders")
+	// 订单页只保留倒计时列，SLA 配置入口已迁到系统设置页。
+	waitE2EForText(t, page, "发货倒计时", e2eNavigateTimeout)
+	// saveButtonCount 统计订单页残留的 SLA 保存按钮，必须为零。
+	saveButtonCount, countErr := page.GetByText("保存 SLA 配置", playwright.PageGetByTextOptions{Exact: playwright.Bool(false)}).Count()
+	if countErr != nil || saveButtonCount != 0 {
+		failE2EWithScreenshot(t, page, fmt.Sprintf("订单页不应残留 SLA 配置保存按钮，实际计数 %d，错误 %v", saveButtonCount, countErr))
+	}
 	// 会话、商品、发货模板与运维 Agent 四页补齐路由覆盖，避免整页回归逃过冒烟。
 	assertE2EPageRendered(t, page, errors, "/app/chat")
 	assertE2EPageRendered(t, page, errors, "/app/items")
@@ -511,6 +518,8 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 	assertE2EPageRendered(t, page, errors, "/app/ops-agent")
 	// 设置页仅管理员可进入，进入成功即证明管理员会话与路由权限均正常。
 	assertE2EPageRendered(t, page, errors, "/app/settings")
+	// 发货 SLA 配置卡必须随系统设置页挂载，证明配置入口已归位。
+	waitE2EForText(t, page, "发货 SLA", e2eNavigateTimeout)
 	// MCP 服务卡是设置页的入站服务入口；卡片动线跑通证明前端产物与后端接口同时在线。
 	assertMCPServiceCardFlow(t, page, errors)
 	// 客服 Agent 已并入聊天页输入框抽屉，独立页面不再存在；连接器页仍逐个校验渲染与关键分区。

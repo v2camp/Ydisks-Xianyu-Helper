@@ -1,4 +1,4 @@
-import type { AgentPresetOption,AgentSupportSettings,AgentSupportSettingsUpdate,MCPAuditPage,MCPAuditRecord,MCPServiceStatus,MCPTierSettings,OperationResponse,SystemSettings } from './models';
+import type { AgentPresetOption,AgentSupportSettings,AgentSupportSettingsUpdate,MCPAuditPage,MCPAuditRecord,MCPServiceStatus,MCPTierSettings,OperationResponse,SlaAccountOption,SystemSettings } from './models';
 import { contractClient, runContractRequest } from '../../../shared/api-contract/client';
 import { isQQConnectorReady,normalizeSystemSettingsUpdate,SENSITIVE_SYSTEM_SETTING_KEYS } from '../../../shared/api-contract/settings';
 import { type RequestControlOptions } from '../../../shared/http/client';
@@ -74,6 +74,34 @@ export const getSystemSettings = async (options?: RequestControlOptions): Promis
   // response 是 OpenAPI 约束的脱敏系统设置键值对象。
   const response = await runContractRequest(/* signal 是本次系统设置读取请求的超时与取消控制信号。 */ signal => contractClient.GET('/api/v1/settings/system', { signal }), options);
   return normalizeSettings(response);
+};
+
+/** getSlaAccountOptions 读取账号 ID 清单与摘要，生成 SLA 账号覆盖下拉项；摘要失败时降级为仅展示 ID。 */
+export const getSlaAccountOptions = async (options?: RequestControlOptions): Promise<SlaAccountOption[]> => {
+  // ids 与 details 并行读取账号 ID 清单和非敏感摘要；摘要失败时仍可按 ID 展示。
+  const [ids, details] = await Promise.all([
+    runContractRequest(/* signal 控制账号 ID 清单请求的取消和超时。 */ signal => contractClient.GET('/api/v1/accounts', { signal }), options),
+    runContractRequest(/* signal 控制账号摘要请求的取消和超时。 */ signal => contractClient.GET('/api/v1/accounts/details', { signal }), options)
+      .catch(/* summaryError 是摘要读取失败原因，降级为无备注名的空摘要列表。 */ () => [] as Array<{
+        /** id 是摘要对应的账号 cookie_id。 */
+        id: string;
+        /** remark 是账号备注名，作为下拉的首选展示文本。 */
+        remark: string;
+        /** nickname 是账号昵称，备注名为空时作为展示文本。 */
+        nickname: string;
+      }>),
+  ]);
+  // detailIndex 按 cookie_id 索引账号摘要，供下拉补备注名。
+  const detailIndex = new Map(details.map(/* detail 是当前账号摘要，id 与账号 ID 清单的 cookie_id 一致。 */ detail => [detail.id, detail]));
+  return (Array.isArray(ids) ? ids : []).map(
+    /* id 是 GET /api/v1/accounts 返回的账号 cookie_id，也是写入 per_account 的键。 */ (id): SlaAccountOption => {
+      // detail 是该 cookie_id 对应的账号摘要，缺失时下拉只展示 ID。
+      const detail = detailIndex.get(id);
+      // label 优先用备注名，其次昵称，最后回退账号 ID。
+      const label = detail?.remark || detail?.nickname || id;
+      return { cookie_id: id, label };
+    },
+  );
 };
 
 /** 保存普通系统配置和敏感设置命令。 */

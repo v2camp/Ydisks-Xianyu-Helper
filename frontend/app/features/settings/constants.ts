@@ -49,6 +49,7 @@ export const SYSTEM_SETTING_KEYS = new Set([
   'captcha.remote_secret_key',
   'captcha.remote_pass_cookies',
   'delivery_content_guard',
+  'delivery_sla_config',
   'backup_interval_hours',
 ]);
 

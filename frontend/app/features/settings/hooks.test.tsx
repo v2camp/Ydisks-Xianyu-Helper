@@ -6,6 +6,7 @@ import { getSystemSettings,updateLoginCredentials,updateSystemSettings,verifySes
 import { useSettings } from './hooks';
 
 vi.mock('./api', /* settingsApiMockFactory 提供设置 Hook 的确定性 API 替身。 */ () => ({
+  getSlaAccountOptions: vi.fn(),
   getSystemSettings: vi.fn(),
   updateLoginCredentials: vi.fn(),
   updateSystemSettings: vi.fn(),

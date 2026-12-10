@@ -2,7 +2,7 @@
 import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import Settings from './Settings';
-import { getMCPAudit,getMCPServiceStatus,getSystemSettings,updateSystemSettings,verifySession } from '../api';
+import { getMCPAudit,getMCPServiceStatus,getSlaAccountOptions,getSystemSettings,updateSystemSettings,verifySession } from '../api';
 import type { MCPAuditPage,MCPServiceStatus,SystemSettings } from '../api';
 
 vi.mock('../api', /* mockSettingsApi 用可断言的替身替换系统设置页依赖的适配层，避免测试触网。 */ () => ({
@@ -10,6 +10,7 @@ vi.mock('../api', /* mockSettingsApi 用可断言的替身替换系统设置页�
   generateMCPToken: vi.fn(),
   getMCPAudit: vi.fn(),
   getMCPServiceStatus: vi.fn(),
+  getSlaAccountOptions: vi.fn(),
   getSystemSettings: vi.fn(),
   revokeMCPToken: vi.fn(),
   testAIConnection: vi.fn(),
@@ -29,6 +30,8 @@ const verifySessionMock = vi.mocked(verifySession);
 const mcpStatusMock = vi.mocked(getMCPServiceStatus);
 // mcpAuditMock 是 MCP 调用审计分页的替身，MCP 卡片挂载时会立即拉取首页。
 const mcpAuditMock = vi.mocked(getMCPAudit);
+// slaAccountsMock 是发货 SLA 账号下拉读取的替身，卡片挂载时会立即拉取。
+const slaAccountsMock = vi.mocked(getSlaAccountOptions);
 
 // DISABLED_MCP_STATUS 是未启用 MCP 服务时卡片读取到的最小状态。
 const DISABLED_MCP_STATUS: MCPServiceStatus = {
@@ -57,6 +60,7 @@ const SYSTEM_SETTINGS_FIXTURE: SystemSettings = {
   global_send_daily_limit: 5,
   silence_alert_minutes: 180,
   'captcha.remote_service_url': 'https://captcha.example.com',
+  delivery_sla_config: '{"default_minutes":30,"per_account":{}}',
 };
 
 afterEach(/* 当前回调恢复被替换的弹窗并隔离 DOM。 */ () => {
@@ -71,6 +75,7 @@ beforeEach(/* 当前回调为每个用例重置适配器替身与弹窗监视。
   updateSettingsMock.mockResolvedValue({ success: true });
   mcpStatusMock.mockResolvedValue(DISABLED_MCP_STATUS);
   mcpAuditMock.mockResolvedValue(EMPTY_MCP_AUDIT);
+  slaAccountsMock.mockResolvedValue([{ cookie_id: 'acc1', label: '账号一' }]);
   vi.spyOn(window, 'alert').mockImplementation(/* 当前回调屏蔽并记录可能的浏览器弹窗。 */ () => undefined);
 });
 
@@ -100,6 +105,17 @@ describe('Settings 保存范式', /* 当前测试组验证系统配置保存改�
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     await waitFor(/* 当前回调等待重试再次提交。 */ () => expect(updateSettingsMock).toHaveBeenCalledTimes(2));
     expect(window.alert).not.toHaveBeenCalled();
+  });
+
+  test('发货 SLA 卡随系统配置一起保存', /* 当前测试验证 SLA 草稿通过页级保存条提交。 */ async () => {
+    render(<Settings />);
+    expect(await screen.findByText('发货 SLA')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('默认分钟数'), { target: { value: '75' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存系统配置' }));
+    await waitFor(/* 当前回调等待页级保存条发出一次保存请求。 */ () => expect(updateSettingsMock).toHaveBeenCalledTimes(1));
+    // payload 是本次提交的系统配置载荷。
+    const payload = updateSettingsMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(JSON.parse(String(payload.delivery_sla_config))).toEqual({ default_minutes: 75, per_account: {} });
   });
 
   test('回收对外 MCP 服务（入站）区块并说明保存语义', /* 当前测试验证 MCP 卡片回到系统设置页且即时保存语义可见。 */ async () => {

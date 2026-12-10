@@ -125,6 +125,8 @@ describe('OrderList 页面组合行为', /* 当前回调验证订单筛选、编
     expect(window.alert).toHaveBeenCalledWith('同步完成');
 
     expect(screen.queryByText('插入订单')).toBeNull();
+    expect(screen.queryByText('发货 SLA')).toBeNull();
+    expect(screen.queryByText('保存 SLA 配置')).toBeNull();
   });
 
   test('订单详情和编辑保存保持字段映射', /* 当前回调验证订单详情展示和编辑提交边界。 */ async () => {

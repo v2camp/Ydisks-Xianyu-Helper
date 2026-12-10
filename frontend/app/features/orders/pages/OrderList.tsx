@@ -3,7 +3,6 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { formatLocalDateTime } from '../../../../dateTime';
 import type { OrderStatus } from '../api';
-import { DeliverySlaConfigCard } from '../components/DeliverySlaConfigCard';
 import { OrderFilterBar } from '../components/OrderFilterBar';
 import { SlaCountdownCell } from '../components/SlaCountdownCell';
 import { useOrderQuery } from '../hooks';
@@ -40,14 +39,8 @@ const StatusBadge: React.FC<{ /** status 表示状态。 */ status: OrderStatus 
   );
 };
 
-// OrderListProps 描述订单页面的授权输入。
-interface OrderListProps {
-  /** isAdmin 表示当前用户是否为管理员，仅管理员可见发货 SLA 配置卡。 */
-  isAdmin?: boolean;
-}
-
 // OrderList 渲染订单列表组件。
-const OrderList: React.FC<OrderListProps> = ({ isAdmin = false }) => {
+const OrderList: React.FC = () => {
   // orderQuery 负责订单查询、筛选、分页和展示辅助数据。
   const orderQuery = useOrderQuery();
   // { 解构得到当前 Hook 返回的状态和操作函数。
@@ -113,9 +106,6 @@ const OrderList: React.FC<OrderListProps> = ({ isAdmin = false }) => {
             </button>
         </div>
       </div>
-
-      {/* 发货 SLA 配置卡仅管理员可见，负责默认分钟数与账号覆盖。 */}
-      <DeliverySlaConfigCard visible={isAdmin} />
 
       <div className="ios-card rounded-xl overflow-hidden shadow-lg border-0 bg-white">
         <OrderFilterBar

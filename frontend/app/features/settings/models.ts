@@ -51,11 +51,21 @@ export interface SystemSettings {
   'mcp.servers'?: string;
   /** 发货内容门禁 JSON 字符串：enabled 违禁词门禁、link_check 链接健康检查、extra_block_words 额外违禁词。 */
   delivery_content_guard?: string;
+  /** 发货 SLA 配置 JSON 字符串：default_minutes 为默认分钟数，per_account 以 cookie_id 为键覆盖，0 表示关闭。 */
+  delivery_sla_config?: string;
   /** 定时备份间隔（小时）的字符串档位：'12'/'24'/'48'，'0' 表示关闭；未配置回落默认 24。 */
   backup_interval_hours?: string;
   /** 兼容未来配置键的扩展字段。 */
   /** 未知设置键只能承载服务端声明的标量值，敏感值不进入该 UI 模型。 */
   [key: string]: string | number | boolean | undefined;
+}
+
+/** SlaAccountOption 是发货 SLA 账号覆盖下拉的一项，cookie_id 为写入配置的键，label 为展示名。 */
+export interface SlaAccountOption {
+  /** cookie_id 是账号标识，与 delivery_sla_config.per_account 的键一致。 */
+  cookie_id: string;
+  /** label 是账号备注名或 ID，仅用于展示。 */
+  label: string;
 }
 
 /** 由当前 feature adapter 归一后的 AIReplySettings UI 模型；不直接暴露 HTTP DTO。 */
