@@ -6,6 +6,7 @@ import (
 
 	adminapp "xianyu-go/internal/application/admin"
 	agentadminapp "xianyu-go/internal/application/agentadmin"
+	productprofileapp "xianyu-go/internal/application/productprofile"
 	analyticsapp "xianyu-go/internal/application/analytics"
 	automationapp "xianyu-go/internal/application/automation"
 	cardsapp "xianyu-go/internal/application/cards"
@@ -78,6 +79,8 @@ type TransportApplicationServices struct {
 	MCPAdmin *mcpadminapp.Service
 	// AgentSupport 提供客服 Agent 的租户级默认与账号级覆盖配置用例。
 	AgentSupport *agentadminapp.Service
+	// ProductProfiles 提供货品档案 CRUD 与货架商品绑定用例。
+	ProductProfiles *productprofileapp.Service
 }
 
 // NewTransportApplicationServices 在进程启动期构造不依赖 Server callback 的 transport-facing 应用服务集合。
@@ -122,6 +125,7 @@ func NewTransportApplicationServices(options TransportApplicationServiceOptions)
 		Keywords:               keywordsapp.NewService(options.AutomationDependencies.NewKeywordRepository()),
 		MCPAdmin:               mcpadminapp.NewService(options.AdminSettingsDependencies.NewMCPAdminRepository(), options.MCPInvalidator),
 		AgentSupport:           agentadminapp.NewService(options.AdminSettingsDependencies.NewAgentSupportRepository()),
+		ProductProfiles:        productprofileapp.NewService(options.MiscDependencies.NewProductProfileRepository()),
 	}
 	// validationErr 表示服务集合字段缺失或半初始化，启动流程必须立即终止。
 	if validationErr := services.Validate(); validationErr != nil {
@@ -135,7 +139,7 @@ func (services *TransportApplicationServices) Validate() error {
 	if services == nil {
 		return fmt.Errorf("transport 应用服务集合不能为空")
 	}
-	if services.Settings == nil || services.Admin == nil || services.AccountTasks == nil || services.UncertainNotifications == nil || services.NotificationChannels == nil || services.NotificationEvents == nil || services.SystemAlertChannels == nil || services.Analytics == nil || services.AutomationIssues == nil || services.AutomationRules == nil || services.DeliveryTemplates == nil || services.Cards == nil || services.APICardTester == nil || services.PublishAutomationRules == nil || services.DefaultReplies == nil || services.Keywords == nil || services.MCPAdmin == nil || services.AgentSupport == nil {
+	if services.Settings == nil || services.Admin == nil || services.AccountTasks == nil || services.UncertainNotifications == nil || services.NotificationChannels == nil || services.NotificationEvents == nil || services.SystemAlertChannels == nil || services.Analytics == nil || services.AutomationIssues == nil || services.AutomationRules == nil || services.DeliveryTemplates == nil || services.Cards == nil || services.APICardTester == nil || services.PublishAutomationRules == nil || services.DefaultReplies == nil || services.Keywords == nil || services.MCPAdmin == nil || services.AgentSupport == nil || services.ProductProfiles == nil {
 		return fmt.Errorf("transport 应用服务集合存在未装配服务")
 	}
 	return nil

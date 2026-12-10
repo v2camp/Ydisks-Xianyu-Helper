@@ -377,6 +377,7 @@ func testServerDependencies(authentication *auth.Service, databaseHealth Databas
 		NotificationEvents: ports.NotificationEvents, SystemAlertChannels: ports.SystemAlertChannels, Analytics: ports.Analytics,
 		AutomationIssues: ports.AutomationIssues, AutomationRules: ports.AutomationRules, Cards: ports.Cards,
 		DeliveryTemplates:      ports.DeliveryTemplates,
+		ProductProfiles:        ports.ProductProfiles,
 		PublishAutomationRules: ports.PublishAutomationRules, DefaultReplies: ports.DefaultReplies, Keywords: ports.Keywords,
 		Settings: ports.Settings, Admin: ports.Admin,
 		MCPAdmin: ports.MCPAdmin, AgentSupport: testAgentSupportAdapter{service: ports.AgentSupport},

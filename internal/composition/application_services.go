@@ -31,6 +31,7 @@ import (
 	notificationsapp "xianyu-go/internal/application/notifications"
 	opschatapp "xianyu-go/internal/application/opschat"
 	orderapp "xianyu-go/internal/application/orders"
+	productprofileapp "xianyu-go/internal/application/productprofile"
 	settingsapp "xianyu-go/internal/application/settings"
 	"xianyu-go/internal/automation"
 	"xianyu-go/internal/chat"
@@ -124,6 +125,8 @@ type Services struct {
 	automationRules *automationapp.RuleService
 	// deliveryTemplates 是发货模板 CRUD 应用服务。
 	deliveryTemplates *deliveryapp.Service
+	// productProfiles 是货品档案管理应用端口。
+	productProfiles *productprofileapp.Service
 	// cards 是卡券 CRUD、输入校验和所有权编排应用服务。
 	cards *cardsapp.Service
 	// apiCardTester 是卡券 API 测试请求端口。
@@ -375,6 +378,7 @@ type TransportPorts struct {
 	AutomationIssues            *automationapp.IssueService
 	AutomationRules             *automationapp.RuleService
 	DeliveryTemplates           *deliveryapp.Service
+	ProductProfiles             *productprofileapp.Service
 	Cards                       *cardsapp.Service
 	// APICardTester 是卡券 API 测试请求应用端口。
 	APICardTester          cardsapp.APIRequestTester
@@ -412,7 +416,7 @@ func (services *Services) TransportPorts() TransportPorts {
 		AccountSummaries: services.accountSummaries, AccountTasks: services.accountTasks, Chat: services.chat,
 		UncertainNotifications: services.uncertainNotifications, NotificationChannels: services.notificationChannels,
 		NotificationEvents: services.notificationEvents, SystemAlertChannels: services.systemAlertChannels,
-		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates,
+		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates, ProductProfiles: services.productProfiles,
 		Cards: services.cards, APICardTester: services.apiCardTester, PublishAutomationRules: services.publishAutomationRules, DefaultReplies: services.defaultReplies,
 		Keywords: services.keywords, Settings: services.settings, Admin: services.admin,
 		MCPAdmin:        services.mcpAdmin,
@@ -597,6 +601,7 @@ func New(dependencies Dependencies) (*Services, error) {
 		analytics:              dependencies.TransportApplications.Analytics,
 		automationRules:        dependencies.TransportApplications.AutomationRules,
 		deliveryTemplates:      dependencies.TransportApplications.DeliveryTemplates,
+		productProfiles:        dependencies.TransportApplications.ProductProfiles,
 		cards:                  dependencies.TransportApplications.Cards,
 		apiCardTester:          dependencies.TransportApplications.APICardTester,
 		publishAutomationRules: dependencies.TransportApplications.PublishAutomationRules,
