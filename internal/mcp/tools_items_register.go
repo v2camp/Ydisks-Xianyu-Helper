@@ -359,7 +359,8 @@ func registerItemPublishTools(r toolkit.Registrar, items capability.ItemPorts, a
 		ToolDef{
 			Name: "item_batch_preview",
 			Description: "对批量发布 JSON 行做本地预检（不触达平台、不落库）。每行是对象，字段与上传表格一致：" +
-				"account_id、title、description、price、original_price、quantity、postage_mode、postage、image_urls、category。" +
+				"account_id、title、description、price、original_price、quantity、postage_mode、postage、image_urls、" +
+				"category_cat_id（类目 CatID）、category_cat_name、channel_category_id、tb_category_id。" +
 				"图片只接受公网 URL。只读。",
 			Args: []ArgSpec{
 				{Name: "default_account_id", Type: ArgString, Description: "未指定 account_id 的行使用的默认账号。"},
@@ -371,6 +372,7 @@ func registerItemPublishTools(r toolkit.Registrar, items capability.ItemPorts, a
 		ToolDef{
 			Name: "item_batch_create",
 			Description: "把批量发布 JSON 行预检通过后持久化为待发布批次，返回 batch_id（不自动开始发布）。" +
+				"行字段与 item_batch_preview 一致（含 category_cat_id、category_cat_name、channel_category_id、tb_category_id）。" +
 				"图片只接受公网 URL；location 为整批统一发货地，缺发布时平台会拒绝。",
 			Args: []ArgSpec{
 				{Name: "default_account_id", Type: ArgString, Description: "默认发布账号。"},
@@ -410,8 +412,14 @@ func batchRowItemSchema() map[string]any {
 			"postage": map[string]any{"type": "string"},
 			// image_urls 是公网图片 URL 数组；图片只接受 HTTP(S) 地址。
 			"image_urls": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-			// category 是平台类目标识。
-			"category": map[string]any{"type": "string"},
+			// category_cat_id 是平台类目 CatID，由 batchFieldsRows 映射为应用层 category_id。
+			"category_cat_id": map[string]any{"type": "string"},
+			// category_cat_name 是平台类目名称，由 batchFieldsRows 映射为应用层 category_name。
+			"category_cat_name": map[string]any{"type": "string"},
+			// channel_category_id 是平台频道类目标识，同名透传给应用层。
+			"channel_category_id": map[string]any{"type": "string"},
+			// tb_category_id 是可选的淘宝类目标识，同名透传给应用层。
+			"tb_category_id": map[string]any{"type": "string"},
 		},
 		"additionalProperties": false,
 	}

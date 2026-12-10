@@ -452,7 +452,8 @@ func ruleActionItemSchema() map[string]any {
 		"properties": map[string]any{
 			// action_type 是动作类型，取值受应用层规则校验约束。
 			"action_type": map[string]any{
-				"type": "string", "description": "动作类型：confirm_shipment / send_card / send_template / send_text / adjust_price。",
+				"type": "string", "enum": actionTypeValues(),
+				"description": "动作类型：confirm_shipment / send_card / send_template / send_text / adjust_price。",
 			},
 			// action_id 是更新场景下既有动作标识。
 			"action_id": map[string]any{"type": "integer"},
@@ -480,10 +481,18 @@ func ruleActionItemSchema() map[string]any {
 					"delivery_count": map[string]any{"type": "integer"},
 				},
 			}},
-			// custom_variables 是传给模板的自定义变量键值表，键值均为字符串。
-			"custom_variables": map[string]any{"type": "object", "additionalProperties": true},
+			// custom_variables 是传给模板的自定义变量键值表；解码目标是 map[string]string，值只能是字符串。
+			"custom_variables": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
 		},
 		"additionalProperties": false,
+	}
+}
+
+// actionTypeValues 返回全部支持的规则动作类型枚举值。
+func actionTypeValues() []string {
+	return []string{
+		automationapp.ActionConfirmShipment, automationapp.ActionSendCard, automationapp.ActionSendTemplate,
+		automationapp.ActionSendText, automationapp.ActionAdjustPrice,
 	}
 }
 

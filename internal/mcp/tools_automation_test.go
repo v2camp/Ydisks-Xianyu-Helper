@@ -893,6 +893,49 @@ func TestRuleCreateDeclaresObjectActions(t *testing.T) {
 				t.Fatalf("%s 的 actions 元素缺少字段 %s: %+v", toolName, field, properties)
 			}
 		}
+		// bindingItems 是 template_bindings 的元素 schema。
+		bindingItems, ok := properties["template_bindings"].(map[string]any)["items"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s 的 template_bindings 缺少元素 schema: %+v", toolName, properties["template_bindings"])
+		}
+		// bindingProperties 是模板绑定的字段声明。
+		bindingProperties, ok := bindingItems["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s 的 template_bindings 元素缺少字段声明: %+v", toolName, bindingItems)
+		}
+		// bindingKey 是 ruleBindingRequest 解码标签三个键，声明必须与解码一致。
+		for _, bindingKey := range []string{"key", "card_id", "delivery_count"} {
+			// ok 表示该绑定字段是否已声明为对象型属性 schema。
+			if _, ok := bindingProperties[bindingKey].(map[string]any); !ok {
+				t.Fatalf("%s 的 template_bindings 元素缺少字段 %s: %+v", toolName, bindingKey, bindingProperties)
+			}
+		}
+		// variable_key 只出现在响应视图，请求侧声明它会引导模型传入被静默丢弃的键。
+		if _, declared := bindingProperties["variable_key"]; declared {
+			t.Fatalf("%s 的 template_bindings 不得声明 variable_key: %+v", toolName, bindingProperties)
+		}
+		// customVariables 是自定义变量配置，值类型必须与 map[string]string 解码目标一致。
+		customVariables, ok := properties["custom_variables"].(map[string]any)["additionalProperties"].(map[string]any)
+		if !ok || customVariables["type"] != "string" {
+			t.Fatalf("%s 的 custom_variables 值类型必须声明为 string: %+v", toolName, properties["custom_variables"])
+		}
+		// enum 是 action_type 的可选值，必须覆盖应用层全部真实动作类型。
+		enum, ok := properties["action_type"].(map[string]any)["enum"].([]string)
+		if !ok || len(enum) != 5 {
+			t.Fatalf("%s 的 action_type 必须声明 5 个真实动作类型: %+v", toolName, properties["action_type"])
+		}
+		// declaredTypes 是已声明的动作类型集合。
+		declaredTypes := make(map[string]bool, len(enum))
+		// actionType 是当前遍历到的枚举值。
+		for _, actionType := range enum {
+			declaredTypes[actionType] = true
+		}
+		// requiredType 是必须出现的应用层真实动作类型。
+		for _, requiredType := range []string{"send_card", "send_template", "send_text", "confirm_shipment", "adjust_price"} {
+			if !declaredTypes[requiredType] {
+				t.Fatalf("%s 的 action_type 枚举缺少 %s: %+v", toolName, requiredType, enum)
+			}
+		}
 	}
 	// registered 是协议注册表中模型实际读取的 rule_create 元数据。
 	registered := endpoint.mcpServer.ListTools()["rule_create"]
@@ -944,6 +987,38 @@ func TestRuleDraftRejectsNonObjectStringAction(t *testing.T) {
 	if _, err := ruleDraftFromArgs(args); err == nil ||
 		!strings.Contains(err.Error(), "actions 元素必须是对象或对象 JSON 字符串") {
 		t.Fatalf("非对象字符串应返回中文参数错误，实际 %v", err)
+	}
+}
+
+// TestRulePreviewKeepsTemplateBindingKeys 验证 template_bindings 的真实键名端到端落到应用层绑定。
+// 声明为 key/card_id/delivery_count 后，模型提交的绑定必须真正进入草稿，不能被静默丢弃。
+func TestRulePreviewKeepsTemplateBindingKeys(t *testing.T) {
+	// fake 是规则域假端口。
+	fake := &fakeRulePorts{}
+	// endpoint、ctx 是规则工具端点与身份上下文。
+	endpoint, ctx := newRuleToolEndpoint(t, fake)
+	// preview 是带模板绑定的 dry-run 预览结果。
+	preview := invoke(endpoint, ctx, "rule_preview", map[string]any{
+		"account_id": "acc1", "trigger_type": "order_paid",
+		"actions": []any{map[string]any{
+			"action_type": "send_template", "delivery_template_id": 4.0,
+			"template_bindings": []any{map[string]any{"key": "code", "card_id": 7.0, "delivery_count": 2.0}},
+			"custom_variables":  map[string]any{"nickname": "小助手"},
+		}},
+	})
+	if preview.IsError {
+		t.Fatalf("带模板绑定的预览失败: %s", resultJSON(t, preview))
+	}
+	// bindings 是归一化后进入应用层的模板绑定列表。
+	bindings := fake.normalizeDraft.Actions[0].TemplateBindings
+	if len(bindings) != 1 || bindings[0].VariableKey != "code" ||
+		bindings[0].CardID != 7 || bindings[0].DeliveryCount != 2 {
+		t.Fatalf("模板绑定键名未按 key/card_id/delivery_count 落库: %+v", bindings)
+	}
+	// customVariables 是进入应用层的自定义变量表，值必须保持字符串。
+	customVariables := fake.normalizeDraft.Actions[0].CustomVariables
+	if customVariables["nickname"] != "小助手" {
+		t.Fatalf("自定义变量未透传: %+v", customVariables)
 	}
 }
 

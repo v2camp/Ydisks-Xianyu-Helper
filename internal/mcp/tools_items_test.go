@@ -24,6 +24,8 @@ type fakeItemPorts struct {
 	lastPublish capability.SinglePublishInput
 	// lastBatch 记录最近一次批次持久化入参，供发货地透传断言。
 	lastBatch itemapp.BatchPreviewPersistenceBatch
+	// lastPreview 记录最近一次预检入参，供行字段映射断言。
+	lastPreview itemapp.BatchPreviewInput
 	// batchStarted 记录启动的批次。
 	batchStarted []string
 	// previewCalls 记录预检次数。
@@ -93,6 +95,7 @@ func (f *fakeItemPorts) RecommendCategory(context.Context, int64, string, string
 // PreviewBatch 记录调用并把每行标记为合法（缺标题行报错由应用层负责，这里只透传）。
 func (f *fakeItemPorts) PreviewBatch(_ context.Context, input itemapp.BatchPreviewInput) ([]itemapp.BatchPreviewRow, error) {
 	f.previewCalls++
+	f.lastPreview = input
 	// rows 是回传的预检行切片。
 	rows := make([]itemapp.BatchPreviewRow, 0, len(input.Rows))
 	// index、fields 是当前行序号与字段映射。
@@ -275,15 +278,20 @@ func TestBatchPreviewDeclaresObjectRows(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s 的 rows 元素缺少字段声明: %+v", toolName, items)
 		}
-		// field 是上传表格对应的行字段，必须逐个出现在元素 schema 中。
+		// field 是 batchFieldsRows 真实消费的行字段，必须逐个出现在元素 schema 中。
 		for _, field := range []string{
 			"account_id", "title", "description", "price", "original_price",
-			"quantity", "postage_mode", "postage", "image_urls", "category",
+			"quantity", "postage_mode", "postage", "image_urls",
+			"category_cat_id", "category_cat_name", "channel_category_id", "tb_category_id",
 		} {
 			// ok 表示该字段是否已声明为对象型属性 schema。
 			if _, ok := properties[field].(map[string]any); !ok {
 				t.Fatalf("%s 的 rows 元素缺少字段 %s: %+v", toolName, field, properties)
 			}
+		}
+		// category 从未被 batchFieldsRows 消费，声明它会引导模型传入被静默丢弃的键。
+		if _, declared := properties["category"]; declared {
+			t.Fatalf("%s 的 rows 元素不得声明未被消费的 category 字段: %+v", toolName, properties)
 		}
 	}
 }
@@ -307,6 +315,43 @@ func TestBatchRowsAcceptJSONStringRow(t *testing.T) {
 	if !rejected.IsError || items.previewCalls != 1 ||
 		!strings.Contains(resultJSON(t, rejected), "rows 元素必须是对象或对象 JSON 字符串") {
 		t.Fatalf("非对象字符串行必须拒绝: %s", resultJSON(t, rejected))
+	}
+}
+
+// TestBatchPreviewKeepsCategoryFields 验证真实类目键名经映射后仍被预检用例接收。
+// 模型按 schema 传 category_cat_id、category_cat_name、channel_category_id、tb_category_id 时，
+// 必须映射为应用层 category_id、category_name 等同名字段，不能出现“声明了却无人消费”的静默丢弃。
+func TestBatchPreviewKeepsCategoryFields(t *testing.T) {
+	// endpoint、items、ctx 是商品工具端点、假端口与上下文。
+	endpoint, items, ctx := newItemToolEndpoint(t)
+	// result 是带全部真实类目键名的单行预检结果。
+	result := invoke(endpoint, ctx, "item_batch_preview", map[string]any{
+		"rows": []any{map[string]any{
+			"title": "商品A", "price": "1.00",
+			"category_cat_id": "5001", "category_cat_name": "数字内容",
+			"channel_category_id": "ch9", "tb_category_id": "tb7",
+		}},
+	})
+	if result.IsError || items.previewCalls != 1 {
+		t.Fatalf("真实类目键名预检失败: %s", resultJSON(t, result))
+	}
+	// fields 是进入应用层的归一化字段。
+	fields := items.lastPreview.Rows[0]
+	// target 是归一化后的类目字段名与期望值，映射名以 batchFieldsRows 为准。
+	target := map[string]string{
+		"category_id": "5001", "category_name": "数字内容",
+		"channel_category_id": "ch9", "tb_category_id": "tb7",
+	}
+	// key 是当前待断言的归一化字段名。
+	for key, want := range target {
+		// text、isText 是该字段的字符串值及其类型判断。
+		if text, isText := fields[key].(string); !isText || text != want {
+			t.Fatalf("类目字段 %s 映射异常: want=%q actual=%+v", key, want, fields)
+		}
+	}
+	// category 未被任何消费方读取，归一化字段中不得出现该键。
+	if _, leaked := fields["category"]; leaked {
+		t.Fatalf("归一化字段不应包含未消费的 category: %+v", fields)
 	}
 }
 
