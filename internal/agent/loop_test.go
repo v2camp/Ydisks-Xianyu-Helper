@@ -311,3 +311,40 @@ func TestBudgetNormalizedAppliesDefaults(t *testing.T) {
 		t.Fatalf("显式预算不应被覆盖: %+v", explicit)
 	}
 }
+
+// TestLoopKeepsAssistantPreambleWhenBackfilling 验证工具回合回灌时保留模型前导叙述。
+//
+// 模型常在发起工具调用前先写一句「我先查一下订单」；丢弃这段正文会让模型在后续回合
+// 失去自己的叙述上下文，答复显得突兀。回灌消息必须同时携带 ToolCalls 与剩余正文。
+func TestLoopKeepsAssistantPreambleWhenBackfilling(t *testing.T) {
+	// model 是第一回合带前导叙述调用工具、第二回合直接作答的模型替身。
+	model := &scriptedModel{results: []StepResult{
+		{Content: "我先查一下订单。", ToolCalls: []ToolCall{{ID: "call-0", Name: capability.CapOrderList}}},
+		{Content: "已查到。"},
+	}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if err != nil || got != "已查到。" {
+		t.Fatalf("循环应返回最终答复: got=%q err=%v", got, err)
+	}
+	if len(model.requests) != 2 {
+		t.Fatalf("应调用模型两次: %d", len(model.requests))
+	}
+	// assistant 是第二次请求中回灌的 assistant 消息。
+	var assistant *Message
+	// message 是第二次请求的消息列表中的当前消息。
+	for index := range model.requests[1].Messages {
+		if model.requests[1].Messages[index].Role == roleAssistant {
+			assistant = &model.requests[1].Messages[index]
+			break
+		}
+	}
+	if assistant == nil {
+		t.Fatal("第二次请求缺少 assistant 回灌消息")
+	}
+	if assistant.Content != "我先查一下订单。" || len(assistant.ToolCalls) != 1 {
+		t.Fatalf("回灌消息必须保留前导正文与工具调用: %+v", assistant)
+	}
+}

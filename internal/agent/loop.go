@@ -120,7 +120,10 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 		if round >= l.budget.MaxRounds {
 			return "", fmt.Errorf("%w：第 %d 回合仍请求调用工具", ErrBudgetExhausted, round)
 		}
-		messages = append(messages, Message{Role: roleAssistant, ToolCalls: result.ToolCalls})
+		// 回灌 assistant 消息时保留正文：模型发起调用前的叙述也是对话上下文的一部分，
+		// 丢弃它会让后续回合失去前因，答复显得突兀。
+		// 原生 tool_calls 路径的正文未经解析，这里统一清洗，避免残留标记回到模型上下文。
+		messages = append(messages, Message{Role: roleAssistant, Content: StripToolMarkup(result.Content), ToolCalls: result.ToolCalls})
 		messages = append(messages, l.executeRound(loopCtx, session, result.ToolCalls)...)
 	}
 	return "", ErrBudgetExhausted
