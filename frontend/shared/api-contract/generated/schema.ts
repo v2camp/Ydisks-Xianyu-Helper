@@ -3983,6 +3983,7 @@ export interface components {
             core: boolean;
             optional: boolean;
             restricted: boolean;
+            publish: boolean;
         };
         McpStatusResponse: {
             enabled: boolean;

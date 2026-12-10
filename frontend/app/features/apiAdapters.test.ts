@@ -1818,6 +1818,8 @@ test('MCP 状态读取归一非敏感字段', /* mcpStatusAdapterTest 检查状�
   expect(status).toMatchObject({
     enabled: true, allowNonLoopback: false, hasToken: true,
     tokenCreatedAt: 1_700_000_000, endpoint: 'http://127.0.0.1:59188/mcp',
+    // 响应未携带发布档时按开放处理，与后端默认一致。
+    tiers: { publish: true },
   });
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/mcp/status', expect.objectContaining({ method: 'GET', credentials: 'include' }));
 });
@@ -1827,10 +1829,10 @@ test('MCP 设置更新发送启用与网络策略', /* mcpSettingsAdapterTest �
   // fetchMock 是 MCP 设置保存的 HTTP 替身。
   const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true }));
   stubContractFetch(fetchMock);
-  await updateMCPServiceSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false } });
+  await updateMCPServiceSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false, publish: false } });
   // payload 是实际发送的设置请求体。
   const payload = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-  expect(payload).toEqual({ enabled: true, allow_non_loopback: true, tiers: { core: true, optional: false, restricted: false } });
+  expect(payload).toEqual({ enabled: true, allow_non_loopback: true, tiers: { core: true, optional: false, restricted: false, publish: false } });
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/mcp/settings', expect.objectContaining({ method: 'PUT', credentials: 'include' }));
 });
 

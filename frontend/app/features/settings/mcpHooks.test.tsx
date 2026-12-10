@@ -33,7 +33,7 @@ const revokeMock = vi.mocked(revokeMCPToken);
 // statusFixture 是已启用、尚未生成令牌的初始状态。
 const statusFixture: MCPServiceStatus = {
   enabled: true, allowNonLoopback: false, hasToken: false,
-  tiers: { core: true, optional: false, restricted: false },
+  tiers: { core: true, optional: false, restricted: false, publish: true },
   tokenCreatedAt: 0, tokenLastUsedAt: 0, hasPreviousToken: false,
   previousTokenExpiresAt: 0, endpoint: 'http://127.0.0.1:59188/mcp',
 };
@@ -73,8 +73,8 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    await act(/* 保存动作切换启用开关。 */ async () => hook.result.current.submitSettings({ enabled: false, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false } }));
-    expect(settingsMock).toHaveBeenCalledWith({ enabled: false, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false } });
+    await act(/* 保存动作切换启用开关。 */ async () => hook.result.current.submitSettings({ enabled: false, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false, publish: true } }));
+    expect(settingsMock).toHaveBeenCalledWith({ enabled: false, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false, publish: true } });
     expect(hook.result.current.message).toEqual({ type: 'success', text: 'MCP 服务设置已保存' });
     expect(statusMock.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
@@ -89,7 +89,7 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    act(/* 点击启用开关并触发保存。 */ () => { void hook.result.current.submitSettings({ enabled: true, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false } }); });
+    act(/* 点击启用开关并触发保存。 */ () => { void hook.result.current.submitSettings({ enabled: true, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false, publish: true } }); });
     expect(hook.result.current.status?.enabled).toBe(true);
     expect(hook.result.current.saving).toBe(true);
     await act(/* 放行保存请求并等待收尾。 */ async () => { resolveSave({ success: true }); });
@@ -102,7 +102,7 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    await act(/* 保存动作切换启用开关。 */ async () => hook.result.current.submitSettings({ enabled: true, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false } }));
+    await act(/* 保存动作切换启用开关。 */ async () => hook.result.current.submitSettings({ enabled: true, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false, publish: true } }));
     expect(hook.result.current.status?.enabled).toBe(true);
     await act(/* 再次回读服务端状态。 */ async () => hook.result.current.reloadStatus());
     expect(hook.result.current.status?.enabled).toBe(false);
@@ -114,7 +114,7 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    await act(/* 保存动作触发失败分支。 */ async () => hook.result.current.submitSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false } }));
+    await act(/* 保存动作触发失败分支。 */ async () => hook.result.current.submitSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false, publish: true } }));
     expect(hook.result.current.status?.enabled).toBe(false);
     expect(hook.result.current.status?.allowNonLoopback).toBe(false);
     expect(hook.result.current.message?.type).toBe('error');
@@ -131,7 +131,7 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    act(/* 点击非本机访问开关并触发保存。 */ () => { void hook.result.current.submitSettings({ enabled: false, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false } }); });
+    act(/* 点击非本机访问开关并触发保存。 */ () => { void hook.result.current.submitSettings({ enabled: false, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false, publish: true } }); });
     expect(hook.result.current.status?.allowNonLoopback).toBe(true);
     await act(/* 放行保存请求并等待收尾。 */ async () => { resolveAllow({ success: true }); });
   });
@@ -150,8 +150,8 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    act(/* 第一次点击请求启用。 */ () => { void hook.result.current.submitSettings({ enabled: true, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false } }); });
-    act(/* 第二次点击改回关闭并放开非本机访问。 */ () => { void hook.result.current.submitSettings({ enabled: false, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false } }); });
+    act(/* 第一次点击请求启用。 */ () => { void hook.result.current.submitSettings({ enabled: true, allowNonLoopback: false, tiers: { core: true, optional: false, restricted: false, publish: true } }); });
+    act(/* 第二次点击改回关闭并放开非本机访问。 */ () => { void hook.result.current.submitSettings({ enabled: false, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false, publish: true } }); });
     expect(hook.result.current.status?.enabled).toBe(false);
     expect(hook.result.current.status?.allowNonLoopback).toBe(true);
     await act(/* 放行两次保存请求并等待收尾。 */ async () => { resolveFirst({ success: true }); resolveSecond({ success: true }); });
@@ -162,7 +162,7 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     // hook 是 MCP 服务钩子的渲染结果。
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
-    await act(/* 保存动作触发失败分支。 */ async () => hook.result.current.submitSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false } }));
+    await act(/* 保存动作触发失败分支。 */ async () => hook.result.current.submitSettings({ enabled: true, allowNonLoopback: true, tiers: { core: true, optional: false, restricted: false, publish: true } }));
     expect(hook.result.current.message?.type).toBe('error');
     expect(hook.result.current.saving).toBe(false);
   });
@@ -206,7 +206,7 @@ describe('useMCPService', /* 当前回调验证 MCP 卡片的状态、启停、�
     const hook = renderHook(useMCPService);
     await waitFor(/* 等待初始状态加载完成。 */ () => expect(hook.result.current.status).not.toBeNull());
     // update 是打开按需档后的完整设置请求。
-    const update = { enabled: true, allowNonLoopback: false, tiers: { core: true, optional: true, restricted: false } };
+    const update = { enabled: true, allowNonLoopback: false, tiers: { core: true, optional: true, restricted: false, publish: true } };
     await act(/* 提交档位切换。 */ async () => hook.result.current.submitSettings(update));
     expect(settingsMock).toHaveBeenCalledWith(update);
     await waitFor(/* 等待回读落地。 */ () => expect(hook.result.current.saving).toBe(false));

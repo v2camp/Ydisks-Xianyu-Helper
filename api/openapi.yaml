@@ -10798,11 +10798,12 @@ components:
           type: boolean
     McpTierSettings:
       type: object
-      required: [core, optional, restricted]
+      required: [core, optional, restricted, publish]
       properties:
         core: {type: boolean}
         optional: {type: boolean}
         restricted: {type: boolean}
+        publish: {type: boolean}
     McpStatusResponse:
       type: object
       required: [enabled, allow_non_loopback, tiers, has_token, token_created_at, token_last_used_at, has_previous_token, previous_token_expires_at, endpoint]
