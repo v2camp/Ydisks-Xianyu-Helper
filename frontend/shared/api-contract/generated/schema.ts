@@ -3898,6 +3898,8 @@ export interface components {
             total_cookies: number;
             active_cookies: number;
             total_card_groups: number;
+            total_delivery_templates: number;
+            total_automation_rules: number;
             available_stock_lines: number;
             total_keywords: number;
             total_orders: number;

@@ -150,11 +150,15 @@ func TestDashboardStatsAreAvailableAndScopedToCurrentUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _ = store.DB.ExecContext(ctx, `INSERT INTO cards (name,type,data_content,enabled,user_id) VALUES ('member-card','data',?,1,?)`, "CARD-1\n\nCARD-2\n", member.ID)
+	_, _ = store.DB.ExecContext(ctx, `INSERT INTO delivery_templates (user_id,name,enabled) VALUES (?,?,1)`, member.ID, "member-template")
+	_, _ = store.DB.ExecContext(ctx, `INSERT INTO automation_rules (user_id,cookie_id,name,trigger_type,enabled) VALUES (?,?,?,?,1)`, member.ID, "member-acc", "member-rule", "paid")
 	_, _ = store.DB.ExecContext(ctx, `INSERT INTO keywords (cookie_id,keyword,reply) VALUES ('member-acc','hi','hello')`)
 	_, _ = store.DB.ExecContext(ctx, `INSERT INTO orders (order_id,cookie_id,order_status) VALUES ('member-order','member-acc','completed')`)
 
 	// 管理员资源不能进入 member 的统计。
 	_, _ = store.DB.ExecContext(ctx, `INSERT INTO cards (name,type,user_id) VALUES ('admin-card','text',1)`)
+	_, _ = store.DB.ExecContext(ctx, `INSERT INTO delivery_templates (user_id,name,enabled) VALUES (1,'admin-template',1)`)
+	_, _ = store.DB.ExecContext(ctx, `INSERT INTO automation_rules (user_id,cookie_id,name,trigger_type,enabled) VALUES (1,'acc1','admin-rule','paid',1)`)
 	_, _ = store.DB.ExecContext(ctx, `INSERT INTO orders (order_id,cookie_id,order_status) VALUES ('admin-order','acc1','completed')`)
 
 	// h 用于本次流程后续判断的h
@@ -184,7 +188,7 @@ func TestDashboardStatsAreAvailableAndScopedToCurrentUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	// key 表示当前遍历过程中的key
-	for _, key := range []string{"total_cookies", "active_cookies", "total_card_groups", "total_keywords", "total_orders"} {
+	for _, key := range []string{"total_cookies", "active_cookies", "total_card_groups", "total_delivery_templates", "total_automation_rules", "total_keywords", "total_orders"} {
 		if stats[key] != 1 {
 			t.Fatalf("%s=%d want 1; stats=%+v", key, stats[key], stats)
 		}

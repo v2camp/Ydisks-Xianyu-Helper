@@ -32,6 +32,8 @@ func (r *AnalyticsRepository) DashboardStats(ctx context.Context, userID int64) 
 	}{
 		{query: `SELECT COUNT(*) FROM cookies WHERE user_id=?`, target: "cookies"},
 		{query: `SELECT COUNT(*) FROM cards WHERE user_id=?`, target: "cards"},
+		{query: `SELECT COUNT(*) FROM delivery_templates WHERE user_id=? AND deleted_at IS NULL`, target: "templates"},
+		{query: `SELECT COUNT(*) FROM automation_rules WHERE user_id=? AND deleted_at IS NULL`, target: "automation_rules"},
 		{query: `SELECT COUNT(*) FROM keywords k WHERE EXISTS (SELECT 1 FROM cookies c WHERE c.id=k.cookie_id AND c.user_id=?)`, target: "keywords"},
 		{query: `SELECT COUNT(*) FROM orders o WHERE o.deleted_at IS NULL AND EXISTS (SELECT 1 FROM cookies c WHERE c.id=o.cookie_id AND c.user_id=?)`, target: "orders"},
 	}
@@ -48,6 +50,10 @@ func (r *AnalyticsRepository) DashboardStats(ctx context.Context, userID int64) 
 			stats.TotalCookies = count
 		case "cards":
 			stats.TotalCardGroups = count
+		case "templates":
+			stats.TotalDeliveryTemplates = count
+		case "automation_rules":
+			stats.TotalAutomationRules = count
 		case "keywords":
 			stats.TotalKeywords = count
 		case "orders":
