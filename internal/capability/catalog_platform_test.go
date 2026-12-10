@@ -19,6 +19,7 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 		"item_publish_single", "item_update",
 		CapOpsChatDigest, CapOpsHealthSnapshot, CapOpsSalesSnapshot,
 		CapOrderGet, CapOrderList,
+		"rule_create", "rule_list", "rule_preview", "rule_update",
 	}
 	// wantRisks 是本期能力必须携带的危险等级。
 	wantRisks := map[string]Risk{
@@ -29,6 +30,7 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 		"analytics_dashboard": RiskRead, "analytics_orders": RiskRead, "analytics_valid_orders": RiskRead,
 		"issue_list": RiskRead, "item_delete": RiskDestructive, "item_get": RiskRead, "item_list": RiskRead,
 		"item_publish_single": RiskWrite, "item_update": RiskWrite,
+		"rule_create": RiskWrite, "rule_list": RiskRead, "rule_preview": RiskRead, "rule_update": RiskWrite,
 		CapOpsChatDigest: RiskRead, CapOpsHealthSnapshot: RiskRead, CapOpsSalesSnapshot: RiskRead,
 		CapOrderGet: RiskRead, CapOrderList: RiskRead,
 	}
@@ -154,7 +156,7 @@ func TestPlatformCatalogOpsAgentWebWrites(t *testing.T) {
 	// principal 是运营 Web 身份。
 	principal := Principal{Kind: PrincipalOpsAgentWeb, UserID: 7}
 	// name 是当前待校验的写能力名。
-	for _, name := range []string{"item_publish_single", "item_update", "item_delete", "ai_reply_set", "account_set_status", "account_set_pause", "account_restart", "account_refresh_profile"} {
+	for _, name := range []string{"item_publish_single", "item_update", "item_delete", "ai_reply_set", "account_set_status", "account_set_pause", "account_restart", "account_refresh_profile", CapRuleCreate, CapRuleUpdate} {
 		// unconfirmed 是未确认求值，必须要求确认。
 		if got := Evaluate(catalog, Request{Principal: principal, Capability: name}); got != DecisionRequireConfirm {
 			t.Fatalf("%q 未确认应要求确认：got=%q", name, got)
