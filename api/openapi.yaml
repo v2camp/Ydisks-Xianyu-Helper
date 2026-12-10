@@ -8984,6 +8984,130 @@ paths:
         '500':
           description: 统一错误响应
           content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/knowledge-entries":
+    get:
+      operationId: getApiV1KnowledgeEntries
+      summary: getApiV1KnowledgeEntries
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryListResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    post:
+      operationId: postApiV1KnowledgeEntries
+      summary: postApiV1KnowledgeEntries
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeEntryRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/knowledge-entries/{entry_id}":
+    put:
+      operationId: putApiV1KnowledgeEntriesByentry_id
+      summary: putApiV1KnowledgeEntriesByentry_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeEntryRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    delete:
+      operationId: deleteApiV1KnowledgeEntriesByentry_id
+      summary: deleteApiV1KnowledgeEntriesByentry_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/knowledge-entries/rebuild":
+    post:
+      operationId: postApiV1KnowledgeEntriesRebuild
+      summary: postApiV1KnowledgeEntriesRebuild
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
 components:
   securitySchemes:
     cookieAuth:
@@ -8991,6 +9115,42 @@ components:
       in: cookie
       name: session
   schemas:
+    KnowledgeEntryRequest:
+      type: object
+      required: [content]
+      properties:
+        scope: {type: string, enum: [global, account, product]}
+        scope_id: {type: string}
+        kind: {type: string, enum: [policy, answer, sop, method]}
+        title: {type: string}
+        content: {type: string}
+        enabled: {type: boolean}
+        source: {type: string, enum: [human, agent_proposed]}
+    KnowledgeEntry:
+      type: object
+      required: [id, scope, scope_id, kind, title, content, enabled, source]
+      properties:
+        id: {type: integer}
+        scope: {type: string}
+        scope_id: {type: string}
+        kind: {type: string}
+        title: {type: string}
+        content: {type: string}
+        enabled: {type: boolean}
+        source: {type: string}
+    KnowledgeEntryListResponse:
+      type: object
+      required: [success, total, items]
+      properties:
+        success: {type: boolean}
+        total: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/KnowledgeEntry'}}
+    KnowledgeEntryMutationResponse:
+      type: object
+      required: [success]
+      properties:
+        success: {type: boolean}
+        id: {type: integer}
     ProductProfileRequest:
       type: object
       required: [name]

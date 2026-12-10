@@ -98,6 +98,8 @@ const Rules = lazy(/* Rules 页面按路由激活时加载。 */ () => import('.
 const DeliveryTemplates = lazy(/* DeliveryTemplates 页面按路由激活时加载。 */ () => import('../features/delivery-templates/pages/DeliveryTemplates'));
 // ProductProfiles 是按需加载的货品档案管理页面。
 const ProductProfiles = lazy(/* ProductProfiles 页面按路由激活时加载。 */ () => import('../features/product-profiles/pages/ProductProfiles'));
+// Knowledge 是按需加载的知识库管理页面。
+const Knowledge = lazy(/* Knowledge 页面按路由激活时加载。 */ () => import('../features/knowledge/pages/Knowledge'));
 // Connectors 是按需加载的接入与通知页面（平台凭据 + 通知渠道），避免首屏载入连接器配置代码。
 const Connectors = lazy(/* Connectors 页面按路由激活时加载。 */ () => import('../features/connectors/pages/Connectors'));
 // NotificationCenter 是按需加载的租户站内通知中心。
@@ -194,6 +196,7 @@ export const AppContent: React.FC<AppContentProps> = ({
       />;
       case 'delivery-templates': return <DeliveryTemplates />;
       case 'product-profiles': return <ProductProfiles />;
+      case 'knowledge': return <Knowledge />;
       case 'connectors': return <Connectors />;
       case 'notifications': return <NotificationCenter initialTarget={notificationFilterTarget} onInitialTargetHandled={onNotificationFilterHandled} />;
       case 'system-alerts': return isAdmin ? <SystemAlerts /> : <Dashboard />;

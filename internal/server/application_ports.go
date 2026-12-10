@@ -483,6 +483,8 @@ type ApplicationPorts struct {
 	deliveryTemplates DeliveryTemplatesPort
 	// productProfiles 是货品档案管理用例。
 	productProfiles ProductProfilesPort
+	// knowledgeEntries 是知识库条目管理用例。
+	knowledgeEntries KnowledgeEntriesPort
 	// cards 是卡券库存用例。
 	cards CardsPort
 	// apiRequestTester 执行临时 API 测试请求并返回非敏感诊断。
@@ -549,6 +551,7 @@ type ApplicationPortsInput struct {
 	AutomationRules             AutomationRulesPort
 	DeliveryTemplates           DeliveryTemplatesPort
 	ProductProfiles             ProductProfilesPort
+	KnowledgeEntries            KnowledgeEntriesPort
 	Cards                       CardsPort
 	APIRequestTester            APIRequestTesterPort
 	PublishAutomationRules      PublishAutomationRulesPort
@@ -582,7 +585,7 @@ func NewApplicationPorts(input ApplicationPortsInput) *ApplicationPorts {
 		uncertainNotifications: input.UncertainNotifications, notificationChannels: input.NotificationChannels,
 		notificationEvents: input.NotificationEvents, systemAlertChannels: input.SystemAlertChannels,
 		analytics: input.Analytics, automationIssues: input.AutomationIssues, automationRules: input.AutomationRules,
-		cards: input.Cards, deliveryTemplates: input.DeliveryTemplates, productProfiles: input.ProductProfiles, apiRequestTester: input.APIRequestTester, publishAutomationRules: input.PublishAutomationRules, defaultReplies: input.DefaultReplies,
+		cards: input.Cards, deliveryTemplates: input.DeliveryTemplates, productProfiles: input.ProductProfiles, knowledgeEntries: input.KnowledgeEntries, apiRequestTester: input.APIRequestTester, publishAutomationRules: input.PublishAutomationRules, defaultReplies: input.DefaultReplies,
 		keywords: input.Keywords, settings: input.Settings, admin: input.Admin,
 		mcpAdmin: input.MCPAdmin, agentSupport: input.AgentSupport,
 		agentConversation: input.AgentConversation, opsAgent: input.OpsAgent,

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	cardsapp "xianyu-go/internal/application/cards"
+	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
 	productprofileapp "xianyu-go/internal/application/productprofile"
 	"xianyu-go/internal/db"
@@ -87,4 +88,12 @@ func (d *MiscDependencies) NewProductProfileRepository() productprofileapp.Repos
 		return nil
 	}
 	return NewProductProfileRepository(d.store.ProductProfiles)
+}
+
+// NewKnowledgeEntryRepository 返回知识条目仓储适配器。
+func (d *MiscDependencies) NewKnowledgeEntryRepository() knowledgeadminapp.Repository {
+	if d == nil {
+		return nil
+	}
+	return NewKnowledgeEntryRepository(d.store.KnowledgeEntries)
 }

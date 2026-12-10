@@ -59,6 +59,7 @@ func TestOpenAPISuccessContractCoverage(t *testing.T) {
 		{name: "analytics-admin-public-success", run: TestAnalyticsAdminAndPublicSuccessResponseContracts},
 		{name: "local-resource-mutations", run: TestOpenAPILocalResourceMutationResponses},
 		{name: "product-profiles", run: TestOpenAPIProductProfileResponses},
+		{name: "knowledge-entries", run: TestOpenAPIKnowledgeEntryResponses},
 		{name: "remaining-versioned-success", run: TestOpenAPIRemainingVersionedSuccessResponses},
 		{name: "mcp-admin", run: TestOpenAPIMCPAdminResponses},
 		{name: "agent-support", run: TestOpenAPIAgentSupportResponses},
