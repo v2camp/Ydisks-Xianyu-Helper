@@ -380,3 +380,40 @@ func TestStripToolMarkupDropsUnterminatedBlock(t *testing.T) {
 		t.Fatalf("未闭合块必须整段删除: %q", got)
 	}
 }
+
+// TestParseToolMarkupHalfWidthPipes 验证半角竖线写法的标记块同样可解析并清除正文残留。
+// 线上模型既有全角也有半角写法，两种形态必须同口径处理，否则半角参数会漏给买家。
+func TestParseToolMarkupHalfWidthPipes(t *testing.T) {
+	// raw 是半角竖线的完整工具调用块，前后带正文。
+	raw := "先查一下。\n<|｜DSML｜| calls>\n<|｜DSML｜| invoke name=\"item_get\">\n" +
+		"<|｜DSML｜| parameter name=\"item_id\" string=\"true\">1088</|｜DSML｜| parameter>\n" +
+		"</|｜DSML｜| invoke>\n</|｜DSML｜| calls>"
+	// calls、rest、found 分别是解析结果、剩余正文与结构性标记标志。
+	calls, rest, found := ParseToolMarkup(raw)
+	if !found || len(calls) != 1 {
+		t.Fatalf("半角标记应解析出一个调用: found=%v calls=%+v", found, calls)
+	}
+	if calls[0].Name != "item_get" || calls[0].Args["item_id"] != "1088" {
+		t.Fatalf("半角标记解析内容错误: %+v", calls[0])
+	}
+	if rest != "先查一下。" {
+		t.Fatalf("半角标记清除后的正文错误: %q", rest)
+	}
+}
+
+// TestStripToolMarkupHalfWidthAndSpecialTokens 验证半角标记 token 与 <|…|> 特殊 token 都被清除。
+// 这与运营线程净化的口径一致：买家可见正文里不允许出现任何模型控制 token。
+func TestStripToolMarkupHalfWidthAndSpecialTokens(t *testing.T) {
+	// raw 是含半角截断 token、半角标记块与特殊 token 的正文。
+	raw := "已核对<|｜DSML｜|>。\n<|｜DSML｜| calls><|｜DSML｜| invoke name=\"item_get\">" +
+		"<|｜DSML｜| parameter name=\"item_id\" string=\"true\">1088</|｜DSML｜| parameter></|｜DSML｜| invoke></|｜DSML｜| calls>" +
+		"\n<|endoftext|>结束"
+	// got 是清洗后的正文。
+	got := StripToolMarkup(raw)
+	if strings.Contains(got, "｜DSML｜") || strings.Contains(got, "endoftext") {
+		t.Fatalf("清洗后不得残留标记或特殊 token: %q", got)
+	}
+	if got != "已核对。\n\n结束" {
+		t.Fatalf("半角标记清洗结果错误: %q", got)
+	}
+}

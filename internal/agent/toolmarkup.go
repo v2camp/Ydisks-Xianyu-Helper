@@ -43,8 +43,9 @@ const (
 )
 
 // toolMarkupTagPattern 匹配一个完整的工具标记标签。
-// 全角竖线的个数按一个以上匹配，因为线上出现过「</｜｜｜DSML｜｜」这种多写一条竖线的畸形闭合。
-var toolMarkupTagPattern = regexp.MustCompile(`<(/?)\s*｜+｜DSML｜｜+\s*([A-Za-z_]*)([^>]*)>`)
+// 全角与半角竖线都接受：线上两种写法都出现过，只认全角会把半角标记及其参数漏给买家。
+// 竖线的个数按一个以上匹配，因为线上出现过「</｜｜｜DSML｜｜」这种多写一条竖线的畸形闭合。
+var toolMarkupTagPattern = regexp.MustCompile(`<(/?)\s*[｜|]+｜DSML｜[｜|]+\s*([A-Za-z_]*)([^>]*)>`)
 
 // toolMarkupAttrPattern 匹配标签上的 键="值" 形态属性。
 var toolMarkupAttrPattern = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([^"]*)"`)
@@ -57,11 +58,16 @@ var toolMarkupBlankLinePattern = regexp.MustCompile(`(?:\r?\n){3,}`)
 // 命中它说明模型确实想调用工具但正文被截断，必须报错而不是当答复返回。
 // 关键字按前缀匹配（cal / tool_c / inv / para），被截断到一半的标签名同样命中，
 // 失败方向是多报一次错并回落单次问答，而不是把半截标记漏给买家。
-var toolMarkupStructuralPattern = regexp.MustCompile(`<(/?)\s*｜+｜DSML｜｜+\s*(?:cal|tool_c|inv|para)`)
+var toolMarkupStructuralPattern = regexp.MustCompile(`<(/?)\s*[｜|]+｜DSML｜[｜|]+\s*(?:cal|tool_c|inv|para)`)
 
-// toolMarkupTokenPattern 匹配任何标记 token 本身（开头的全角竖线夹住关键字）。
+// toolMarkupTokenPattern 匹配任何标记 token 本身（开头的竖线夹住关键字），全角与半角同口径。
 // 它不要求后续存在 `>`：被截断的标记同样属于标记，必须从买家可见的正文里删除。
-var toolMarkupTokenPattern = regexp.MustCompile(`<(/?)\s*｜+｜DSML｜｜+`)
+var toolMarkupTokenPattern = regexp.MustCompile(`<(/?)\s*[｜|]+｜DSML｜[｜|]+`)
+
+// toolMarkupSpecialTokenPattern 匹配 <|…|> 形态的模型特殊 token（如 <|endoftext|>），
+// 与运营线程净化（internal/application/opschat/sanitize.go）保持同一口径。
+// 名字必须至少含一个字母：纯数字的 <|5|> 更像人工编号，保留它避免误删订单号与比较符号。
+var toolMarkupSpecialTokenPattern = regexp.MustCompile(`<\s*[｜|]+\s*[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*\s*[｜|]+\s*>`)
 
 // toolMarkupTag 是正文中一个工具标记标签的位置与解析结果。
 type toolMarkupTag struct {
@@ -119,6 +125,8 @@ func stripToolMarkupSpans(content string, spans []toolMarkupSpan) string {
 	text := removeToolMarkupSpans(content, spans)
 	// 缺少 `>` 的标记开头无法按标签识别，只能按 token 形态删除。
 	text = toolMarkupTokenPattern.ReplaceAllString(text, "")
+	// <|…|> 形态的特殊 token 不属于正文，按运营线程净化的同一口径删除。
+	text = toolMarkupSpecialTokenPattern.ReplaceAllString(text, "")
 	return normalizeToolMarkupText(text)
 }
 

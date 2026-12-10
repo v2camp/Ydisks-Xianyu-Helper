@@ -87,11 +87,11 @@ func (r *Replier) Generate(ctx context.Context, req engine.GenerateRequest) (str
 	if resolveErr != nil {
 		// 配置不可解析时按未启用处理：宁可不带工具答复，也不能凭未知档位运行工具回合。
 		r.logger.Warn("客服 Agent 配置解析失败，回落单次问答", "err", resolveErr)
-		return r.fallback.Generate(ctx, req)
+		return r.generateFallback(ctx, req)
 	}
 	if !enabled {
 		// 端口自认不可用（配置服务或归属解析未装配）时同样回落：零值 Session 会丢掉账号隔离。
-		return r.fallback.Generate(ctx, req)
+		return r.generateFallback(ctx, req)
 	}
 	// content、loopErr 分别是 Agent 循环的答复与失败原因。
 	content, loopErr := r.loop.Run(ctx, session, req)
@@ -99,5 +99,18 @@ func (r *Replier) Generate(ctx context.Context, req engine.GenerateRequest) (str
 		return content, nil
 	}
 	r.logger.Warn("客服 Agent 循环失败，回落单次问答", "err", loopErr)
-	return r.fallback.Generate(ctx, req)
+	return r.generateFallback(ctx, req)
+}
+
+// generateFallback 走单次问答并清洗正文里的模型工具标记。
+//
+// 回落路径不持有工具，但同一个模型仍可能以正文形式吐出原生调用标记；
+// 三条回落路线共用本方法，保证买家看到的正文口径与 Agent 循环一致。
+func (r *Replier) generateFallback(ctx context.Context, req engine.GenerateRequest) (string, error) {
+	// content、err 分别是回落生成器输出与失败原因；失败时原样返回，不伪造答复。
+	content, err := r.fallback.Generate(ctx, req)
+	if err != nil {
+		return content, err
+	}
+	return StripToolMarkup(content), nil
 }
