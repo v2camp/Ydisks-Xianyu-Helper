@@ -18,7 +18,7 @@ const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   OrderList: 40 * 1024,
   CardList: 45 * 1024,
   ItemList: 65 * 1024,
-  // Settings 页面承载基础设置、安全阀门与回归的对外 MCP 服务卡；发货 SLA 卡迁入后实测 35158 字节，预算上调到最近的 4KiB 边界。
+  // Settings 页面承载基础设置、安全阀门与回归的对外 MCP 服务卡；发货 SLA 卡折叠账号覆盖后实测 35795 字节，仍在上调后的 36KiB 预算内。
   Settings: 36 * 1024,
   // CustomerAgentPanel 是聊天抽屉内的客服配置面板：AI 总闸、接管范围、出站 MCP 工具与档位；实测 24710 字节。
   CustomerAgentPanel: 26 * 1024,
