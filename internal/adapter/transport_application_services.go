@@ -6,7 +6,6 @@ import (
 
 	adminapp "xianyu-go/internal/application/admin"
 	agentadminapp "xianyu-go/internal/application/agentadmin"
-	productprofileapp "xianyu-go/internal/application/productprofile"
 	analyticsapp "xianyu-go/internal/application/analytics"
 	automationapp "xianyu-go/internal/application/automation"
 	cardsapp "xianyu-go/internal/application/cards"
@@ -15,6 +14,7 @@ import (
 	keywordsapp "xianyu-go/internal/application/keywords"
 	mcpadminapp "xianyu-go/internal/application/mcpadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
+	productprofileapp "xianyu-go/internal/application/productprofile"
 	settingsapp "xianyu-go/internal/application/settings"
 )
 
