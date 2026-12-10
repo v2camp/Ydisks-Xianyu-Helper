@@ -182,7 +182,7 @@ export const AppContent: React.FC<AppContentProps> = ({
           ) : undefined}
         />
       );
-      case 'orders': return <OrderList isAdmin={isAdmin} />;
+      case 'orders': return <OrderList />;
       case 'cards': return <CardList />;
       case 'items': return <ItemList onConfigureDelivery={handleConfigureDelivery} publishSpecsEditor={PublishSpecsEditor} publishImagesEditor={PublishImagesEditor} />;
       case 'rules': return <Rules
