@@ -11,10 +11,13 @@ import (
 	"time"
 
 	"xianyu-go/internal/agent"
+	accountapp "xianyu-go/internal/application/account"
+	automationapp "xianyu-go/internal/application/automation"
 	opschatapp "xianyu-go/internal/application/opschat"
 	"xianyu-go/internal/capability"
 	composition "xianyu-go/internal/composition"
 	"xianyu-go/internal/db"
+	"xianyu-go/internal/mcp"
 	"xianyu-go/internal/toolkit"
 )
 
@@ -182,6 +185,10 @@ func TestOpsSystemPrompt(t *testing.T) {
 	if !strings.Contains(prompt, "2026-12-06") || !strings.Contains(prompt, "只读工具") || !strings.Contains(prompt, "propose_") || !strings.Contains(prompt, "status=succeeded") {
 		t.Fatalf("系统提示缺少日期、只读或提议约束: %q", prompt)
 	}
+	// 规则能力必须写进提示：模型要知道可以查规则、提议创建或更新，且不能删除规则。
+	if !strings.Contains(prompt, "自动化规则") || !strings.Contains(prompt, "rule_preview") || !strings.Contains(prompt, "删除只能由管理员") {
+		t.Fatalf("系统提示缺少自动化规则能力约束: %q", prompt)
+	}
 }
 
 // TestOpsToolSourceExposesProposalTools 验证裸写工具不暴露，提议工具带线程号调用端口。
@@ -330,5 +337,172 @@ func TestOpsAgentRunnerMapsBudgetExhaustion(t *testing.T) {
 	_, err := runner.Run(ctx, opschatapp.TurnInput{UserID: userID, ThreadID: 1})
 	if !errors.Is(err, opschatapp.ErrTurnBudgetExhausted) {
 		t.Fatalf("err = %v, want ErrTurnBudgetExhausted", err)
+	}
+}
+
+// opsRuleRegistry 构造只注册规则域的内存工具目录。
+// 它复用与 MCP 端点完全一致的规则工具声明，用于验证运营回合的规则工具投影。
+func opsRuleRegistry(t *testing.T) *toolkit.Registry {
+	t.Helper()
+	// registry 是待登记规则域工具的内存目录。
+	registry := toolkit.NewRegistry()
+	// rulePorts 是规则域端口投影；构造只要求规则服务非 nil，处理器在本测试中不会被调用。
+	rulePorts := newMCPRulePorts(composition.TransportPorts{AutomationRules: &automationapp.RuleService{}})
+	if rulePorts == nil {
+		t.Fatal("规则端口投影不应为 nil")
+	}
+	mcp.RegisterRuleTools(registry, rulePorts)
+	return registry
+}
+
+// TestOpsToolRegistryRegistersRuleDomain 验证运营共享工具目录登记规则域工具。
+// 运营 Agent 只能看到注册表内存在的工具，缺少登记时模型既无法查询规则也无法提议创建。
+func TestOpsToolRegistryRegistersRuleDomain(t *testing.T) {
+	// ports 是仅提供依赖判定所需服务的端口快照；规则服务提供规则域工具。
+	ports := composition.TransportPorts{
+		AccountSummaries: &accountapp.SummaryService{},
+		AccountRuntime:   &accountapp.RuntimeService{},
+		AutomationRules:  &automationapp.RuleService{},
+	}
+	// registry 是运营共享工具目录。
+	registry := newOpsToolRegistry(ports, context.Background())
+	if registry == nil {
+		t.Fatal("依赖齐备时应构造工具目录")
+	}
+	// name 是规则域必须登记的查询、预览、创建与更新工具名。
+	for _, name := range []string{"rule_list", "rule_preview", "rule_create", "rule_update"} {
+		// ok 是该规则工具是否已登记到运营工具目录。
+		if _, ok := registry.Lookup(name); !ok {
+			t.Fatalf("运营工具目录缺少 %s", name)
+		}
+	}
+	// def、ok 是 rule_preview 的定义与命中标志；只读白名单要求其登记为只读能力。
+	def, ok := registry.Lookup("rule_preview")
+	if !ok || def.Risk != capability.RiskRead {
+		t.Fatalf("rule_preview 应为只读工具: risk=%q ok=%v", def.Risk, ok)
+	}
+}
+
+// TestOpsToolSourceExposesRuleProposal 验证运营回合同时暴露规则只读工具与规则提议工具。
+// 删除与计数工具不进入运营白名单，避免模型绕过确认链路或做无意义统计。
+func TestOpsToolSourceExposesRuleProposal(t *testing.T) {
+	// proposal 是记录提议的替身。
+	proposal := &fakeProposalPort{}
+	// source 是绑定线程 7 的回合工具源。
+	source := newOpsTurnToolSource(opsRuleRegistry(t), 7, proposal)
+	// createOK 是 propose_rule_create 是否已投影为提议工具的标志。
+	if _, createOK := source.proposals["propose_rule_create"]; !createOK {
+		t.Fatal("缺少 propose_rule_create 提议工具")
+	}
+	// updateOK 是 propose_rule_update 是否已投影为提议工具的标志。
+	if _, updateOK := source.proposals["propose_rule_update"]; !updateOK {
+		t.Fatal("缺少 propose_rule_update 提议工具")
+	}
+	// listOK 是 rule_list 是否进入只读投影的标志。
+	if _, listOK := source.defs["rule_list"]; !listOK {
+		t.Fatal("缺少 rule_list 只读工具")
+	}
+	// previewOK 是 rule_preview 是否进入只读投影的标志。
+	if _, previewOK := source.defs["rule_preview"]; !previewOK {
+		t.Fatal("缺少 rule_preview 只读工具")
+	}
+	// deleteProposalOK 是规则删除是否被投影为提议工具的标志，期望为 false。
+	if _, deleteProposalOK := source.proposals["propose_rule_delete"]; deleteProposalOK {
+		t.Fatal("规则删除不得进入运营提议白名单")
+	}
+	// countsOK 是触发类型计数是否进入只读投影的标志，期望为 false。
+	if _, countsOK := source.defs["rule_trigger_counts"]; countsOK {
+		t.Fatal("触发类型计数不属于运营只读白名单")
+	}
+	// params 是 propose_rule_create 的入参 schema；actions 必须是对象数组，否则模型会提交字符串动作。
+	params := source.proposals["propose_rule_create"].JSONSchema()
+	// properties、propertiesOK 是入参属性映射与类型断言结果。
+	properties, propertiesOK := params["properties"].(map[string]any)
+	if !propertiesOK {
+		t.Fatalf("提议工具缺少入参声明: %+v", params)
+	}
+	// actionsProp、actionsOK 是 actions 入参声明与类型断言结果。
+	actionsProp, actionsOK := properties["actions"].(map[string]any)
+	// items、itemsOK 是 actions 的元素 schema 与类型断言结果。
+	items, itemsOK := actionsProp["items"].(map[string]any)
+	if !actionsOK || !itemsOK || items["type"] != "object" {
+		t.Fatalf("actions 必须声明为对象数组: %+v", properties["actions"])
+	}
+}
+
+// TestProposeRuleCreateRejectsUnknownKey 验证规则提议工具在提议前拒绝未声明键。
+// 严格校验保证审计参数不会夹带模型臆造的敏感键，也保证被拒绝的入参不产生待确认动作。
+func TestProposeRuleCreateRejectsUnknownKey(t *testing.T) {
+	// registry 是注册规则域工具的内存目录。
+	registry := opsRuleRegistry(t)
+	// def、ok 是真实 rule_create 工具定义与命中标志。
+	def, ok := registry.Lookup("rule_create")
+	if !ok {
+		t.Fatal("缺少 rule_create 工具定义")
+	}
+	// args 是夹带未声明键 cookie_secret 的规则创建入参。
+	args := map[string]any{
+		"account_id": "213683525", "trigger_type": "order_paid",
+		"actions":       []any{map[string]any{"action_type": "send_card", "card_id": float64(3)}},
+		"cookie_secret": "should-be-rejected",
+	}
+	// err 是严格校验未声明键的返回错误，必须非 nil。
+	if err := toolkit.ValidateArguments(def, args); err == nil {
+		t.Fatal("未声明键应被拒绝")
+	}
+	// proposal 是记录提议的替身。
+	proposal := &fakeProposalPort{}
+	// source 是绑定线程 7 的回合工具源。
+	source := newOpsTurnToolSource(registry, 7, proposal)
+	// valid 是不含未声明键的合法入参，用于证明拒绝原因就是未声明键。
+	valid := map[string]any{
+		"account_id": "213683525", "trigger_type": "order_paid",
+		"actions": []any{map[string]any{"action_type": "send_card", "card_id": float64(3)}},
+	}
+	// err 是合法入参的提议调用错误。
+	if _, err := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "propose_rule_create", Args: valid}); err != nil {
+		t.Fatalf("合法入参应提议成功: %v", err)
+	}
+	if len(proposal.inputs) != 1 || proposal.inputs[0].ToolName != "rule_create" || proposal.inputs[0].ThreadID != 7 {
+		t.Fatalf("提议输入不符: %+v", proposal.inputs)
+	}
+	// 夹带未声明键的提议必须拒绝，且不得触达提议端口。
+	if _, err := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "propose_rule_create", Args: args}); err == nil {
+		t.Fatal("未声明键的提议必须拒绝")
+	}
+	if len(proposal.inputs) != 1 {
+		t.Fatalf("被拒绝的提议不得触达端口，实际 %d 次", len(proposal.inputs))
+	}
+	// 字符串动作元素同样必须拒绝，避免模型退回旧的动作字符串形态。
+	// stringAction 是动作元素为字符串的入参。
+	stringAction := map[string]any{
+		"account_id": "213683525", "trigger_type": "order_paid",
+		"actions": []any{"send_card"},
+	}
+	// err 是非对象动作元素的提议调用错误，必须非 nil。
+	if _, err := source.Call(context.Background(), agent.Session{UserID: 7}, agent.ToolCall{Name: "propose_rule_create", Args: stringAction}); err == nil {
+		t.Fatal("非对象动作元素必须拒绝")
+	}
+}
+
+// TestOpsToolRegistrySkipsRuleDomainWithoutService 验证规则服务缺失时不注册规则域工具。
+// 投影器必须返回 nil 接口而不是 nil 指针，否则 nil 服务仍会注册出调用即崩溃的工具。
+func TestOpsToolRegistrySkipsRuleDomainWithoutService(t *testing.T) {
+	// ports 是缺少规则服务的端口快照。
+	ports := composition.TransportPorts{
+		AccountSummaries: &accountapp.SummaryService{},
+		AccountRuntime:   &accountapp.RuntimeService{},
+	}
+	// registry 是运营共享工具目录。
+	registry := newOpsToolRegistry(ports, context.Background())
+	if registry == nil {
+		t.Fatal("账号依赖齐备时应构造工具目录")
+	}
+	// name 是缺失规则服务时不应出现的规则工具名。
+	for _, name := range []string{"rule_list", "rule_preview", "rule_create", "rule_update"} {
+		// ok 是该规则工具是否意外登记进运营工具目录。
+		if _, ok := registry.Lookup(name); ok {
+			t.Fatalf("规则服务缺失时不得注册 %s", name)
+		}
 	}
 }

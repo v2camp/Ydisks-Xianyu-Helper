@@ -15,6 +15,7 @@ import (
 	automationapp "xianyu-go/internal/application/automation"
 
 	"xianyu-go/internal/capability"
+	"xianyu-go/internal/toolkit"
 )
 
 // ruleDTO 是自动化规则的非敏感视图，字段与应用层规则模型一一对应。
@@ -311,18 +312,26 @@ func decodeToolArguments(args Arguments, target any) error {
 	return nil
 }
 
-// RegisterRuleTools 注册自动化规则域全部工具。
+// RegisterRuleTools 保留 MCP 端点方法形态，转发到共享注册器实现。
+// p 是规则域应用用例端口，nil 时跳过注册以支持部分能力装配。
 func (e *Endpoint) RegisterRuleTools(p capability.RulePorts) {
+	RegisterRuleTools(e, p)
+}
+
+// RegisterRuleTools 把自动化规则域全部工具登记到任意注册器；MCP 端与运营 Agent 共用。
+// r 是工具注册器；p 是规则域应用用例端口，nil 时跳过注册以保持 fail-safe。
+func RegisterRuleTools(r toolkit.Registrar, p capability.RulePorts) {
 	if p == nil {
 		return
 	}
-	e.registerRuleQueryTools(p)
-	e.registerRuleWriteTools(p)
+	registerRuleQueryTools(r, p)
+	registerRuleWriteTools(r, p)
 }
 
 // registerRuleQueryTools 注册规则查询、统计与规范化预览工具。
-func (e *Endpoint) registerRuleQueryTools(p capability.RulePorts) {
-	e.RegisterTools(
+// r 是工具注册器，nil 时由具体实现自行忽略。
+func registerRuleQueryTools(r toolkit.Registrar, p capability.RulePorts) {
+	r.RegisterTools(
 		ToolDef{
 			Name: "rule_list",
 			Description: "分页查询自动化规则，并返回按触发类型统计的数量。可按账号、触发类型、启用状态与关键词过滤。" +
@@ -370,10 +379,11 @@ func (e *Endpoint) registerRuleQueryTools(p capability.RulePorts) {
 }
 
 // registerRuleWriteTools 注册规则 dry-run 预览、新建、编辑与删除工具。
-func (e *Endpoint) registerRuleWriteTools(p capability.RulePorts) {
+// r 是工具注册器，nil 时由具体实现自行忽略。
+func registerRuleWriteTools(r toolkit.Registrar, p capability.RulePorts) {
 	// draftArgs 是规则草稿的公共入参定义，预览、新建与编辑共用。
 	draftArgs := ruleDraftArgs()
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name: "rule_preview",
 			Description: "规范化 dry-run 预览：按 rule_list 相同的业务校验规则校验规则草稿并返回规范化结果，" +
