@@ -306,6 +306,18 @@ func buildRuntimeLifecycleCoordinator(infrastructure RuntimeInfrastructure, runt
 			return nil, fmt.Errorf("登记 AI 启用自检失败: %w", addErr)
 		}
 	}
+	// attributionProbe 是归因表断流探针；周期为 0 时返回 nil 表示显式关闭。
+	// 它把「埋点断了但没人知道」变成周期告警：两张归因表近 7 天都无新行即报警。
+	attributionProbe := engine.NewAttributionProbe(infrastructure.Store, infrastructure.Logger)
+	if attributionProbe != nil {
+		// addErr 是归因断流探针登记失败原因。
+		if addErr := lifecycleCoordinator.Add(lifecycle.NamedComponent{Name: "attribution-probe", Component: lifecycle.FuncComponent{
+			StartFunc: func(ctx context.Context) error { go attributionProbe.Run(ctx); return nil },
+			CloseFunc: attributionProbe.WaitContext,
+		}}); addErr != nil {
+			return nil, fmt.Errorf("登记归因断流探针失败: %w", addErr)
+		}
+	}
 	// backupSource 是卡密与自动化规则的只读投影；备份服务经它读取两份业务资产。
 	backupSource := adapter.NewBackupSource(infrastructure.Store)
 	// backupService 是定时备份服务；备份目录为空白时返回 nil，表示部署方未启用。
