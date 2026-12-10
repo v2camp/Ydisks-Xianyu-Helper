@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,6 +34,9 @@ type AIReadinessReport struct {
 	EnabledCookieIDs []string
 	// ScopeConfigured 表示 ai_scope_config 是否已写入；未写入时回落内置边界，不算阻断。
 	ScopeConfigured bool
+	// ScopeDrift 是线上边界配置与内置基线的差异说明；空表示无漂移。
+	// 只比较基线里存在的意图开关，线上多出的自定义意图不报。
+	ScopeDrift []string
 	// CredentialIssues 是凭据侧的阻断说明（未配置密钥、或配置无法读取）。
 	CredentialIssues []string
 }
@@ -91,6 +95,7 @@ func CheckAIReadinessWithProvider(ctx context.Context, store *db.Store, provider
 		return report, fmt.Errorf("读取 AI 边界配置失败: %w", err)
 	}
 	report.ScopeConfigured = strings.TrimSpace(raw) != ""
+	report.ScopeDrift = checkScopeDrift(raw)
 	// AI 模型密钥是全局单键，与账号数量无关：只按第一个启用账号读取一次，
 	// 避免账号数变全量后每次自检都刷出成百条 security_audit_logs。
 	if len(ids) > 0 {
@@ -119,6 +124,48 @@ func (r *AIReadinessReport) checkCredential(ctx context.Context, store *db.Store
 		r.CredentialIssues = append(r.CredentialIssues,
 			"未配置 ai_api_key，AI 回复会被静默跳过")
 	}
+}
+
+// checkScopeDrift 比较线上边界配置与内置基线的意图开关，返回人读差异说明。
+// raw 为空表示未配置边界、按内置运行，不算漂移；解析失败本身就是一条漂移（会静默回落内置）。
+// 只比较基线里存在的意图：线上多出的自定义意图是运营扩展，不报。
+func checkScopeDrift(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	// cfg 是解析后的边界配置结构；解析失败说明配置已损坏。
+	var cfg aiScopeConfig
+	// err 是边界配置的 JSON 解析失败原因。
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return []string{"边界配置无法解析，当前按内置边界运行"}
+	}
+	// live 是线上各意图的开关；id 是意图标识。
+	live := make(map[string]bool, len(cfg.Intents))
+	for _, intent := range cfg.Intents { // intent 是当前遍历到的线上意图配置。
+		live[intent.ID] = intent.AI
+	}
+	// drift 是累积的差异说明。
+	drift := make([]string, 0, 2)
+	for _, want := range BuiltinIntentDefaults() { // want 是基线的意图期望。
+		// allow、exists 是线上该意图的开关与是否存在。
+		allow, exists := live[want.ID]
+		if !exists {
+			drift = append(drift, fmt.Sprintf("缺少意图 %q（基线：%s）", want.ID, allowLabel(want.AllowAI)))
+			continue
+		}
+		if allow != want.AllowAI {
+			drift = append(drift, fmt.Sprintf("意图 %q 线上%s，基线%s", want.ID, allowLabel(allow), allowLabel(want.AllowAI)))
+		}
+	}
+	return drift
+}
+
+// allowLabel 把接管开关转成人读说明。
+func allowLabel(allow bool) string {
+	if allow {
+		return "允许接管"
+	}
+	return "不允许接管"
 }
 
 // AIReadinessProbe 周期执行 AI 启用链路自检，把「配了但没生效」从静默变成告警。
@@ -238,9 +285,13 @@ func (p *AIReadinessProbe) check(ctx context.Context) {
 		if !report.ScopeConfigured {
 			p.logger.Info("AI 已启用但未配置边界（ai_scope_config），当前使用内置边界", "accounts", len(report.EnabledCookieIDs))
 		}
+		if len(report.ScopeDrift) > 0 {
+			p.logger.Warn("AI 边界配置与内置基线不一致", "drift", report.ScopeDrift)
+		}
 		return
 	}
-	p.logger.Warn("AI 启用链路自检未通过", "enabled_accounts", len(report.EnabledCookieIDs), "problems", report.Problems())
+	p.logger.Warn("AI 启用链路自检未通过", "enabled_accounts", len(report.EnabledCookieIDs),
+		"problems", report.Problems(), "scope_drift", report.ScopeDrift)
 }
 
 // WaitContext 在 ctx 约束内等待自检循环退出；探针未装配时立即返回。

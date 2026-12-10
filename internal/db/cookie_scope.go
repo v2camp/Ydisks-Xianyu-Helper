@@ -377,3 +377,40 @@ func (c *Cookies) GetCookieMetadata(ctx context.Context, cookieID string) (strin
 	}
 	return metadata, nil
 }
+
+// SyncTarget 是周期同步所需的最小账号视图：只含归属与账号标识，不含任何凭证。
+type SyncTarget struct {
+	// UserID 是账号所属的本地用户 ID，同步用例按它限定数据范围。
+	UserID int64
+	// CookieID 是闲鱼账号的稳定标识。
+	CookieID string
+}
+
+// ListEnabledSyncTargets 返回所有启用账号的同步目标。
+// 与 ListEnabledRuntimeCredentials 同源过滤，但只选归属与标识，不解密 Cookie 也不读 metadata，
+// 因此可用于不需要账号运行时的后台调度。
+func (c *Cookies) ListEnabledSyncTargets(ctx context.Context) ([]SyncTarget, error) {
+	// rows 是按启用状态过滤后只含账号标识与归属的查询结果集。
+	rows, err := c.DB.QueryContext(ctx, `
+		SELECT c.id, c.user_id
+		FROM cookies c
+		LEFT JOIN cookie_status cs ON cs.cookie_id = c.id
+		WHERE COALESCE(cs.enabled, 1) <> 0
+		ORDER BY c.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	// targets 保存本轮需要同步的账号目标集合。
+	targets := make([]SyncTarget, 0)
+	for rows.Next() {
+		// target 保存当前行的账号标识与归属。
+		var target SyncTarget
+		// scanErr 表示当前行无法映射到 SyncTarget 的原因。
+		if scanErr := rows.Scan(&target.CookieID, &target.UserID); scanErr != nil {
+			return nil, scanErr
+		}
+		targets = append(targets, target)
+	}
+	return targets, rows.Err()
+}

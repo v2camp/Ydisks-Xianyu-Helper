@@ -221,12 +221,9 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 	if qqbotErr := addQQBotGatewayComponent(lifecycleCoordinator, infrastructure, services.TransportPorts(), databaseHealth.Ping); qqbotErr != nil {
 		return Runtime{}, qqbotErr
 	}
-	// component 是应用服务返回的 worker 生命周期组件，由协调器而非 Server 登记。
-	for _, component := range services.LifecycleComponents() {
-		// addErr 是应用 worker 组件登记失败原因。
-		if addErr := lifecycleCoordinator.Add(component); addErr != nil {
-			return Runtime{}, fmt.Errorf("登记应用 worker 生命周期组件 %q 失败: %w", component.Name, addErr)
-		}
+	// 应用 worker 与商品周期同步组件统一由协调器拥有，抽成独立函数以保持 BuildRuntime 可读。
+	if workerErr := registerApplicationWorkers(lifecycleCoordinator, services, infrastructure.Store, infrastructure.Logger); workerErr != nil {
+		return Runtime{}, workerErr
 	}
 	return Runtime{HTTPServer: httpServer, Lifecycle: lifecycleCoordinator, MCPEndpoint: mcpEndpoint}, nil
 }
