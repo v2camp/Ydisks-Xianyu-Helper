@@ -54,6 +54,8 @@ type Store struct {
 	OpsThreads *OpsThreadStore
 	// OpsTurnLogs 保存运营 Agent 回合埋点。
 	OpsTurnLogs *OpsTurnLogStore
+	// ProductProfiles 保存以卡券为锚的货品档案与货架商品绑定。
+	ProductProfiles *ProductProfiles
 
 	credentialMu    sync.Mutex
 	credentialLocks map[string]*credentialLockEntry
@@ -121,6 +123,7 @@ func NewStore(db *sql.DB, dialect Dialect) *Store {
 		OpsChat:           &OpsChatStore{DB: db, Dialect: dialect},
 		OpsThreads:        &OpsThreadStore{DB: db, Dialect: dialect},
 		OpsTurnLogs:       &OpsTurnLogStore{DB: db, Dialect: dialect},
+		ProductProfiles:   &ProductProfiles{DB: db, Dialect: dialect},
 		credentialLocks:   make(map[string]*credentialLockEntry),
 	}
 }
