@@ -23,10 +23,10 @@ func TestDefaultScopeIntentSwitches(t *testing.T) {
 	}
 	// got 是内置边界实际编译出的开关表，键为意图 id。
 	got := make(map[string]bool, len(defaultScope.intents))
-	for _, intent := range defaultScope.intents {
+	for _, intent := range defaultScope.intents { // intent 是当前遍历到的编译后意图。
 		got[intent.id] = intent.allowAI
 	}
-	for id, allow := range want {
+	for id, allow := range want { // id 与 allow 是期望表里的意图 id 与其是否允许接管。
 		// value 是该意图在内置边界中的实际开关；ok 表示意图是否存在。
 		value, ok := got[id]
 		if !ok {
