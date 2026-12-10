@@ -154,8 +154,9 @@ export const OpsMessageList: React.FC<OpsMessageListProps> = ({
               : undefined;
             // copied 表示该条 Agent 回复刚刚复制成功。
             const copied = copiedId === message.id;
-            // content 是净化掉模型工具标记后的正文；历史脏数据在这里被兜底清洗。
-            const content = sanitizeOpsContent(message.content);
+            // 只有 Agent 回复可能带模型工具标记；管理员与系统消息可能是人工粘贴的日志原文。
+            // content 是 Agent 回复净化后的正文，非 Agent 消息保持原文。
+            const content = message.actor === 'agent' ? sanitizeOpsContent(message.content) : message.content;
             return (
               <div key={message.id} className="space-y-2">
                 {message.actor === 'agent' ? (

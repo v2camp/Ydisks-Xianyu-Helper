@@ -39,6 +39,8 @@ type Thread struct {
 	LastMessageAt int64
 	// LastMessagePreview 是最近消息的截断预览。
 	LastMessagePreview string
+	// LastMessageActor 是最近消息的发言方；空串表示仓储未提供，按非 Agent 处理。
+	LastMessageActor string
 }
 
 // ThreadMessage 是线程消息应用模型。
@@ -213,7 +215,19 @@ func (s *ThreadService) Threads(ctx context.Context, userID int64, limit int) ([
 	if limit <= 0 {
 		limit = defaultThreadListLimit
 	}
-	return s.repository.ListThreads(ctx, userID, limit)
+	// threads、err 是用户线程列表与读取错误。
+	threads, err := s.repository.ListThreads(ctx, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	// 预览是历史行原始正文的截断，只有 Agent 回复可能带模型工具标记；
+	// 管理员与系统消息可能是人工粘贴的日志原文，必须保持不动。
+	for index := range threads {
+		if threads[index].LastMessageActor == "agent" {
+			threads[index].LastMessagePreview = SanitizeContent(threads[index].LastMessagePreview)
+		}
+	}
+	return threads, nil
 }
 
 // Messages 读取指定线程的消息页；线程不属于当前用户时返回 ErrThreadNotFound。
@@ -230,10 +244,13 @@ func (s *ThreadService) Messages(ctx context.Context, userID, threadID, beforeID
 	if err != nil {
 		return ThreadMessagePage{}, err
 	}
-	// 历史行可能存着未清洗的模型工具标记，读取侧统一净化，
-	// 既覆盖写入侧修复前落库的脏数据，也保证新旧行的展示口径一致。
+	// 历史行可能存着未清洗的模型工具标记，读取侧只净化 Agent 回复：
+	// 既覆盖写入侧修复前落库的脏数据，也不会改写管理员粘贴的含标记日志，
+	// 保证界面与数据库原文一致。
 	for index := range page.Messages {
-		page.Messages[index].Content = SanitizeContent(page.Messages[index].Content)
+		if page.Messages[index].Actor == "agent" {
+			page.Messages[index].Content = SanitizeContent(page.Messages[index].Content)
+		}
 	}
 	return page, nil
 }

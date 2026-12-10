@@ -71,3 +71,37 @@ func TestOpsThreadListMessagesEnforcesOwnership(t *testing.T) {
 		t.Fatalf("跨用户读取消息应失败")
 	}
 }
+
+// TestOpsThreadListThreadsReportsLastMessageActor 验证线程列表带回末条消息的发言方，
+// 应用层据此只净化 Agent 预览，而不改写管理员消息。
+func TestOpsThreadListThreadsReportsLastMessageActor(t *testing.T) {
+	// store 是本次测试使用的 SQLite 线程仓储。
+	store := newOpsThreadTestStore(t)
+	// ctx 是测试用例统一的上下文。
+	ctx := context.Background()
+	// thread、err 是创建的线程与失败原因。
+	thread, err := store.GetOrCreateThread(ctx, 7, "2026-12-06", 1000)
+	if err != nil {
+		t.Fatalf("创建线程失败: %v", err)
+	}
+	// 先写管理员消息，再写 Agent 回复，末条发言方应为 agent。
+	for _, actor := range []string{"admin", "agent"} {
+		// appendErr 是当前发言方消息的写入错误。
+		if _, _, appendErr := store.AppendMessage(ctx, OpsThreadMessage{
+			ThreadID: thread.ID, Actor: actor, SourceChannel: "web", Direction: "outbound", Content: actor + " 的消息", Status: "sent",
+		}, 2000); appendErr != nil {
+			t.Fatalf("写入 %s 消息失败: %v", actor, appendErr)
+		}
+	}
+	// threads、err 是线程列表与读取错误。
+	threads, err := store.ListThreads(ctx, 7, 10)
+	if err != nil {
+		t.Fatalf("读取线程列表失败: %v", err)
+	}
+	if len(threads) != 1 {
+		t.Fatalf("线程条数异常: %+v", threads)
+	}
+	if threads[0].LastMessageActor != "agent" {
+		t.Fatalf("末条发言方应为 agent，实际=%q", threads[0].LastMessageActor)
+	}
+}

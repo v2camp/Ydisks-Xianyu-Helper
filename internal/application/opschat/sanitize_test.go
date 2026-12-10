@@ -149,3 +149,95 @@ func TestMessagesSanitizesHistoricalRows(t *testing.T) {
 		t.Fatalf("历史脏行未净化: %q", got)
 	}
 }
+
+// TestSanitizeContentKeepsNumericSpecialToken 验证纯数字的 <|5|> 不会被当成特殊 token 误删。
+func TestSanitizeContentKeepsNumericSpecialToken(t *testing.T) {
+	// raw 是含纯数字尖括号片段与比较符号的正文。
+	raw := "编号 <|5|> 与阈值 <|9|> 都要保留，比较 3<4 也不能变。"
+	// got 是净化后的正文，应与原文一致。
+	if got := SanitizeContent(raw); got != raw {
+		t.Fatalf("纯数字片段被误删: %q", got)
+	}
+}
+
+// TestThreadsSanitizesAgentPreview 验证末条为含标记的 agent 消息时线程预览被净化。
+func TestThreadsSanitizesAgentPreview(t *testing.T) {
+	// repository 是末条预览来自 agent 脏消息的内存仓储。
+	repository := &fakeThreadRepository{threads: []Thread{{
+		ID: 1, UserID: 7, ThreadDate: "2026-12-01", LastMessageAt: 1000,
+		LastMessagePreview: "已核对。<｜｜DSML｜｜ calls>", LastMessageActor: "agent",
+	}}}
+	// service 是只读线程服务。
+	service := NewThreadService(repository, nil)
+	// threads、err 是线程列表与读取错误。
+	threads, err := service.Threads(context.Background(), 7, 10)
+	if err != nil {
+		t.Fatalf("读取线程失败: %v", err)
+	}
+	if len(threads) != 1 {
+		t.Fatalf("线程条数异常: %+v", threads)
+	}
+	// got 是返回给前端的线程预览。
+	if got := threads[0].LastMessagePreview; strings.Contains(got, "｜DSML｜") {
+		t.Fatalf("线程预览仍含标记: %q", got)
+	}
+}
+
+// TestThreadsKeepsAdminPreview 验证管理员消息的预览保持原文，不被净化改写。
+func TestThreadsKeepsAdminPreview(t *testing.T) {
+	// preview 是管理员粘贴的含标记日志片段。
+	preview := "日志片段 <｜｜DSML｜｜ calls>"
+	// repository 是末条预览来自 admin 消息的内存仓储。
+	repository := &fakeThreadRepository{threads: []Thread{{
+		ID: 1, UserID: 7, ThreadDate: "2026-12-01", LastMessageAt: 1000,
+		LastMessagePreview: preview, LastMessageActor: "admin",
+	}}}
+	// service 是只读线程服务。
+	service := NewThreadService(repository, nil)
+	// threads、err 是线程列表与读取错误。
+	threads, err := service.Threads(context.Background(), 7, 10)
+	if err != nil {
+		t.Fatalf("读取线程失败: %v", err)
+	}
+	if threads[0].LastMessagePreview != preview {
+		t.Fatalf("管理员预览被改写: %q", threads[0].LastMessagePreview)
+	}
+}
+
+// TestMessagesKeepsNonAgentMarkup 验证读取侧只净化 agent 消息，管理员与系统消息保持原文。
+func TestMessagesKeepsNonAgentMarkup(t *testing.T) {
+	// adminContent 是管理员粘贴的含标记日志原文。
+	adminContent := "我来贴一段日志：<｜｜DSML｜｜ calls>"
+	// repository 是混有 admin、system 与 agent 消息的内存仓储。
+	repository := &fakeThreadRepository{
+		threads: []Thread{{ID: 1, UserID: 7, ThreadDate: "2026-12-01"}},
+		messages: []ThreadMessage{
+			{ID: 10, ThreadID: 1, Actor: "agent", SourceChannel: "web", Direction: "outbound", Content: dirtyReply, Status: "sent"},
+			{ID: 11, ThreadID: 1, Actor: "admin", SourceChannel: "web", Direction: "inbound", Content: adminContent, Status: "sent"},
+			{ID: 12, ThreadID: 1, Actor: "system", SourceChannel: "web", Direction: "outbound", Content: adminContent, Status: "failed"},
+		},
+		nextID: 12,
+	}
+	// service 是只读线程服务。
+	service := NewThreadService(repository, nil)
+	// page、err 是读取到的消息页与错误。
+	page, err := service.Messages(context.Background(), 7, 1, 0, 10)
+	if err != nil {
+		t.Fatalf("读取消息失败: %v", err)
+	}
+	if len(page.Messages) != 3 {
+		t.Fatalf("消息条数异常: %+v", page.Messages)
+	}
+	// got 是 Agent 消息的正文，必须已经被净化。
+	if got := page.Messages[0].Content; got == dirtyReply {
+		t.Fatalf("agent 消息未净化: %q", got)
+	}
+	// got 是管理员消息的正文，必须与原文逐字一致。
+	if got := page.Messages[1].Content; got != adminContent {
+		t.Fatalf("管理员消息被改写: %q", got)
+	}
+	// got 是系统消息的正文，同样保持原文。
+	if got := page.Messages[2].Content; got != adminContent {
+		t.Fatalf("系统消息被改写: %q", got)
+	}
+}

@@ -29,6 +29,12 @@ describe('sanitizeOpsContent', /* 当前测试组验证运营消息净化的标�
     expect(sanitizeOpsContent(raw)).toBe(raw);
   });
 
+  test('纯数字尖括号片段与比较符号不被误删', /* 当前测试验证特殊 token 正则不会误伤编号与比较符号。 */ () => {
+    // raw 是含纯数字尖括号片段与比较符号的正文。
+    const raw = '编号 <|5|> 与阈值 <|9|> 都要保留，比较 3<4 也不能变。';
+    expect(sanitizeOpsContent(raw)).toBe(raw);
+  });
+
   test('净化结果幂等', /* 当前测试验证重复净化不再变化。 */ () => {
     // raw 是同时含块、特殊 token 与正常正文的脏回复。
     const raw = '已核对。\n\n\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="item_get">\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>\n<|endoftext|>\n结果：3 条待处理。';

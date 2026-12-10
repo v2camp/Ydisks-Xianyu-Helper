@@ -22,8 +22,12 @@ const MARKUP_TAG_PATTERN = /<\s*\/?\s*[｜|]+\s*｜DSML｜\s*[｜|]+[^>\n]*>/gi;
 /** MARKUP_RESIDUE_PATTERN 匹配被截断的标记开头，并吞掉紧随其后的半截标签名。 */
 const MARKUP_RESIDUE_PATTERN = /<\s*\/?\s*[｜|]+\s*｜DSML｜\s*[｜|]+[ \t]*[A-Za-z_]*/gi;
 
-/** SPECIAL_TOKEN_PATTERN 匹配 <|…|> 形态的特殊 token，例如 <|endoftext|>。 */
-const SPECIAL_TOKEN_PATTERN = /<\s*[｜|]+\s*[A-Za-z0-9_]{1,64}\s*[｜|]+\s*>/gi;
+/**
+ * SPECIAL_TOKEN_PATTERN 匹配 <|…|> 形态的特殊 token，例如 <|endoftext|>。
+ * 名字必须至少含一个 ASCII 字母：纯数字的 <|5|> 更像人工编号，
+ * 保留它可以避免把编号与阈值比较符号误删。
+ */
+const SPECIAL_TOKEN_PATTERN = /<\s*[｜|]+\s*[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*\s*[｜|]+\s*>/gi;
 
 /** BLANK_LINE_PATTERN 匹配三个及以上连续换行，用于把多余空行压成一个空行。 */
 const BLANK_LINE_PATTERN = /(?:\r?\n){3,}/g;

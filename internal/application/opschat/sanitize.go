@@ -34,8 +34,9 @@ var (
 	sanitizeMarkupResiduePattern = regexp.MustCompile(`(?i)<\s*/?\s*[｜|]+\s*｜DSML｜\s*[｜|]+[ \t]*[A-Za-z_]*`)
 
 	// sanitizeSpecialTokenPattern 匹配 <|…|> 形态的特殊 token，例如 <|endoftext|>。
-	// 名字限定为字母数字下划线且长度有限，避免误删正文里的比较符号。
-	sanitizeSpecialTokenPattern = regexp.MustCompile(`<\s*[｜|]+\s*[A-Za-z0-9_]{1,64}\s*[｜|]+\s*>`)
+	// 名字必须是字母数字下划线且至少含一个字母：纯数字的 <|5|> 更像人工编号，
+	// 保留它可以避免把订单编号与阈值比较符号误删。
+	sanitizeSpecialTokenPattern = regexp.MustCompile(`<\s*[｜|]+\s*[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_]*\s*[｜|]+\s*>`)
 
 	// sanitizeBlankLinePattern 匹配三个及以上连续换行，用于把多余空行压成一个空行。
 	sanitizeBlankLinePattern = regexp.MustCompile(`(?:\r?\n){3,}`)

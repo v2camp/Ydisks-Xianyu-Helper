@@ -246,6 +246,7 @@ func opsThreadFromDatabase(row db.OpsThread) opschatapp.Thread {
 	return opschatapp.Thread{
 		ID: row.ID, UserID: row.UserID, ThreadDate: row.ThreadDate, Title: row.Title,
 		LastMessageAt: row.LastMessageAt, LastMessagePreview: row.LastMessagePreview,
+		LastMessageActor: row.LastMessageActor,
 	}
 }
 

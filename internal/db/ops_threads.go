@@ -26,6 +26,8 @@ type OpsThread struct {
 	LastMessageAt int64
 	// LastMessagePreview 是最近消息的截断预览。
 	LastMessagePreview string
+	// LastMessageActor 是最近消息的发言方；仅列表查询填充，其余读取为空串。
+	LastMessageActor string
 	// CreatedAt 是线程创建时间（Unix 毫秒）。
 	CreatedAt int64
 	// UpdatedAt 是线程最近更新时间（Unix 毫秒）。
@@ -251,8 +253,12 @@ func (s *OpsThreadStore) ListThreads(ctx context.Context, userID int64, limit in
 		limit = 30
 	}
 	// rows、err 是线程列表查询结果与失败原因。
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,user_id,thread_date,title,last_message_at,last_message_preview,created_at,updated_at
-		FROM ops_threads WHERE user_id=? ORDER BY last_message_at DESC,id DESC LIMIT ?`, userID, limit)
+	// 末条发言方用相关子查询随列表一起取出：应用层据此判断预览是否来自 Agent，
+	// 从而只净化模型回复，不改写管理员粘贴的日志原文（不需要新增表结构）。
+	rows, err := s.DB.QueryContext(ctx, `SELECT t.id,t.user_id,t.thread_date,t.title,t.last_message_at,t.last_message_preview,
+		COALESCE((SELECT m.actor FROM ops_thread_messages m WHERE m.thread_id=t.id ORDER BY m.id DESC LIMIT 1),'') AS last_message_actor,
+		t.created_at,t.updated_at
+		FROM ops_threads t WHERE t.user_id=? ORDER BY t.last_message_at DESC,t.id DESC LIMIT ?`, userID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("查询运营线程失败: %w", err)
 	}
@@ -264,7 +270,7 @@ func (s *OpsThreadStore) ListThreads(ctx context.Context, userID int64, limit in
 		var thread OpsThread
 		// scanErr 是当前行扫描错误。
 		if scanErr := rows.Scan(&thread.ID, &thread.UserID, &thread.ThreadDate, &thread.Title, &thread.LastMessageAt,
-			&thread.LastMessagePreview, &thread.CreatedAt, &thread.UpdatedAt); scanErr != nil {
+			&thread.LastMessagePreview, &thread.LastMessageActor, &thread.CreatedAt, &thread.UpdatedAt); scanErr != nil {
 			return nil, scanErr
 		}
 		threads = append(threads, thread)
