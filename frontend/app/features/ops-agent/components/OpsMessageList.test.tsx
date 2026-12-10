@@ -61,6 +61,23 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、卡片关联�
     expect(screen.getByText('**不渲染**')).toBeTruthy();
   });
 
+  test('Agent 消息里的指标表格渲染为表格而非竖线原文', /* 当前测试复现线上截图：运营 Agent 输出 GFM 表格时竖线必须被解析。 */ () => {
+    // tableText 是含段落与指标表格的 Agent 回复正文。
+    const tableText = '今日已实现（12-10，截至约 20:20）\n| 指标 | 值 |\n|---|---|\n| 订单 | 17 单 |\n| 收益 | **29.30 元** |';
+    // tableAgent 是输出指标表格的 Agent 消息。
+    const tableAgent: OpsThreadMessageView = { id: 6, threadId: 1, actor: 'agent', content: tableText, status: 'sent', pendingActionId: 0, createdAt: 3 };
+    // tableAdmin 是管理员粘贴的同类原文，必须保留纯文本。
+    const tableAdmin: OpsThreadMessageView = { id: 7, threadId: 1, actor: 'admin', content: '| 指标 | 值 |\n|---|---|', status: 'sent', pendingActionId: 0, createdAt: 4 };
+    // container 是渲染结果容器。
+    const { container } = render(
+      <OpsMessageList messages={[tableAgent, tableAdmin]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect(container.querySelectorAll('table')).toHaveLength(1);
+    expect(screen.getByText('指标').tagName).toBe('TH');
+    expect(screen.getByText('29.30 元').tagName).toBe('STRONG');
+    expect(screen.getByTestId('ops-message-admin').textContent).toContain('| 指标 | 值 |');
+  });
+
   test('Agent 回复可一键复制并给出成功反馈', /* 当前测试验证复制按钮写入剪贴板后切换为已复制。 */ async () => {
     // writeText 是剪贴板替身，用于断言复制内容。
     const writeText = vi.fn().mockResolvedValue(undefined);
