@@ -214,3 +214,50 @@ func TestReplierUsesDefaultFallbackGenerator(t *testing.T) {
 		t.Fatalf("未注入回落生成器时应使用 engine 默认实现: %T", replier.fallback)
 	}
 }
+
+// TestReplierStripsToolMarkupFromFallback 验证回落单次问答的正文同样经过工具标记清洗。
+//
+// 回落路径不持有工具，但同一个模型仍可能把原生调用标记写进正文；若不清洗，
+// 标记与其参数会直接发给买家。三条回落路径共用同一清洗口径。
+func TestReplierStripsToolMarkupFromFallback(t *testing.T) {
+	// raw 是回落生成器返回的含标记正文。
+	raw := "已核对。\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">\n" +
+		"<｜｜DSML｜｜ parameter name=\"item_id\" string=\"true\">1088</｜｜DSML｜｜ parameter>\n" +
+		"</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	// resolveFailSessions 是配置读取失败的会话解析端口替身。
+	resolveFailSessions := enabledSessions()
+	resolveFailSessions.resolveErr = errors.New("配置读取失败")
+	// disabledSessions 是账号未启用的会话解析端口替身。
+	disabledSessions := enabledSessions()
+	disabledSessions.enabled = false
+	// cases 是三条回落路径：解析失败、未启用与循环失败。
+	cases := []struct {
+		// name 是场景名称。
+		name string
+		// sessions 是该场景的会话解析端口替身。
+		sessions *scriptedSessions
+		// model 是该场景的模型替身。
+		model ModelClient
+	}{
+		{name: "配置解析失败", sessions: resolveFailSessions, model: &scriptedModel{}},
+		{name: "账号未启用", sessions: disabledSessions, model: &scriptedModel{}},
+		{name: "循环失败", sessions: enabledSessions(), model: &scriptedModel{stepErr: errors.New("模型不可用")}},
+	}
+	// current 是当前待验证的场景。
+	for _, current := range cases {
+		// loop 是当前场景使用的循环。
+		loop, _ := newTestLoop(t, current.model, Budget{})
+		// fallback 是返回含标记正文的回落生成器替身。
+		fallback := &fakeGenerator{content: raw}
+		// replier 是当前场景的适配器。
+		replier := mustReplier(t, loop, current.sessions, fallback)
+		// got、err 分别是适配器输出与失败原因。
+		got, err := replier.Generate(context.Background(), request())
+		if err != nil {
+			t.Fatalf("场景[%s]回落不应失败: %v", current.name, err)
+		}
+		if got != "已核对。" {
+			t.Fatalf("场景[%s]回落正文必须清洗工具标记: %q", current.name, got)
+		}
+	}
+}

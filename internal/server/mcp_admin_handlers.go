@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -9,10 +10,12 @@ import (
 	"xianyu-go/internal/auth"
 )
 
-// mcpTierSettingsDTO 是三档工具开放状态的 API 模型，只含非敏感开关。
+// mcpTierSettingsDTO 是四档工具开放状态的 API 模型，只含非敏感开关。
 type mcpTierSettingsDTO struct {
 	// Core 表示核心档是否开放。
 	Core bool `json:"core"`
+	// Publish 表示发布档（上架族）是否开放。
+	Publish bool `json:"publish"`
 	// Optional 表示按需档是否开放。
 	Optional bool `json:"optional"`
 	// Restricted 表示受限档是否开放。
@@ -25,7 +28,7 @@ type mcpStatusResponse struct {
 	Enabled bool `json:"enabled"`
 	// AllowNonLoopback 表示是否显式放行非本机来源访问 /mcp。
 	AllowNonLoopback bool `json:"allow_non_loopback"`
-	// Tiers 是三档工具开放状态。
+	// Tiers 是四档工具开放状态。
 	Tiers mcpTierSettingsDTO `json:"tiers"`
 	// HasToken 表示当前是否存在持久化令牌（含宽限期内旧令牌）。
 	HasToken bool `json:"has_token"`
@@ -48,14 +51,27 @@ type mcpTokenResponse struct {
 	Token string `json:"token"`
 }
 
+// mcpTierSettingsRequestDTO 是档位更新的请求模型：发布档为三态，缺省表示本次不修改。
+// 发布档独立成档晚于其他三档，旧客户端请求体没有该字段，若按布尔零值解码会把它静默关闭。
+type mcpTierSettingsRequestDTO struct {
+	// Core 表示核心档是否开放。
+	Core bool `json:"core"`
+	// Publish 为 nil 表示沿用已保存值；true/false 才覆盖发布档开关。
+	Publish *bool `json:"publish"`
+	// Optional 表示按需档是否开放。
+	Optional bool `json:"optional"`
+	// Restricted 表示受限档是否开放。
+	Restricted bool `json:"restricted"`
+}
+
 // mcpSettingsUpdateRequest 是 MCP 启用开关与网络策略的更新请求 DTO。
 type mcpSettingsUpdateRequest struct {
 	// Enabled 是更新后的启用状态。
 	Enabled bool `json:"enabled"`
 	// AllowNonLoopback 是更新后的非本机访问策略。
 	AllowNonLoopback bool `json:"allow_non_loopback"`
-	// Tiers 是更新后的三档工具开放状态。
-	Tiers mcpTierSettingsDTO `json:"tiers"`
+	// Tiers 是更新后的四档工具开放状态。
+	Tiers mcpTierSettingsRequestDTO `json:"tiers"`
 }
 
 // mcpAuditEntryResponse 是单条调用审计的具名响应 DTO；参数已是白名单脱敏摘要。
@@ -127,7 +143,8 @@ func (s *Server) mcpStatus(w http.ResponseWriter, r *http.Request) {
 		Enabled:          status.Enabled,
 		AllowNonLoopback: status.AllowNonLoopback,
 		Tiers: mcpTierSettingsDTO{
-			Core: status.Tiers.Core, Optional: status.Tiers.Optional, Restricted: status.Tiers.Restricted,
+			Core: status.Tiers.Core, Publish: status.Tiers.Publish,
+			Optional: status.Tiers.Optional, Restricted: status.Tiers.Restricted,
 		},
 		HasToken:               status.Token.HasCurrent || status.Token.HasPrevious,
 		TokenCreatedAt:         status.Token.CurrentCreatedAt,
@@ -168,17 +185,44 @@ func (s *Server) mcpUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "请求体格式错误")
 		return
 	}
+	// tiers、tierErr 是解析后的四档开关与解析失败原因。
+	tiers, tierErr := s.resolveTierUpdate(r.Context(), payload.Tiers)
+	if tierErr != nil {
+		// 发布档缺省时状态读取失败必须整体拒绝：回落默认值会把已关闭的发布档重新打开。
+		writeErr(w, http.StatusInternalServerError, "读取 MCP 设置失败，已拒绝保存")
+		return
+	}
 	// updateErr 是保存启用开关与网络策略的错误。
 	if updateErr := s.mcpAdminApplication().UpdateSettings(r.Context(), mcpadminapp.SettingsUpdate{
 		Enabled: payload.Enabled, AllowNonLoopback: payload.AllowNonLoopback,
-		Tiers: mcpadminapp.TierSettings{
-			Core: payload.Tiers.Core, Optional: payload.Tiers.Optional, Restricted: payload.Tiers.Restricted,
-		},
+		Tiers: tiers,
 	}); updateErr != nil {
 		writeErr(w, http.StatusInternalServerError, "保存 MCP 设置失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, operationResponse{Success: true})
+}
+
+// resolveTierUpdate 把请求档位解析为待写入的四档开关。
+// 发布档缺省时沿用已保存值：旧客户端请求体没有 publish 字段，不能把「未携带」当成「显式关闭」。
+// 已保存值读取失败时返回错误而不是回落 true：回落会把用户已关闭的发布档重新打开，
+// 这类「读不到就当作默认开放」的写路径必须在保存前整体拒绝。
+func (s *Server) resolveTierUpdate(ctx context.Context, request mcpTierSettingsRequestDTO) (mcpadminapp.TierSettings, error) {
+	// tiers 是请求显式给出的三档开关；发布档稍后按三态补全。
+	tiers := mcpadminapp.TierSettings{
+		Core: request.Core, Optional: request.Optional, Restricted: request.Restricted,
+	}
+	if request.Publish != nil {
+		tiers.Publish = *request.Publish
+		return tiers, nil
+	}
+	// status、statusErr 是当前已保存的 MCP 管理状态及其读取错误。
+	status, statusErr := s.mcpAdminApplication().Status(ctx)
+	if statusErr != nil {
+		return mcpadminapp.TierSettings{}, statusErr
+	}
+	tiers.Publish = status.Tiers.Publish
+	return tiers, nil
 }
 
 // mcpAuditList 分页查询 MCP 调用审计。

@@ -126,6 +126,93 @@ func TestLoopExecutesToolCallThenAnswers(t *testing.T) {
 	}
 }
 
+// TestLoopExecutesParsedMarkupInsteadOfFinalAnswer 验证模型把工具调用写成正文标记时，
+// 循环仍执行工具并继续下一回合，标记不会作为最终答复交给买家。
+func TestLoopExecutesParsedMarkupInsteadOfFinalAnswer(t *testing.T) {
+	// markup 是模型以正文形式返回的订单列表调用标记。
+	markup := "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"" + capability.CapOrderList + "\">\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	// model 是先返回标记、再返回纯文本的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: markup}, {Content: "已为你查到订单"}}}
+	// loop、orders 分别是待测试循环与订单端口替身。
+	loop, orders := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if err != nil || got != "已为你查到订单" {
+		t.Fatalf("标记应被解析为工具回合而不是最终答复: got=%q err=%v", got, err)
+	}
+	if len(orders.listQueries) != 1 || orders.listQueries[0].CookieID != "cid-own" {
+		t.Fatalf("标记里的调用应被真正执行: %+v", orders.listQueries)
+	}
+	if strings.Contains(got, "｜DSML｜") || strings.Contains(got, "invoke") {
+		t.Fatalf("最终答复不得含标记: %q", got)
+	}
+	// second 是第二次模型调用收到的请求，必须带上被解析出的工具调用与回执。
+	second := model.requests[1]
+	// assistant 是消息列表中的模型回合消息。
+	assistant := second.Messages[len(second.Messages)-2]
+	if len(assistant.ToolCalls) != 1 || assistant.ToolCalls[0].Name != capability.CapOrderList {
+		t.Fatalf("解析出的工具调用必须回灌给模型: %+v", assistant)
+	}
+	if second.Messages[len(second.Messages)-1].Role != roleTool {
+		t.Fatalf("工具回执必须跟随工具调用: %+v", second.Messages)
+	}
+}
+
+// TestLoopReportsUnparsedToolMarkup 验证半截标记以哨兵错误收束，交由上层回落，
+// 而不是把半截标记当答复返回。
+func TestLoopReportsUnparsedToolMarkup(t *testing.T) {
+	// model 是返回未闭合标记的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">"}}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if !errors.Is(err, ErrToolMarkupUnparsed) {
+		t.Fatalf("半截标记必须返回哨兵错误: got=%q err=%v", got, err)
+	}
+	if got != "" {
+		t.Fatalf("半截标记不得作为答复返回: %q", got)
+	}
+}
+
+// TestLoopStripsIsolatedMarkupToken 验证正文里被引用的孤立 token 不会进入答复：
+// 循环用净化后的正文作答，且不因此报错回落。
+func TestLoopStripsIsolatedMarkupToken(t *testing.T) {
+	// model 是正文末尾带残留标记的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "已处理<｜｜DSML｜｜>"}}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if err != nil {
+		t.Fatalf("孤立 token 不应导致循环失败: %v", err)
+	}
+	if got != "已处理" {
+		t.Fatalf("答复必须是净化后的正文: %q", got)
+	}
+}
+
+// TestLoopReportsTruncatedMarkup 验证标签被截断（缺少 `>`）时循环报哨兵错误，
+// 而不是把含截断标记的原文当成最终答复。
+func TestLoopReportsTruncatedMarkup(t *testing.T) {
+	// model 是返回被截断标记的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "好的，马上查<｜｜DSML｜｜ invoke name=\"item_get\""}}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if !errors.Is(err, ErrToolMarkupUnparsed) {
+		t.Fatalf("截断标记必须返回哨兵错误: got=%q err=%v", got, err)
+	}
+	if got != "" {
+		t.Fatalf("截断标记不得作为答复返回: %q", got)
+	}
+}
+
 // TestLoopCapsCallsPerRound 验证单轮工具调用数超限时只执行上限内的调用，其余只回执不执行。
 func TestLoopCapsCallsPerRound(t *testing.T) {
 	// model 是一次请求八个工具调用的模型替身。
@@ -222,5 +309,42 @@ func TestBudgetNormalizedAppliesDefaults(t *testing.T) {
 	explicit := Budget{MaxRounds: 7, MaxCallsPerRound: 3, TotalTimeout: 1, ToolTimeout: 2}.normalized()
 	if explicit.MaxRounds != 7 || explicit.MaxCallsPerRound != 3 || explicit.TotalTimeout != 1 || explicit.ToolTimeout != 2 {
 		t.Fatalf("显式预算不应被覆盖: %+v", explicit)
+	}
+}
+
+// TestLoopKeepsAssistantPreambleWhenBackfilling 验证工具回合回灌时保留模型前导叙述。
+//
+// 模型常在发起工具调用前先写一句「我先查一下订单」；丢弃这段正文会让模型在后续回合
+// 失去自己的叙述上下文，答复显得突兀。回灌消息必须同时携带 ToolCalls 与剩余正文。
+func TestLoopKeepsAssistantPreambleWhenBackfilling(t *testing.T) {
+	// model 是第一回合带前导叙述调用工具、第二回合直接作答的模型替身。
+	model := &scriptedModel{results: []StepResult{
+		{Content: "我先查一下订单。", ToolCalls: []ToolCall{{ID: "call-0", Name: capability.CapOrderList}}},
+		{Content: "已查到。"},
+	}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if err != nil || got != "已查到。" {
+		t.Fatalf("循环应返回最终答复: got=%q err=%v", got, err)
+	}
+	if len(model.requests) != 2 {
+		t.Fatalf("应调用模型两次: %d", len(model.requests))
+	}
+	// assistant 是第二次请求中回灌的 assistant 消息。
+	var assistant *Message
+	// message 是第二次请求的消息列表中的当前消息。
+	for index := range model.requests[1].Messages {
+		if model.requests[1].Messages[index].Role == roleAssistant {
+			assistant = &model.requests[1].Messages[index]
+			break
+		}
+	}
+	if assistant == nil {
+		t.Fatal("第二次请求缺少 assistant 回灌消息")
+	}
+	if assistant.Content != "我先查一下订单。" || len(assistant.ToolCalls) != 1 {
+		t.Fatalf("回灌消息必须保留前导正文与工具调用: %+v", assistant)
 	}
 }

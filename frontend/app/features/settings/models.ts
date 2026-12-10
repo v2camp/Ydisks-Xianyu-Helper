@@ -113,7 +113,7 @@ export interface OperationResponse {
   requires_relogin?: boolean;
 }
 
-/** MCP 三档工具开放状态的 UI 模型。 */
+/** MCP 四档工具开放状态的 UI 模型。 */
 export interface MCPTierSettings {
   /** 核心档是否开放。 */
   core: boolean;
@@ -121,6 +121,8 @@ export interface MCPTierSettings {
   optional: boolean;
   /** 受限档是否开放。 */
   restricted: boolean;
+  /** 发布档（上架与批量发布）是否开放；服务端缺省为开放。 */
+  publish: boolean;
 }
 
 /** MCP 对外服务状态 UI 模型；来自管理接口，不包含令牌明文或哈希。 */
@@ -129,7 +131,7 @@ export interface MCPServiceStatus {
   enabled: boolean;
   /** 是否显式放行非本机来源访问。 */
   allowNonLoopback: boolean;
-  /** 三档工具开放状态。 */
+  /** 四档工具开放状态。 */
   tiers: MCPTierSettings;
   /** 当前是否存在可用持久化令牌（含宽限期内旧令牌）。 */
   hasToken: boolean;

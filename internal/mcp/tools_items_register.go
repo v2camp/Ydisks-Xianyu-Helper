@@ -359,21 +359,25 @@ func registerItemPublishTools(r toolkit.Registrar, items capability.ItemPorts, a
 		ToolDef{
 			Name: "item_batch_preview",
 			Description: "对批量发布 JSON 行做本地预检（不触达平台、不落库）。每行是对象，字段与上传表格一致：" +
-				"account_id、title、description、price、original_price、quantity、postage_mode、postage、image_urls、category。" +
+				"account_id、title、description、price、original_price、quantity、postage_mode、postage、image_urls、" +
+				"category_cat_id（类目 CatID）、category_cat_name、channel_category_id、tb_category_id。" +
 				"图片只接受公网 URL。只读。",
 			Args: []ArgSpec{
 				{Name: "default_account_id", Type: ArgString, Description: "未指定 account_id 的行使用的默认账号。"},
-				{Name: "rows", Type: ArgArray, Required: true, Description: "批量发布行对象数组。"},
+				{Name: "rows", Type: ArgArray, Required: true, ItemType: ArgObject, ItemSchema: batchRowItemSchema(),
+					Description: "批量发布行对象数组。"},
 			},
 			Handler: makePreviewHandler(items),
 		},
 		ToolDef{
 			Name: "item_batch_create",
 			Description: "把批量发布 JSON 行预检通过后持久化为待发布批次，返回 batch_id（不自动开始发布）。" +
+				"行字段与 item_batch_preview 一致（含 category_cat_id、category_cat_name、channel_category_id、tb_category_id）。" +
 				"图片只接受公网 URL；location 为整批统一发货地，缺发布时平台会拒绝。",
 			Args: []ArgSpec{
 				{Name: "default_account_id", Type: ArgString, Description: "默认发布账号。"},
-				{Name: "rows", Type: ArgArray, Required: true, Description: "批量发布行对象数组。"},
+				{Name: "rows", Type: ArgArray, Required: true, ItemType: ArgObject, ItemSchema: batchRowItemSchema(),
+					Description: "批量发布行对象数组。"},
 				{Name: "publish_interval_seconds", Type: ArgInteger, Description: "相邻发布请求最小间隔秒数。"},
 				{Name: "filename", Type: ArgString, Description: "来源名称标记，便于审计识别。"},
 				locationArg,
@@ -381,6 +385,44 @@ func registerItemPublishTools(r toolkit.Registrar, items capability.ItemPorts, a
 			Handler: makeBatchCreateHandler(items),
 		},
 	)
+}
+
+// batchRowItemSchema 返回批量发布行元素的完整对象 schema。
+// 字段与上传表格列一一对应；元素声明为 object 才能让模型按行对象而非字符串提交 rows，
+// additionalProperties=false 拒绝臆造列，避免把整份行数据交给应用层做无意义归一。
+func batchRowItemSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			// account_id 是该行使用的发布账号；省略时回落到 default_account_id。
+			"account_id": map[string]any{"type": "string"},
+			// title 是商品标题。
+			"title": map[string]any{"type": "string"},
+			// description 是商品描述。
+			"description": map[string]any{"type": "string"},
+			// price 是售价文本。
+			"price": map[string]any{"type": "string"},
+			// original_price 是原价文本。
+			"original_price": map[string]any{"type": "string"},
+			// quantity 是库存数量。
+			"quantity": map[string]any{"type": "integer"},
+			// postage_mode 是邮费模式：free 包邮或 fixed 固定邮费。
+			"postage_mode": map[string]any{"type": "string", "enum": []string{"free", "fixed"}},
+			// postage 是固定邮费文本，postage_mode=fixed 时使用。
+			"postage": map[string]any{"type": "string"},
+			// image_urls 是公网图片 URL 数组；图片只接受 HTTP(S) 地址。
+			"image_urls": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			// category_cat_id 是平台类目 CatID，由 batchFieldsRows 映射为应用层 category_id。
+			"category_cat_id": map[string]any{"type": "string"},
+			// category_cat_name 是平台类目名称，由 batchFieldsRows 映射为应用层 category_name。
+			"category_cat_name": map[string]any{"type": "string"},
+			// channel_category_id 是平台频道类目标识，同名透传给应用层。
+			"channel_category_id": map[string]any{"type": "string"},
+			// tb_category_id 是可选的淘宝类目标识，同名透传给应用层。
+			"tb_category_id": map[string]any{"type": "string"},
+		},
+		"additionalProperties": false,
+	}
 }
 
 // registerItemBatchTools 注册批量发布批次管理工具：启动、列表、详情、结果导出、取消、重试与删除。

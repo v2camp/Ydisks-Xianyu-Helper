@@ -15,6 +15,7 @@ import (
 	automationapp "xianyu-go/internal/application/automation"
 
 	"xianyu-go/internal/capability"
+	"xianyu-go/internal/toolkit"
 )
 
 // ruleDTO 是自动化规则的非敏感视图，字段与应用层规则模型一一对应。
@@ -311,18 +312,26 @@ func decodeToolArguments(args Arguments, target any) error {
 	return nil
 }
 
-// RegisterRuleTools 注册自动化规则域全部工具。
+// RegisterRuleTools 保留 MCP 端点方法形态，转发到共享注册器实现。
+// p 是规则域应用用例端口，nil 时跳过注册以支持部分能力装配。
 func (e *Endpoint) RegisterRuleTools(p capability.RulePorts) {
+	RegisterRuleTools(e, p)
+}
+
+// RegisterRuleTools 把自动化规则域全部工具登记到任意注册器；MCP 端与运营 Agent 共用。
+// r 是工具注册器；p 是规则域应用用例端口，nil 时跳过注册以保持 fail-safe。
+func RegisterRuleTools(r toolkit.Registrar, p capability.RulePorts) {
 	if p == nil {
 		return
 	}
-	e.registerRuleQueryTools(p)
-	e.registerRuleWriteTools(p)
+	registerRuleQueryTools(r, p)
+	registerRuleWriteTools(r, p)
 }
 
 // registerRuleQueryTools 注册规则查询、统计与规范化预览工具。
-func (e *Endpoint) registerRuleQueryTools(p capability.RulePorts) {
-	e.RegisterTools(
+// r 是工具注册器，nil 时由具体实现自行忽略。
+func registerRuleQueryTools(r toolkit.Registrar, p capability.RulePorts) {
+	r.RegisterTools(
 		ToolDef{
 			Name: "rule_list",
 			Description: "分页查询自动化规则，并返回按触发类型统计的数量。可按账号、触发类型、启用状态与关键词过滤。" +
@@ -370,10 +379,11 @@ func (e *Endpoint) registerRuleQueryTools(p capability.RulePorts) {
 }
 
 // registerRuleWriteTools 注册规则 dry-run 预览、新建、编辑与删除工具。
-func (e *Endpoint) registerRuleWriteTools(p capability.RulePorts) {
+// r 是工具注册器，nil 时由具体实现自行忽略。
+func registerRuleWriteTools(r toolkit.Registrar, p capability.RulePorts) {
 	// draftArgs 是规则草稿的公共入参定义，预览、新建与编辑共用。
 	draftArgs := ruleDraftArgs()
-	e.RegisterTools(
+	r.RegisterTools(
 		ToolDef{
 			Name: "rule_preview",
 			Description: "规范化 dry-run 预览：按 rule_list 相同的业务校验规则校验规则草稿并返回规范化结果，" +
@@ -432,7 +442,7 @@ func ruleDraftArgs() []ArgSpec {
 		{Name: "account_id", Type: ArgString, Required: true, Description: "规则所属账号标识。"},
 		{Name: "trigger_type", Type: ArgString, Required: true, Enum: triggerTypeValues(),
 			Description: "触发类型：order_created=拍下未付款，order_paid=付款后，buyer_reviewed=评价后，review_missing_timeout=超时未评价。"},
-		{Name: "actions", Type: ArgArray, Required: true,
+		{Name: "actions", Type: ArgArray, Required: true, ItemType: ArgObject, ItemSchema: ruleActionItemSchema(),
 			Description: "动作对象数组，每项含 action_type、action_id（更新既有动作时传）、card_id、delivery_count、" +
 				"message_template、delay_seconds、config_json、enabled、sort_order、delivery_template_id、template_bindings、custom_variables。"},
 		{Name: "item_id", Type: ArgString, Description: "可选商品标识；省略表示账号级规则。"},
@@ -440,6 +450,59 @@ func ruleDraftArgs() []ArgSpec {
 		{Name: "enabled", Type: ArgBoolean, Description: "是否启用规则，默认 false。"},
 		{Name: "priority", Type: ArgInteger, Description: "匹配优先级，数值越小越优先；非正数按服务端默认值处理。"},
 		{Name: "config_json", Type: ArgString, Description: "可选规则扩展配置 JSON 文本。"},
+	}
+}
+
+// ruleActionItemSchema 返回规则动作元素的完整对象 schema。
+// 字段与 ruleActionRequest 的解码标签一一对应；additionalProperties=false 拒绝模型臆造的动作键，
+// 元素声明为 object 才能让模型按动作对象而非字符串提交 actions。
+func ruleActionItemSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			// action_type 是动作类型，取值受应用层规则校验约束。
+			"action_type": map[string]any{
+				"type": "string", "enum": actionTypeValues(),
+				"description": "动作类型：confirm_shipment / send_card / send_template / send_text / adjust_price。",
+			},
+			// action_id 是更新场景下既有动作标识。
+			"action_id": map[string]any{"type": "integer"},
+			// card_id 是发卡动作引用的卡密组标识。
+			"card_id": map[string]any{"type": "integer"},
+			// delivery_count 是动作发送数量。
+			"delivery_count": map[string]any{"type": "integer"},
+			// message_template 是发送文本动作的文案。
+			"message_template": map[string]any{"type": "string"},
+			// delay_seconds 是动作执行前延迟秒数。
+			"delay_seconds": map[string]any{"type": "integer"},
+			// config_json 是动作扩展配置 JSON 文本。
+			"config_json": map[string]any{"type": "string"},
+			// enabled 是动作启用开关。
+			"enabled": map[string]any{"type": "boolean"},
+			// sort_order 是动作在规则中的执行顺序。
+			"sort_order": map[string]any{"type": "integer"},
+			// delivery_template_id 是模板发货动作引用的发货模板标识。
+			"delivery_template_id": map[string]any{"type": "integer"},
+			// template_bindings 是模板变量键到卡密组的绑定数组；元素键名 key 与 ruleBindingRequest 解码标签一致。
+			"template_bindings": map[string]any{"type": "array", "items": map[string]any{
+				"type": "object", "properties": map[string]any{
+					"key":            map[string]any{"type": "string", "description": "发货模板变量键，如 {code} 中的 code。"},
+					"card_id":        map[string]any{"type": "integer"},
+					"delivery_count": map[string]any{"type": "integer"},
+				},
+			}},
+			// custom_variables 是传给模板的自定义变量键值表；解码目标是 map[string]string，值只能是字符串。
+			"custom_variables": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+		},
+		"additionalProperties": false,
+	}
+}
+
+// actionTypeValues 返回全部支持的规则动作类型枚举值。
+func actionTypeValues() []string {
+	return []string{
+		automationapp.ActionConfirmShipment, automationapp.ActionSendCard, automationapp.ActionSendTemplate,
+		automationapp.ActionSendText, automationapp.ActionAdjustPrice,
 	}
 }
 
@@ -587,10 +650,15 @@ func ruleUpdate(ctx context.Context, p capability.RulePorts, userID int64, args 
 
 // ruleDraftFromArgs 把 MCP 入参解码为应用层规则草稿。
 func ruleDraftFromArgs(args Arguments) (automationapp.RuleDraft, error) {
+	// normalized、normalizeErr 是把对象 JSON 字符串动作归一为对象后的入参。
+	normalized, normalizeErr := normalizeObjectArrayArg(args, "actions", "actions 元素必须是对象或对象 JSON 字符串")
+	if normalizeErr != nil {
+		return automationapp.RuleDraft{}, normalizeErr
+	}
 	// request 是规则草稿解码结果。
 	var request ruleDraftRequest
 	// err 是入参解码错误。
-	if err := decodeToolArguments(args, &request); err != nil {
+	if err := decodeToolArguments(normalized, &request); err != nil {
 		return automationapp.RuleDraft{}, err
 	}
 	// actions 是转换后的动作草稿列表。

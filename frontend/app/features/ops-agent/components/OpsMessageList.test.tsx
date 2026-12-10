@@ -159,6 +159,52 @@ describe('OpsMessageList', /* 当前测试组验证消息方向、卡片关联�
     expect(onPickPrompt).toHaveBeenCalledWith('检查卡密低库存的卡券组，给出补货优先级');
   });
 
+  test('历史脏回复中的模型工具标记在渲染前被清除', /* 当前测试验证前端兜底净化。 */ () => {
+    // dirtyAgent 是历史脏数据：正文原样存着原生工具调用标记与参数原文。
+    const dirtyAgent: OpsThreadMessageView = {
+      id: 6,
+      threadId: 1,
+      actor: 'agent',
+      content: '已核对。\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="item_get">\n<｜｜DSML｜｜ parameter name="item_id">SN001</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>',
+      status: 'sent',
+      pendingActionId: 0,
+      createdAt: 3,
+    };
+    render(
+      <OpsMessageList messages={[dirtyAgent]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    // text 是 Agent 气泡渲染出的全部可见文本。
+    const text = screen.getByTestId('ops-message-agent').textContent ?? '';
+    expect(text).not.toContain('｜DSML｜');
+    expect(text).not.toContain('SN001');
+    expect(text).toContain('已核对。');
+  });
+
+  test('管理员粘贴的含标记日志保持原文', /* 当前测试验证只对 Agent 回复净化。 */ () => {
+    // adminLog 是管理员粘贴的日志原文，里面带有与模型标记相同的字符。
+    const adminLog: OpsThreadMessageView = { id: 7, threadId: 1, actor: 'admin', content: '日志：<｜｜DSML｜｜ calls>', status: 'sent', pendingActionId: 0, createdAt: 4 };
+    render(
+      <OpsMessageList messages={[adminLog]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect(screen.getByTestId('ops-message-admin').textContent).toContain('日志：<｜｜DSML｜｜ calls>');
+  });
+
+  test('复制 Agent 回复时写入净化后的正文', /* 当前测试验证剪贴板内容不含模型标记。 */ async () => {
+    // writeText 是剪贴板替身，用于断言复制内容。
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    // dirtyAgent 是含工具标记的 Agent 回复。
+    const dirtyAgent: OpsThreadMessageView = {
+      id: 8, threadId: 1, actor: 'agent', content: '已核对。\n<｜｜DSML｜｜ calls>\n</｜｜DSML｜｜ calls>', status: 'sent', pendingActionId: 0, createdAt: 5,
+    };
+    render(
+      <OpsMessageList messages={[dirtyAgent]} pendingActions={[]} hasMore={false} onLoadOlder={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '复制回复' }));
+    expect(await screen.findByRole('button', { name: '已复制回复' })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('已核对。');
+  });
+
   test('线程分隔行展示日期与只读标记', /* 当前测试验证线程上下文标识。 */ () => {
     render(
       <OpsMessageList

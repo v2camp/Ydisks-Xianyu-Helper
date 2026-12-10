@@ -14,6 +14,8 @@ type ToolTier string
 const (
 	// TierCore 是核心档：运营动线必需的高频工具，默认开放。
 	TierCore ToolTier = "core"
+	// TierPublish 是发布档：商品上架与批量发布动线，发布是日常运营主线，默认开放。
+	TierPublish ToolTier = "publish"
 	// TierOptional 是按需档：有明确场景才用的工具，默认关闭。
 	TierOptional ToolTier = "optional"
 	// TierRestricted 是受限档：删除、清空、平台同步与本地 CRUD，默认关闭。
@@ -22,7 +24,7 @@ const (
 
 // Valid 报告档位值是否为已定义常量之一。
 func (t ToolTier) Valid() bool {
-	return t == TierCore || t == TierOptional || t == TierRestricted
+	return t == TierCore || t == TierPublish || t == TierOptional || t == TierRestricted
 }
 
 // ToolTierSpec 是一条工具档位声明。
@@ -142,20 +144,20 @@ func PlatformToolTiers() (*ToolTierTable, error) {
 		ToolTierSpec{Name: "issue_resolve_deferred", Tier: TierCore},
 		ToolTierSpec{Name: "issue_resolve_run", Tier: TierCore},
 		ToolTierSpec{Name: "item_batch_cancel", Tier: TierRestricted},
-		ToolTierSpec{Name: "item_batch_create", Tier: TierOptional},
+		ToolTierSpec{Name: "item_batch_create", Tier: TierPublish},
 		ToolTierSpec{Name: "item_batch_delete", Tier: TierRestricted},
-		ToolTierSpec{Name: "item_batch_get", Tier: TierOptional},
-		ToolTierSpec{Name: "item_batch_list", Tier: TierOptional},
-		ToolTierSpec{Name: "item_batch_preview", Tier: TierOptional},
-		ToolTierSpec{Name: "item_batch_result_csv", Tier: TierOptional},
+		ToolTierSpec{Name: "item_batch_get", Tier: TierPublish},
+		ToolTierSpec{Name: "item_batch_list", Tier: TierPublish},
+		ToolTierSpec{Name: "item_batch_preview", Tier: TierPublish},
+		ToolTierSpec{Name: "item_batch_result_csv", Tier: TierPublish},
 		ToolTierSpec{Name: "item_batch_retry_failed", Tier: TierRestricted},
-		ToolTierSpec{Name: "item_batch_start", Tier: TierOptional},
-		ToolTierSpec{Name: "item_category_recommend", Tier: TierOptional},
+		ToolTierSpec{Name: "item_batch_start", Tier: TierPublish},
+		ToolTierSpec{Name: "item_category_recommend", Tier: TierPublish},
 		ToolTierSpec{Name: "item_create", Tier: TierRestricted},
 		ToolTierSpec{Name: "item_delete", Tier: TierRestricted},
 		ToolTierSpec{Name: "item_get", Tier: TierCore},
 		ToolTierSpec{Name: "item_list", Tier: TierCore},
-		ToolTierSpec{Name: "item_publish_single", Tier: TierOptional},
+		ToolTierSpec{Name: "item_publish_single", Tier: TierPublish},
 		ToolTierSpec{Name: "item_reply_delete", Tier: TierRestricted},
 		ToolTierSpec{Name: "item_reply_get", Tier: TierCore},
 		ToolTierSpec{Name: "item_reply_list", Tier: TierCore},

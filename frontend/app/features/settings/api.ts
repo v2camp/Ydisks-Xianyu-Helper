@@ -137,7 +137,7 @@ export interface MCPSettingsUpdate {
   enabled: boolean;
   /** 更新后的非本机访问策略。 */
   allowNonLoopback: boolean;
-  /** 更新后的三档工具开放状态。 */
+  /** 更新后的四档工具开放状态。 */
   tiers: MCPTierSettings;
 }
 
@@ -152,6 +152,8 @@ export const getMCPServiceStatus = async (options?: RequestControlOptions): Prom
       core: response.tiers?.core !== false,
       optional: response.tiers?.optional === true,
       restricted: response.tiers?.restricted === true,
+      // 缺省视为开放：与后端发布档默认值一致，旧响应未携带该字段时不误显示为关闭。
+      publish: response.tiers?.publish !== false,
     },
     hasToken: response.has_token === true,
     tokenCreatedAt: Number(response.token_created_at) || 0,
@@ -162,13 +164,13 @@ export const getMCPServiceStatus = async (options?: RequestControlOptions): Prom
   };
 };
 
-/** 保存 MCP 启用开关、网络策略与三档工具开放状态。 */
+/** 保存 MCP 启用开关、网络策略与四档工具开放状态。 */
 export const updateMCPServiceSettings = async (update: MCPSettingsUpdate, options?: RequestControlOptions): Promise<OperationResponse> =>
   runContractRequest(/* signal 控制 MCP 设置保存的取消和超时。 */ signal => contractClient.PUT('/api/v1/mcp/settings', {
     body: {
       enabled: update.enabled,
       allow_non_loopback: update.allowNonLoopback,
-      tiers: { core: update.tiers.core, optional: update.tiers.optional, restricted: update.tiers.restricted },
+      tiers: { core: update.tiers.core, optional: update.tiers.optional, restricted: update.tiers.restricted, publish: update.tiers.publish },
     },
     signal,
   }), options);

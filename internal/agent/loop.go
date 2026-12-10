@@ -104,13 +104,26 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 			return "", err
 		}
 		if len(result.ToolCalls) == 0 {
-			return strings.TrimSpace(result.Content), nil
+			// 模型可能绕开 tool_calls 字段，把工具调用直接写成正文标记：
+			// 命中结构性标记时必须改走工具回合，半截标记则整体报错，绝不把标记当答复。
+			// 没有结构性标记时 remainder 是净化后的正文，用来清掉被引用的孤立 token。
+			calls, rest, found := ParseToolMarkup(result.Content)
+			if found && len(calls) == 0 {
+				return "", ErrToolMarkupUnparsed
+			}
+			result.ToolCalls, result.Content = calls, rest
+			if len(result.ToolCalls) == 0 {
+				return strings.TrimSpace(result.Content), nil
+			}
 		}
 		// 模型仍在请求工具但工具预算已用尽：不允许无上限地继续调用。
 		if round >= l.budget.MaxRounds {
 			return "", fmt.Errorf("%w：第 %d 回合仍请求调用工具", ErrBudgetExhausted, round)
 		}
-		messages = append(messages, Message{Role: roleAssistant, ToolCalls: result.ToolCalls})
+		// 回灌 assistant 消息时保留正文：模型发起调用前的叙述也是对话上下文的一部分，
+		// 丢弃它会让后续回合失去前因，答复显得突兀。
+		// 原生 tool_calls 路径的正文未经解析，这里统一清洗，避免残留标记回到模型上下文。
+		messages = append(messages, Message{Role: roleAssistant, Content: StripToolMarkup(result.Content), ToolCalls: result.ToolCalls})
 		messages = append(messages, l.executeRound(loopCtx, session, result.ToolCalls)...)
 	}
 	return "", ErrBudgetExhausted

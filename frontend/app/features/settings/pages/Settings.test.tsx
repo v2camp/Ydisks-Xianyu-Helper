@@ -2,7 +2,7 @@
 import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import Settings from './Settings';
-import { getMCPAudit,getMCPServiceStatus,getSlaAccountOptions,getSystemSettings,updateSystemSettings,verifySession } from '../api';
+import { getMCPAudit,getMCPServiceStatus,getSlaAccountOptions,getSystemSettings,updateMCPServiceSettings,updateSystemSettings,verifySession } from '../api';
 import type { MCPAuditPage,MCPServiceStatus,SystemSettings } from '../api';
 
 vi.mock('../api', /* mockSettingsApi 用可断言的替身替换系统设置页依赖的适配层，避免测试触网。 */ () => ({
@@ -30,6 +30,8 @@ const verifySessionMock = vi.mocked(verifySession);
 const mcpStatusMock = vi.mocked(getMCPServiceStatus);
 // mcpAuditMock 是 MCP 调用审计分页的替身，MCP 卡片挂载时会立即拉取首页。
 const mcpAuditMock = vi.mocked(getMCPAudit);
+// mcpSettingsMock 是 MCP 设置保存的替身，用于断言发布档开关随点击即时提交。
+const mcpSettingsMock = vi.mocked(updateMCPServiceSettings);
 // slaAccountsMock 是发货 SLA 账号下拉读取的替身，卡片挂载时会立即拉取。
 const slaAccountsMock = vi.mocked(getSlaAccountOptions);
 
@@ -37,7 +39,7 @@ const slaAccountsMock = vi.mocked(getSlaAccountOptions);
 const DISABLED_MCP_STATUS: MCPServiceStatus = {
   enabled: false,
   allowNonLoopback: false,
-  tiers: { core: true, optional: false, restricted: false },
+  tiers: { core: true, optional: false, restricted: false, publish: true },
   hasToken: false,
   tokenCreatedAt: 0,
   tokenLastUsedAt: 0,
@@ -75,6 +77,7 @@ beforeEach(/* 当前回调为每个用例重置适配器替身与弹窗监视。
   updateSettingsMock.mockResolvedValue({ success: true });
   mcpStatusMock.mockResolvedValue(DISABLED_MCP_STATUS);
   mcpAuditMock.mockResolvedValue(EMPTY_MCP_AUDIT);
+  mcpSettingsMock.mockResolvedValue({ success: true });
   slaAccountsMock.mockResolvedValue([{ cookie_id: 'acc1', label: '账号一' }]);
   vi.spyOn(window, 'alert').mockImplementation(/* 当前回调屏蔽并记录可能的浏览器弹窗。 */ () => undefined);
 });
@@ -126,5 +129,18 @@ describe('Settings 保存范式', /* 当前测试组验证系统配置保存改�
     expect(await screen.findByText('启用 MCP 服务')).toBeTruthy();
     expect(screen.getByText('对外 MCP 服务（入站）')).toBeTruthy();
     expect(screen.getByText('操作即时保存；出站外部工具在客服 Agent 页。')).toBeTruthy();
+  });
+
+  test('发布档开关默认开放并即时保存', /* 当前测试验证发布档开关默认值与点击后的保存在载荷中的透传。 */ async () => {
+    render(<Settings />);
+    // publishToggle 是发布档开关，可访问名包含档位名称与说明文案。
+    const publishToggle = await screen.findByRole('checkbox', { name: /发布档（上架\/批量发布）/ }) as HTMLInputElement;
+    expect(publishToggle.checked).toBe(true);
+    fireEvent.click(publishToggle);
+    await waitFor(/* 当前回调等待发布档保存请求发出。 */ () => expect(mcpSettingsMock).toHaveBeenCalledTimes(1));
+    // payload 是本次即时保存的 MCP 设置载荷。
+    const payload = mcpSettingsMock.mock.calls[0][0];
+    expect(payload.tiers.publish).toBe(false);
+    expect(payload.enabled).toBe(false);
   });
 });

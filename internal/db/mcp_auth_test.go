@@ -321,20 +321,20 @@ func TestSanitizeMCPAuditArgumentsCardSecrets(t *testing.T) {
 	}
 }
 
-// TestMCPTierSettingsDefaultsAndRoundTrip 验证三档默认值与写入读回一致性。
+// TestMCPTierSettingsDefaultsAndRoundTrip 验证四档默认值与写入读回一致性。
 func TestMCPTierSettingsDefaultsAndRoundTrip(t *testing.T) {
 	// store、cleanup 是临时 SQLite 仓储及其关闭函数。
 	store, cleanup := newTestDB(t)
 	defer cleanup()
 	// ctx 是本用例共享的数据库上下文。
 	ctx := context.Background()
-	// defaults 是首次读取的档位默认值；仅核心档开放。
+	// defaults 是首次读取的档位默认值；核心档与发布档开放，按需档与受限档关闭。
 	defaults, defaultErr := store.MCP.TierSettings(ctx)
 	if defaultErr != nil {
 		t.Fatalf("读取默认档位失败: %v", defaultErr)
 	}
-	if !defaults.Core || defaults.Optional || defaults.Restricted {
-		t.Fatalf("默认档位应仅开放核心档，实际 %+v", defaults)
+	if !defaults.Core || !defaults.Publish || defaults.Optional || defaults.Restricted {
+		t.Fatalf("默认档位应开放核心档与发布档，实际 %+v", defaults)
 	}
 	// desired 是待写入的档位状态；开放核心与按需档，关闭受限档。
 	desired := MCPTierSettings{Core: true, Optional: true, Restricted: false}
@@ -350,7 +350,7 @@ func TestMCPTierSettingsDefaultsAndRoundTrip(t *testing.T) {
 	if actual != desired {
 		t.Fatalf("档位读回不一致: want %+v got %+v", desired, actual)
 	}
-	// closedCore 是显式关闭核心档后的状态；三档全关应被正确持久化。
+	// closedCore 是显式关闭核心档后的状态；四档全关应被正确持久化。
 	closedCore := MCPTierSettings{}
 	// setErr 是写入全关档位失败原因。
 	if setErr := store.MCP.SetTierSettings(ctx, closedCore); setErr != nil {
@@ -363,5 +363,36 @@ func TestMCPTierSettingsDefaultsAndRoundTrip(t *testing.T) {
 	}
 	if actual != closedCore {
 		t.Fatalf("全关档位读回不一致: want %+v got %+v", closedCore, actual)
+	}
+}
+
+// TestMCPTierSettingsPublishDefaultsTrueAndRoundTrip 验证发布档默认开放，且显式关闭后能持久化读回。
+func TestMCPTierSettingsPublishDefaultsTrueAndRoundTrip(t *testing.T) {
+	// store、cleanup 是临时 SQLite 仓储及其关闭函数。
+	store, cleanup := newTestDB(t)
+	defer cleanup()
+	// ctx 是本用例共享的数据库上下文。
+	ctx := context.Background()
+
+	// got 是新库首次读取的档位配置；发布档默认必须开放。
+	got, err := store.MCP.TierSettings(ctx)
+	if err != nil || !got.Publish {
+		t.Fatalf("发布档应默认开放，实际 %+v err=%v", got, err)
+	}
+	// 显式关闭发布档后必须落库为 "0"，不能被当成「未配置」而回落默认开放。
+	if setErr := store.MCP.SetTierSettings(ctx, MCPTierSettings{Core: true, Publish: false}); setErr != nil {
+		t.Fatalf("写入关闭发布档失败: %v", setErr)
+	}
+	got, err = store.MCP.TierSettings(ctx)
+	if err != nil || got.Publish {
+		t.Fatalf("发布档关闭未生效，实际 %+v err=%v", got, err)
+	}
+	// 重新打开发布档后必须读回开放，证明 "0"/"1" 往返稳定。
+	if setErr := store.MCP.SetTierSettings(ctx, MCPTierSettings{Core: true, Publish: true}); setErr != nil {
+		t.Fatalf("写入开放发布档失败: %v", setErr)
+	}
+	got, err = store.MCP.TierSettings(ctx)
+	if err != nil || !got.Publish || !got.Core {
+		t.Fatalf("发布档重新开放未生效，实际 %+v err=%v", got, err)
 	}
 }

@@ -16,8 +16,8 @@ func TestPlatformToolTiersCoverage(t *testing.T) {
 	if table.Len() != 130 {
 		t.Fatalf("档位表应覆盖 130 个工具，实际 %d", table.Len())
 	}
-	// expected 是各档位的预期数量，与 tool-trimming 清单一致。
-	expected := map[ToolTier]int{TierCore: 66, TierOptional: 33, TierRestricted: 31}
+	// expected 是各档位的预期数量，与 tool-trimming 清单一致：发布族 8 个工具独立成档。
+	expected := map[ToolTier]int{TierCore: 66, TierPublish: 8, TierOptional: 25, TierRestricted: 31}
 	// counts 是实际分档计数。
 	counts := map[ToolTier]int{}
 	// risks、risksErr 是危险等级表，用于名称双向对照。
@@ -39,6 +39,43 @@ func TestPlatformToolTiersCoverage(t *testing.T) {
 		if counts[tier] != want {
 			t.Fatalf("档位 %s 应有 %d 个工具，实际 %d", tier, want, counts[tier])
 		}
+	}
+}
+
+// TestPlatformToolTiersPublishFamily 验证发布档是合法档位，且上架族 8 个工具全部归入发布档。
+func TestPlatformToolTiersPublishFamily(t *testing.T) {
+	// TierPublish 必须通过档位合法性校验，否则档位表无法登记发布族工具。
+	if !TierPublish.Valid() {
+		t.Fatalf("发布档 %q 应为合法档位", string(TierPublish))
+	}
+	// table、err 是平台档位表及其构造错误。
+	table, err := PlatformToolTiers()
+	if err != nil {
+		t.Fatalf("构造平台档位表失败: %v", err)
+	}
+	// publishTools 是发布族工具名清单，必须与线性发布动线一一对应。
+	publishTools := []string{
+		"item_publish_single", "item_batch_preview", "item_batch_create", "item_batch_start",
+		"item_batch_list", "item_batch_get", "item_batch_result_csv", "item_category_recommend",
+	}
+	// name 是当前待核对的上架族工具名。
+	for _, name := range publishTools {
+		// tier、ok 是该工具的档位与登记状态。
+		tier, ok := table.Lookup(name)
+		if !ok || tier != TierPublish {
+			t.Fatalf("上架族工具 %s 应归入发布档，实际 tier=%q ok=%v", name, tier, ok)
+		}
+	}
+	// publishCount 是档位表中归入发布档的工具总数，必须等于清单长度，防止其他档位工具误入。
+	publishCount := 0
+	// tier 是当前工具的档位。
+	for _, tier := range table.tiers {
+		if tier == TierPublish {
+			publishCount++
+		}
+	}
+	if publishCount != len(publishTools) {
+		t.Fatalf("发布档应包含 %d 个工具，实际 %d", len(publishTools), publishCount)
 	}
 }
 

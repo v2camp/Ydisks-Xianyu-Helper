@@ -191,8 +191,10 @@ func (a *mcpKeywordPorts) DeleteItemReply(ctx context.Context, userID int64, coo
 	return a.service.DeleteItemReply(ctx, userID, cookieID, itemID)
 }
 
-// newMCPRulePorts 构造 MCP 规则端口；规则服务缺失时返回 nil。
-func newMCPRulePorts(ports composition.TransportPorts) *mcpRulePorts {
+// newMCPRulePorts 构造 MCP 规则端口；规则服务缺失时返回 nil 接口。
+// 返回值声明为接口类型而非具体指针，缺失时才是真正的 nil 接口，
+// 让 mcp.RegisterRuleTools 的 nil 判定生效，保持「依赖缺失就不注册」的 fail-safe。
+func newMCPRulePorts(ports composition.TransportPorts) capability.RulePorts {
 	if ports.AutomationRules == nil {
 		return nil
 	}

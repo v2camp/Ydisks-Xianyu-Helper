@@ -22,6 +22,15 @@ const (
 	CapOpsHealthSnapshot = "ops_health_snapshot"
 	// CapOpsChatDigest 是运营用的近期会话摘要能力，跨账号。
 	CapOpsChatDigest = "ops_chat_digest"
+	// CapRuleList 是分页查询自动化规则的只读能力。
+	// 运营 Agent 需要先读规则才能决定新增还是更新，因此必须与写规则能力一并登记。
+	CapRuleList = "rule_list"
+	// CapRulePreview 是预览规则命中效果的只读能力。
+	CapRulePreview = "rule_preview"
+	// CapRuleCreate 是新增自动化规则的写能力，运营 Web 经确认后放行。
+	CapRuleCreate = "rule_create"
+	// CapRuleUpdate 是更新自动化规则的写能力，运营 Web 经确认后放行。
+	CapRuleUpdate = "rule_update"
 )
 
 // PlatformCatalog 返回平台内置能力目录。
@@ -59,6 +68,10 @@ func PlatformCatalog() (*Catalog, error) {
 		Spec{Name: "item_update", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "item_delete", Risk: RiskDestructive, Scope: ScopeGlobal},
 		Spec{Name: "ai_reply_set", Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: CapRuleList, Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: CapRulePreview, Risk: RiskRead, Scope: ScopeGlobal},
+		Spec{Name: CapRuleCreate, Risk: RiskWrite, Scope: ScopeGlobal},
+		Spec{Name: CapRuleUpdate, Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_set_status", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_set_pause", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_restart", Risk: RiskAccount, Scope: ScopeGlobal},

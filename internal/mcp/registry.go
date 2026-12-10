@@ -231,12 +231,17 @@ func propertyOption(spec ArgSpec) mcpproto.ToolOption {
 	case ArgObject:
 		return mcpproto.WithObject(spec.Name, propertyOptions...)
 	case ArgArray:
-		// itemType 是数组元素类型，默认按字符串生成元素 schema。
-		itemType := spec.ItemType
-		if itemType == "" {
-			itemType = ArgString
+		// items 是数组元素 schema，优先使用显式声明的完整 ItemSchema。
+		items := spec.ItemSchema
+		if items == nil {
+			// itemType 是数组元素基础类型，未声明时默认按字符串生成元素 schema。
+			itemType := spec.ItemType
+			if itemType == "" {
+				itemType = ArgString
+			}
+			items = map[string]any{"type": string(itemType)}
 		}
-		propertyOptions = append(propertyOptions, mcpproto.Items(map[string]any{"type": string(itemType)}))
+		propertyOptions = append(propertyOptions, mcpproto.Items(items))
 		return mcpproto.WithArray(spec.Name, propertyOptions...)
 	case ArgString:
 		fallthrough

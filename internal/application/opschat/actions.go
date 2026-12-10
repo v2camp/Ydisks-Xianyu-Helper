@@ -73,11 +73,13 @@ var (
 )
 
 // WriteToolNames 是运营 Agent 可通过提议执行的写工具白名单。
+// 自动化规则只开放创建与更新；删除仍由管理员在 Web 端完成，避免模型一步毁掉规则。
 var WriteToolNames = []string{
 	"item_publish_single", "item_update", "item_delete",
 	"ai_reply_set",
 	"account_set_status", "account_set_pause",
 	"account_restart", "account_refresh_profile",
+	"rule_create", "rule_update",
 }
 
 // WriteToolAllowed 报告工具是否在运营写白名单内。

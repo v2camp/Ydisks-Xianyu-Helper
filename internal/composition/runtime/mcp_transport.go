@@ -50,7 +50,7 @@ func (a mcpConfigAdapter) VerifyPersistedToken(ctx context.Context, token string
 	return a.store.VerifyPersistedToken(ctx, token, time.Now())
 }
 
-// EnabledTiers 把仓储的三档开关投影为传输层档位集合；仅开放状态为真的档位进入集合。
+// EnabledTiers 把仓储的四档开关投影为传输层档位集合；仅开放状态为真的档位进入集合。
 func (a mcpConfigAdapter) EnabledTiers(ctx context.Context) (map[capability.ToolTier]bool, error) {
 	// settings 是不含任何凭证的档位开关视图。
 	settings, err := a.store.TierSettings(ctx)
@@ -58,9 +58,12 @@ func (a mcpConfigAdapter) EnabledTiers(ctx context.Context) (map[capability.Tool
 		return nil, err
 	}
 	// enabled 是本次开放的档位集合。
-	enabled := make(map[capability.ToolTier]bool, 3)
+	enabled := make(map[capability.ToolTier]bool, 4)
 	if settings.Core {
 		enabled[capability.TierCore] = true
+	}
+	if settings.Publish {
+		enabled[capability.TierPublish] = true
 	}
 	if settings.Optional {
 		enabled[capability.TierOptional] = true

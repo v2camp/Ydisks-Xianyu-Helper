@@ -177,9 +177,15 @@ func makeBatchCreateHandler(items capability.ItemPorts) HandlerFunc {
 }
 
 // batchRowsArg 读取并校验 rows 入参必须是非空对象数组。
+// 对象 JSON 字符串元素先归一为对象，兼容模型沿用旧字符串形态提交行数据。
 func batchRowsArg(args Arguments) ([]map[string]any, error) {
+	// normalized、normalizeErr 是把对象 JSON 字符串行归一为对象后的入参。
+	normalized, normalizeErr := normalizeObjectArrayArg(args, "rows", "rows 元素必须是对象或对象 JSON 字符串")
+	if normalizeErr != nil {
+		return nil, normalizeErr
+	}
 	// raw、ok 是原始数组值。
-	raw, ok := args["rows"]
+	raw, ok := normalized["rows"]
 	if !ok {
 		return nil, InvalidArgument("缺少必填参数 rows")
 	}
