@@ -62,8 +62,8 @@ const Sidebar: React.FC<SidebarProps> = ({
           {!collapsed && (
             <div className="min-w-0 leading-tight">
               <div className="truncate text-base font-black tracking-tight text-slate-950">鲲鹏</div>
-              <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.22em] text-brand-600">Agent Ops</div>
-              <div className="mt-1 truncate text-[10px] tracking-widest text-muted" style={{ fontFamily: '"Songti SC", "STSong", "SimSun", serif' }}>化而为鹏</div>
+              <div className="mt-1 truncate text-[10px] font-extrabold uppercase tracking-[0.14em] text-brand-600">Xianyu Auto-Sales</div>
+              <div className="mt-1 truncate text-[10px] tracking-widest text-muted" style={{ fontFamily: '"Songti SC", "STSong", "SimSun", serif' }}>北冥有鲲，化而为鹏</div>
             </div>
           )}
         </div>

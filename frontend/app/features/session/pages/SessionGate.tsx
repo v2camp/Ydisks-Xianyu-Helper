@@ -75,7 +75,7 @@ export const SessionGate: React.FC = () => {
   // heading 是当前认证流程的页面标题，保证初始化和登录表单使用一致视觉壳。
   const heading = needsInit ? '首次设置管理员密码' : '欢迎回来';
   // description 是当前认证流程的辅助说明，不泄露任何会话或账户敏感数据。
-  const description = needsInit ? '设置完成后会自动进入系统，管理员账号为 admin。' : '鲲鹏 · 双 Agent 运营中枢';
+  const description = needsInit ? '设置完成后会自动进入系统，管理员账号为 admin。' : '鲲鹏 · 闲鱼自动销售系统';
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas p-4 font-sans">
@@ -89,7 +89,7 @@ export const SessionGate: React.FC = () => {
           {!needsInit && (
             <figure className="mx-auto mt-5 max-w-sm border-t border-line pt-4">
               <blockquote className="text-[13px] leading-relaxed text-muted" style={{ fontFamily: '"Songti SC", "STSong", "SimSun", serif' }}>
-                北冥有鱼，其名为鲲……化而为鸟，其名为鹏
+                北冥有鲲，化而为鹏
               </blockquote>
               <figcaption className="mt-2 text-[11px] tracking-wide text-muted">——《庄子·逍遥游》</figcaption>
             </figure>
