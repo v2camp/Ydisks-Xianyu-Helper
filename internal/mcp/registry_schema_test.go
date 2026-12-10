@@ -8,6 +8,42 @@ import (
 	mcpproto "github.com/mark3labs/mcp-go/mcp"
 )
 
+// lookupToolDef 在端点注册表中按名查找工具定义，缺失时直接判定测试失败。
+func lookupToolDef(t *testing.T, endpoint *Endpoint, name string) ToolDef {
+	t.Helper()
+	// def 是注册表中的当前工具定义。
+	for _, def := range endpoint.ToolDefs() {
+		if def.Name == name {
+			return def
+		}
+	}
+	t.Fatalf("工具 %s 未注册", name)
+	return ToolDef{}
+}
+
+// arrayArgItems 取出指定工具某个数组入参的元素 schema，缺失时判定测试失败。
+func arrayArgItems(t *testing.T, endpoint *Endpoint, toolName, argName string) map[string]any {
+	t.Helper()
+	// def 是被测工具定义。
+	def := lookupToolDef(t, endpoint, toolName)
+	// properties 是工具入参名到属性 schema 的映射。
+	properties, ok := def.JSONSchema()["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("工具 %s 的 schema 缺少 properties: %+v", toolName, def.JSONSchema())
+	}
+	// property 是目标入参的属性 schema。
+	property, ok := properties[argName].(map[string]any)
+	if !ok {
+		t.Fatalf("工具 %s 缺少入参 %s 的声明", toolName, argName)
+	}
+	// items 是数组元素 schema。
+	items, ok := property["items"].(map[string]any)
+	if !ok {
+		t.Fatalf("工具 %s 的入参 %s 缺少 items 声明: %+v", toolName, argName, property)
+	}
+	return items
+}
+
 // TestPropertyOptionObjectArrayItems 验证对象数组入参在 MCP schema 中原样保留 ItemSchema。
 func TestPropertyOptionObjectArrayItems(t *testing.T) {
 	// tool 是应用单个入参声明后生成的 MCP 工具 schema。

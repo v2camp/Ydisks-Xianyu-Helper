@@ -254,6 +254,62 @@ func TestBatchPreviewMapsJSONRows(t *testing.T) {
 	}
 }
 
+// TestBatchPreviewDeclaresObjectRows 验证批量发布类工具的 rows 元素按对象 schema 声明。
+// 元素必须声明为 object 并列出与上传表格一致的字段，否则模型会把每行当成字符串提交。
+func TestBatchPreviewDeclaresObjectRows(t *testing.T) {
+	// endpoint、_、_ 是商品工具端点与上下文。
+	endpoint, _, _ := newItemToolEndpoint(t)
+	// toolName 是共用 rows 入参的批量发布工具名。
+	for _, toolName := range []string{"item_batch_preview", "item_batch_create"} {
+		// items 是 rows 的数组元素 schema。
+		items := arrayArgItems(t, endpoint, toolName, "rows")
+		if items["type"] != "object" {
+			t.Fatalf("%s 的 rows 元素应为 object，实际 %v", toolName, items)
+		}
+		// allowed 是元素 schema 的未知键放行开关，必须为 false 以拒绝臆造字段。
+		if allowed, declared := items["additionalProperties"].(bool); !declared || allowed {
+			t.Fatalf("%s 的 rows 元素必须声明 additionalProperties=false，实际 %+v", toolName, items)
+		}
+		// properties 是批量行的字段声明。
+		properties, ok := items["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s 的 rows 元素缺少字段声明: %+v", toolName, items)
+		}
+		// field 是上传表格对应的行字段，必须逐个出现在元素 schema 中。
+		for _, field := range []string{
+			"account_id", "title", "description", "price", "original_price",
+			"quantity", "postage_mode", "postage", "image_urls", "category",
+		} {
+			// ok 表示该字段是否已声明为对象型属性 schema。
+			if _, ok := properties[field].(map[string]any); !ok {
+				t.Fatalf("%s 的 rows 元素缺少字段 %s: %+v", toolName, field, properties)
+			}
+		}
+	}
+}
+
+// TestBatchRowsAcceptJSONStringRow 验证批量行以对象 JSON 字符串形态提交时仍可预检。
+func TestBatchRowsAcceptJSONStringRow(t *testing.T) {
+	// endpoint、items、ctx 是商品工具端点、假端口与上下文。
+	endpoint, items, ctx := newItemToolEndpoint(t)
+	// result 是单行对象 JSON 字符串的预检结果。
+	result := invoke(endpoint, ctx, "item_batch_preview", map[string]any{
+		"rows": []any{`{"title":"商品A","price":"1.00"}`},
+	})
+	if result.IsError || items.previewCalls != 1 {
+		t.Fatalf("对象 JSON 字符串行应被接受: %s", resultJSON(t, result))
+	}
+	// 非对象 JSON 字符串必须返回可读中文参数错误且不触达预检用例。
+	// rejected 是非法字符串行的预检结果。
+	rejected := invoke(endpoint, ctx, "item_batch_preview", map[string]any{
+		"rows": []any{"商品A"},
+	})
+	if !rejected.IsError || items.previewCalls != 1 ||
+		!strings.Contains(resultJSON(t, rejected), "rows 元素必须是对象或对象 JSON 字符串") {
+		t.Fatalf("非对象字符串行必须拒绝: %s", resultJSON(t, rejected))
+	}
+}
+
 // TestBatchCreateThenStart 验证批次创建返回 batch_id 且启动需要 confirm。
 func TestBatchCreateThenStart(t *testing.T) {
 	// endpoint、items、ctx 是商品工具端点、假端口与上下文。
