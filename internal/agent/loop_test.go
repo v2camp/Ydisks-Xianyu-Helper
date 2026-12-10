@@ -126,6 +126,57 @@ func TestLoopExecutesToolCallThenAnswers(t *testing.T) {
 	}
 }
 
+// TestLoopExecutesParsedMarkupInsteadOfFinalAnswer 验证模型把工具调用写成正文标记时，
+// 循环仍执行工具并继续下一回合，标记不会作为最终答复交给买家。
+func TestLoopExecutesParsedMarkupInsteadOfFinalAnswer(t *testing.T) {
+	// markup 是模型以正文形式返回的订单列表调用标记。
+	markup := "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"" + capability.CapOrderList + "\">\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	// model 是先返回标记、再返回纯文本的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: markup}, {Content: "已为你查到订单"}}}
+	// loop、orders 分别是待测试循环与订单端口替身。
+	loop, orders := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if err != nil || got != "已为你查到订单" {
+		t.Fatalf("标记应被解析为工具回合而不是最终答复: got=%q err=%v", got, err)
+	}
+	if len(orders.listQueries) != 1 || orders.listQueries[0].CookieID != "cid-own" {
+		t.Fatalf("标记里的调用应被真正执行: %+v", orders.listQueries)
+	}
+	if strings.Contains(got, "｜DSML｜") || strings.Contains(got, "invoke") {
+		t.Fatalf("最终答复不得含标记: %q", got)
+	}
+	// second 是第二次模型调用收到的请求，必须带上被解析出的工具调用与回执。
+	second := model.requests[1]
+	// assistant 是消息列表中的模型回合消息。
+	assistant := second.Messages[len(second.Messages)-2]
+	if len(assistant.ToolCalls) != 1 || assistant.ToolCalls[0].Name != capability.CapOrderList {
+		t.Fatalf("解析出的工具调用必须回灌给模型: %+v", assistant)
+	}
+	if second.Messages[len(second.Messages)-1].Role != roleTool {
+		t.Fatalf("工具回执必须跟随工具调用: %+v", second.Messages)
+	}
+}
+
+// TestLoopReportsUnparsedToolMarkup 验证半截标记以哨兵错误收束，交由上层回落，
+// 而不是把半截标记当答复返回。
+func TestLoopReportsUnparsedToolMarkup(t *testing.T) {
+	// model 是返回未闭合标记的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">"}}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if !errors.Is(err, ErrToolMarkupUnparsed) {
+		t.Fatalf("半截标记必须返回哨兵错误: got=%q err=%v", got, err)
+	}
+	if got != "" {
+		t.Fatalf("半截标记不得作为答复返回: %q", got)
+	}
+}
+
 // TestLoopCapsCallsPerRound 验证单轮工具调用数超限时只执行上限内的调用，其余只回执不执行。
 func TestLoopCapsCallsPerRound(t *testing.T) {
 	// model 是一次请求八个工具调用的模型替身。

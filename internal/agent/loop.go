@@ -104,7 +104,17 @@ func (l *Loop) Run(ctx context.Context, session Session, req engine.GenerateRequ
 			return "", err
 		}
 		if len(result.ToolCalls) == 0 {
-			return strings.TrimSpace(result.Content), nil
+			// 模型可能绕开 tool_calls 字段，把工具调用直接写成正文标记：
+			// 命中标记时必须改走工具回合，半截标记则整体报错，绝不把标记当答复。
+			if calls, rest, found := ParseToolMarkup(result.Content); found {
+				if len(calls) == 0 {
+					return "", ErrToolMarkupUnparsed
+				}
+				result.ToolCalls, result.Content = calls, rest
+			}
+			if len(result.ToolCalls) == 0 {
+				return strings.TrimSpace(result.Content), nil
+			}
 		}
 		// 模型仍在请求工具但工具预算已用尽：不允许无上限地继续调用。
 		if round >= l.budget.MaxRounds {
