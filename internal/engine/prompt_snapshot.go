@@ -165,22 +165,23 @@ func (a *AIReplierImpl) ExportPromptSnapshot(ctx context.Context, m ChatMessage)
 	snap.BargainCount = bargainCount
 	snap.WithinBargainLimit = !isBargain || bargainCount <= cfg.MaxBargainRounds
 
+	// live 先于提示词构造加载：与生产同源，底价策略来自货品档案。
+	// 实现内部已对查询失败降级为空。
+	live := a.loadLiveKnowledge(ctx, m.ChatID, m.ItemID)
 	// systemPrompt 与生产完全同源：基础文案 + 价格安全规则 + 条件追加段。
 	systemPrompt := buildSystemPrompt(
 		cfg.CustomPrompts, snap.ItemTitle, snap.ItemPrice, snap.ItemDesc,
 		cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, cfg.MaxBargainRounds, bargainCount, cfg.AutoAdjustPriceEnabled,
+		live.ProductPricePolicy,
 	)
 	if !snap.WithinBargainLimit {
 		systemPrompt += "\n当前买家已经超过最大砍价轮次。不得继续降价，只能礼貌说明价格不再优惠。"
 	}
-
 	// knowledge 是语料配置；读取失败降级告警但不中断。
 	knowledge, err := a.loadKnowledge(ctx)
 	if err != nil {
 		snap.Warnings = append(snap.Warnings, "读取语料配置失败: "+err.Error())
 	}
-	// live 是动态注入数据（在售列表、库存摘要、发货线索），实现内部已对查询失败降级为空。
-	live := a.loadLiveKnowledge(ctx, m.ChatID, m.ItemID)
 	if knowledge != nil {
 		snap.KnowledgeContext = knowledge.buildKnowledgeContext(m.Text, live)
 	}
@@ -201,8 +202,8 @@ func (a *AIReplierImpl) ExportPromptSnapshot(ctx context.Context, m ChatMessage)
 		snap.NoDiscountReply = policy.NoDiscountReply
 	}
 
-	// 最低可成交价：仅在仍在可降价轮次内、且两项折扣上限都大于零时才低于标价。
-	snap.MinimumPrice = minimumAllowedPrice(snap.ItemPrice, cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, snap.WithinBargainLimit)
+	// 最低可成交价必须与生产同源：档案策略优先，否则按账号两项折扣上限计算。
+	snap.MinimumPrice = minimumAllowedPrice(snap.ItemPrice, cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, snap.WithinBargainLimit, live.ProductPricePolicy)
 
 	// turns 是交给生成器的历史轮次，保持时间正序，与 Reply 的转换方式一致。
 	turns := make([]ConversationTurn, 0, len(history))

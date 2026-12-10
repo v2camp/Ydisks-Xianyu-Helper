@@ -340,6 +340,10 @@ func (k *aiKnowledgeConfig) buildKnowledgeContext(text string, live liveKnowledg
 	if live.DeliveryHint != "" {
 		parts = append(parts, live.DeliveryHint)
 	}
+	// 货品档案事实是稳定事实源，排在会变的商品标题事实之前，且必须先于知识库通用话术。
+	if len(live.ProductFacts) > 0 {
+		parts = append(parts, productFactInstruction+"：\n- "+strings.Join(live.ProductFacts, "\n- "))
+	}
 	// 商品规格事实与发货推断同级：都是该商品的确定事实，必须早于知识库通用话术。
 	if len(live.ItemFacts) > 0 {
 		parts = append(parts, liveItemFactInstruction+"：\n- "+strings.Join(live.ItemFacts, "\n- "))

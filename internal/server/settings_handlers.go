@@ -510,7 +510,7 @@ func (s *Server) getAIReply(w http.ResponseWriter, r *http.Request) {
 			// 正常路径下从未保存过设置的账号会由应用层返回「跟随全局总闸」的默认摘要。
 			writeJSON(w, http.StatusOK, aiReplySettingsResponse{
 				AIEnabled: true, EffectiveEnabled: false, Source: aiReplySourceGlobal,
-				AutoAdjustPriceEnabled: false, MaxDiscountPercent: 10, MaxDiscountAmount: 100, MaxBargainRounds: 3, CustomPrompts: "",
+				AutoAdjustPriceEnabled: false, MaxDiscountPercent: 20, MaxDiscountAmount: 100, MaxBargainRounds: 3, CustomPrompts: "",
 			})
 			return
 		}

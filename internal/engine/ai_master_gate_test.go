@@ -175,7 +175,8 @@ func TestReplyWithoutSettingsRowUsesDefaultGuards(t *testing.T) {
 	if cfg.AIEnabledExplicit {
 		t.Fatal("无行时不得标记为显式开关")
 	}
-	if cfg.MaxBargainRounds != 3 || cfg.MaxDiscountPercent != 10 || cfg.MaxDiscountAmount != 100 {
+	// 默认折扣 20 是用户 2026-12-10 拍板的口径，由 db 层默认常量与迁移 00079 共同保证。
+	if cfg.MaxBargainRounds != 3 || cfg.MaxDiscountPercent != 20 || cfg.MaxDiscountAmount != 100 {
 		t.Fatalf("默认护栏应与迁移列默认值一致: %+v", cfg)
 	}
 	// result、err 是首条砍价消息的回复结果。

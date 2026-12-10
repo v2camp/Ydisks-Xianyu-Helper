@@ -92,6 +92,7 @@ FROM product_profiles WHERE id = ? AND user_id = ?`
 	var profile ProductProfile
 	// enabled 是库中的整数布尔列。
 	var enabled int
+	// err 是单行扫描的失败原因；ErrNoRows 表示档案不存在或归属不符。
 	err := p.DB.QueryRowContext(ctx, query, profileID, userID).Scan(
 		&profile.ID, &profile.UserID, &profile.Code, &profile.Name, &profile.CardID,
 		&profile.SpecsJSON, &profile.DeliveryJSON, &profile.AfterSales,
@@ -113,6 +114,7 @@ func (p *ProductProfiles) List(ctx context.Context, userID int64) ([]*ProductPro
 	query := `SELECT id, user_id, code, name, COALESCE(card_id, 0), specs_json, delivery_json,
 after_sales, min_price_mode, min_price_value, enabled
 FROM product_profiles WHERE user_id = ? ORDER BY id`
+	// rows、err 是列表结果集与查询失败原因。
 	rows, err := p.DB.QueryContext(ctx, query, userID)
 	if err != nil {
 		return nil, err
@@ -125,6 +127,7 @@ FROM product_profiles WHERE user_id = ? ORDER BY id`
 		var profile ProductProfile
 		// enabled 是库中的整数布尔列。
 		var enabled int
+		// scanErr 是当前行扫描失败原因。
 		if scanErr := rows.Scan(
 			&profile.ID, &profile.UserID, &profile.Code, &profile.Name, &profile.CardID,
 			&profile.SpecsJSON, &profile.DeliveryJSON, &profile.AfterSales,
@@ -191,6 +194,7 @@ func (p *ProductProfiles) BindItem(ctx context.Context, binding *ProductItemBind
 		binding.CookieID, binding.ItemID); err != nil {
 		return err
 	}
+	// err 是插入绑定的失败原因。
 	_, err := p.DB.ExecContext(ctx,
 		`INSERT INTO product_item_bindings (cookie_id, item_id, profile_id, enabled) VALUES (?, ?, ?, ?)`,
 		binding.CookieID, binding.ItemID, binding.ProfileID, boolToInt(binding.Enabled))
@@ -218,6 +222,7 @@ WHERE b.cookie_id = ? AND b.item_id = ? AND b.enabled = 1 AND p.enabled = 1`
 	var profile ProductProfile
 	// enabled 是库中的整数布尔列。
 	var enabled int
+	// err 是单行扫描的失败原因；ErrNoRows 表示未绑定或档案关闭。
 	err := p.DB.QueryRowContext(ctx, query, cookieID, itemID).Scan(
 		&profile.ID, &profile.UserID, &profile.Code, &profile.Name, &profile.CardID,
 		&profile.SpecsJSON, &profile.DeliveryJSON, &profile.AfterSales,
@@ -243,6 +248,7 @@ FROM product_profiles WHERE card_id = ? AND enabled = 1 ORDER BY id LIMIT 1`
 	var profile ProductProfile
 	// enabled 是库中的整数布尔列。
 	var enabled int
+	// err 是单行扫描的失败原因；ErrNoRows 表示该卡券没有启用档案。
 	err := p.DB.QueryRowContext(ctx, query, cardID).Scan(
 		&profile.ID, &profile.UserID, &profile.Code, &profile.Name, &profile.CardID,
 		&profile.SpecsJSON, &profile.DeliveryJSON, &profile.AfterSales,

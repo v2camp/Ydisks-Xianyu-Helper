@@ -145,10 +145,14 @@ func (a *AIReplierImpl) Reply(ctx context.Context, m ChatMessage) (*ReplyResult,
 	}
 	// withinBargainLimit 用于本次流程后续判断的withinBargain上限
 	withinBargainLimit := !isBargain || bargainCount <= cfg.MaxBargainRounds
+	// live 先于提示词构造加载：底价策略来自货品档案，提示词文案必须与实际下限一致。
+	// 它是动态注入数据（在售列表/库存摘要/商品事实/货品档案/订单履约/发货推断），查询失败已降级为空。
+	live := a.loadLiveKnowledge(ctx, m.ChatID, m.ItemID)
 	// systemPrompt 用于本次流程后续判断的系统Prompt
 	systemPrompt := buildSystemPrompt(
 		cfg.CustomPrompts, itemTitle, itemPrice, itemDesc,
 		cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, cfg.MaxBargainRounds, bargainCount, cfg.AutoAdjustPriceEnabled,
+		live.ProductPricePolicy,
 	)
 	if !withinBargainLimit {
 		systemPrompt += "\n当前买家已经超过最大砍价轮次。不得继续降价，只能礼貌说明价格不再优惠。"
@@ -158,8 +162,6 @@ func (a *AIReplierImpl) Reply(ctx context.Context, m ChatMessage) (*ReplyResult,
 	if err != nil {
 		return nil, err
 	}
-	// live 是动态注入数据（在售列表/库存摘要/商品事实/订单履约/发货推断），查询失败已降级为空。
-	live := a.loadLiveKnowledge(ctx, m.ChatID, m.ItemID)
 	// knowledgeCtx 是命中 FAQ 与在售清单拼装的知识上下文；非空时注入 system 让 AI 有据可答。
 	knowledgeCtx := knowledge.buildKnowledgeContext(m.Text, live)
 	if knowledgeCtx != "" {
@@ -211,7 +213,7 @@ func (a *AIReplierImpl) Reply(ctx context.Context, m ChatMessage) (*ReplyResult,
 	outcome := a.applyAnswerGuards(answerGuardInput{
 		Reply:              reply,
 		ItemPrice:          itemPrice,
-		MinimumPrice:       minimumAllowedPrice(itemPrice, cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, withinBargainLimit),
+		MinimumPrice:       minimumAllowedPrice(itemPrice, cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, withinBargainLimit, live.ProductPricePolicy),
 		MarkerPrice:        markerPrice,
 		MarkerOK:           markerOK,
 		WithinBargainLimit: withinBargainLimit,
@@ -579,7 +581,7 @@ func (a *AIReplierImpl) itemInfo(ctx context.Context, itemID string) (title stri
 // buildSystemPrompt 构造 system 提示词。
 // 自定义 prompt 只替换业务文案，价格和轮次安全约束始终由后端追加。
 // buildSystemPrompt 封装build系统Prompt业务协调。
-func buildSystemPrompt(customPrompts, itemTitle string, itemPrice float64, itemDesc string, maxDiscountPercent, maxDiscountAmount, maxBargainRounds, bargainCount int, autoAdjustPriceEnabled bool) string {
+func buildSystemPrompt(customPrompts, itemTitle string, itemPrice float64, itemDesc string, maxDiscountPercent, maxDiscountAmount, maxBargainRounds, bargainCount int, autoAdjustPriceEnabled bool, productPolicy *productPricePolicy) string {
 	// base 用于本次流程后续判断的base
 	var base string
 	if strings.TrimSpace(customPrompts) != "" {
@@ -602,14 +604,21 @@ func buildSystemPrompt(customPrompts, itemTitle string, itemPrice float64, itemD
 3. 不要编造商品没有的功能
 4. 直接回复内容，不要加引号或解释`, itemTitle, itemPrice, itemDesc)
 	}
-	// prompt 保存基础业务文案与后端不可覆盖的价格安全规则。
-	prompt := base + fmt.Sprintf(`
+	// 价格约束文案按是否有货品档案策略分流，保证提示词与守卫使用的下限一致。
+	var priceRule string
+	if productPolicy != nil {
+		priceRule = formatProductPriceRule(itemPrice, productPolicy, bargainCount, maxBargainRounds)
+	} else {
+		priceRule = fmt.Sprintf(`
 
 不可覆盖的价格安全规则：
 - 原价 %.2f 元；最多优惠 %d%%，且最多优惠 %d 元；两个上限必须同时满足。
 - 任一优惠上限为 0 时不得降价。
 - 当前砍价轮次 %d，最多允许 %d 轮。
 - 回复报价必须带“元”，不得给出低于允许最低价的价格。`, itemPrice, maxDiscountPercent, maxDiscountAmount, bargainCount, maxBargainRounds)
+	}
+	// prompt 保存基础业务文案与后端不可覆盖的价格安全规则。
+	prompt := base + priceRule
 	if autoAdjustPriceEnabled {
 		prompt += `
 - 如果本轮明确承诺了一个可成交价格，必须在回复末尾额外输出 [[AUTO_PRICE:金额]]，金额保留两位小数；没有明确报价时不得输出该标记。该标记由系统移除，买家不会看到。`
@@ -690,24 +699,6 @@ func replyContainsOfferedPrice(reply string, target float64) bool {
 		}
 	}
 	return false
-}
-
-// minimumAllowedPrice 封装minimumAllowedPrice业务协调。
-func minimumAllowedPrice(price float64, maxDiscountPercent, maxDiscountAmount int, allowDiscount bool) float64 {
-	if price <= 0 {
-		return 0
-	}
-	if !allowDiscount || maxDiscountPercent <= 0 || maxDiscountAmount <= 0 {
-		return price
-	}
-	// byPercent 用于本次流程后续判断的byPercent
-	byPercent := price * (1 - float64(maxDiscountPercent)/100)
-	// byAmount 用于本次流程后续判断的byAmount
-	byAmount := price - float64(maxDiscountAmount)
-	// minimum 是两个折扣边界中更严格的原始最低价。
-	minimum := math.Max(0, math.Max(byPercent, byAmount))
-	// 金额向上取整到分，避免显示或执行价格因普通四舍五入突破折扣上限。
-	return math.Ceil(minimum*100-0.0000001) / 100
 }
 
 // unsafeOfferedPrice 封装unsafeOfferedPrice业务协调。

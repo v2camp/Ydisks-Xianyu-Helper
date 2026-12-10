@@ -7,8 +7,12 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"sort"
+	"strconv"
 	"strings"
 
 	"xianyu-go/internal/db"
@@ -38,7 +42,24 @@ type liveKnowledge struct {
 	ShippingFact string
 	// OrderFact 是当前会话在本商品的履约事实说明；空表示无订单或状态不可判定，不注入。
 	OrderFact string
+	// ProductFacts 是货品档案里的结构化事实行（「键：值」）；空表示该商品没有档案或档案关闭。
+	// 它与 ItemFacts 的区别是来源：ItemFacts 来自会变的货架商品标题，ProductFacts 来自稳定的档案。
+	ProductFacts []string
+	// ProductPricePolicy 是货品档案的底价策略；nil 表示回落账号级折扣配置。
+	ProductPricePolicy *productPricePolicy
 }
+
+// productPricePolicy 是货品档案的底价策略，取值含义随 Mode 变化。
+type productPricePolicy struct {
+	// Mode 是策略模式：percent / amount / fixed。
+	Mode string
+	// Value 是策略取值：percent 为百分比，amount/fixed 为分。
+	Value int
+}
+
+// productFactInstruction 是货品档案事实段的注入指令。
+// 必须显式声明「优先于商品描述与店铺通用说明」：档案是稳定事实源，而商品描述会随上下架变化。
+const productFactInstruction = "本商品货品档案事实（来自运营维护的货品档案，可直接回答，优先于商品描述与店铺通用说明）"
 
 // 发货渠道来源简码。区分「事实」与「文本规则」是本项目的核心归因维度：
 // 业务方问「发货能力建设好并替换原来的文本规则了吗」，答案就在这个字段的分布上。
@@ -150,6 +171,8 @@ func (a *AIReplierImpl) loadLiveKnowledge(ctx context.Context, chatID, itemID st
 	}
 	// 商品事实来自标题与平台标注；查询失败时保持为空，不阻断回复。
 	live.ItemFacts, live.ShippingFact = a.loadItemFacts(ctx, itemID)
+	// 货品档案事实来自稳定档案；查询失败或档案缺失时保持为空，不阻断回复。
+	live.ProductFacts, live.ProductPricePolicy = a.loadProductFacts(ctx, itemID)
 	// orderFact、err 是当前会话的履约事实；失败降级为不注入。
 	if orderFact, err := a.loadOrderFulfillment(ctx, chatID, itemID); err != nil {
 		a.logger.Debug("订单履约事实查询失败，降级为不注入", "err", err)
@@ -191,6 +214,192 @@ func (a *AIReplierImpl) loadItemFacts(ctx context.Context, itemID string) (specF
 		return nil, shipping
 	}
 	return facts, shipping
+}
+
+// loadProductFacts 读取货品档案并整理成注入事实行与底价策略。
+// 解析顺序：先按 item 绑定精确命中，未命中再走自动化规则绑定的卡券兜底。
+// 任一环节失败只记 Debug 并返回空，绝不阻断 AI 回复。
+func (a *AIReplierImpl) loadProductFacts(ctx context.Context, itemID string) ([]string, *productPricePolicy) {
+	if strings.TrimSpace(itemID) == "" {
+		return nil, nil
+	}
+	// profile、err 是按 item 绑定解析出的档案；未绑定属正常情况，不记错误日志。
+	profile, err := a.store.ProductProfiles.FindByItem(ctx, a.cookieID, itemID)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		a.logger.Debug("货品档案按 item 查询失败，降级为不注入", "err", err)
+		return nil, nil
+	}
+	// 未按 item 命中时，用自动化规则绑定的卡券兜底解析档案。
+	if errors.Is(err, db.ErrNotFound) || profile == nil {
+		// cardIDs 是该商品自动化规则绑定的卡券标识。
+		cardIDs, cardErr := a.productCardIDs(ctx, itemID)
+		if cardErr != nil {
+			a.logger.Debug("货品档案卡券兜底查询失败，降级为不注入", "err", cardErr)
+			return nil, nil
+		}
+		// cardID 是第一个能解析到档案的卡券标识。
+		for _, cardID := range cardIDs {
+			// byCard、findErr 是按卡券解析出的档案。
+			byCard, findErr := a.store.ProductProfiles.FindByCardID(ctx, cardID)
+			if findErr == nil && byCard != nil {
+				profile = byCard
+				break
+			}
+		}
+	}
+	if profile == nil {
+		return nil, nil
+	}
+	// facts 是拼装好的事实行。
+	facts := buildProductFactLines(profile)
+	// policy 是档案的底价策略；模式非法时返回 nil，回落账号级配置。
+	policy := productPolicyFromProfile(profile)
+	return facts, policy
+}
+
+// productCardIDs 收集该商品自动化规则里绑定的卡券标识。
+// 只读本地规则与动作，不触达平台；查询失败返回错误供调用方降级。
+func (a *AIReplierImpl) productCardIDs(ctx context.Context, itemID string) ([]int64, error) {
+	// ownerID 是当前账号所属用户主键，用于隔离规则查询。
+	ownerID, err := a.store.Cookies.GetOwnerID(ctx, a.cookieID)
+	if err != nil {
+		return nil, err
+	}
+	// rules 是该用户在当前账号下的规则。
+	rules, _, err := a.store.Automation.ListPageForUser(ctx, db.AutomationRuleListFilter{UserID: ownerID, CookieID: a.cookieID})
+	if err != nil {
+		return nil, err
+	}
+	// cardIDs 是收集到的卡券标识，按出现顺序去重。
+	cardIDs := make([]int64, 0, 4)
+	// seen 记录已加入的卡券标识，避免重复解析。
+	seen := make(map[int64]struct{}, 4)
+	// rule 是当前遍历到的规则。
+	for _, rule := range rules {
+		if rule.ItemID != "" && rule.ItemID != itemID {
+			continue
+		}
+		// action 是当前遍历到的动作。
+		// action 是当前遍历到的动作。
+		for _, action := range rule.Actions {
+			if !action.Enabled || action.CardID <= 0 {
+				continue
+			}
+			// ok 表示该卡券是否已被收集过。
+			if _, ok := seen[action.CardID]; ok {
+				continue
+			}
+			seen[action.CardID] = struct{}{}
+			cardIDs = append(cardIDs, action.CardID)
+		}
+	}
+	return cardIDs, nil
+}
+
+// buildProductFactLines 把档案的结构化字段展开成「键：值」事实行。
+// JSON 解析失败只跳过该段，不让一条脏数据抹掉整份档案。
+func buildProductFactLines(profile *db.ProductProfile) []string {
+	// lines 是累积的事实行。
+	lines := make([]string, 0, 8)
+	// 名称本身也是可引用事实，放最前便于模型识别这是哪个货品。
+	if name := strings.TrimSpace(profile.Name); name != "" {
+		lines = append(lines, "货品名称："+name)
+	}
+	lines = append(lines, flattenJSONFacts(profile.SpecsJSON)...)
+	lines = append(lines, flattenJSONFacts(profile.DeliveryJSON)...)
+	// afterSales 是去空白后的售后口径；为空不输出该行。
+	if afterSales := strings.TrimSpace(profile.AfterSales); afterSales != "" {
+		lines = append(lines, "售后口径："+afterSales)
+	}
+	// 底价策略也转成事实行，避免模型只看到账号级折扣而与档案策略矛盾。
+	if policy := productPolicyFromProfile(profile); policy != nil {
+		lines = append(lines, formatProductPolicyFact(policy))
+	}
+	return lines
+}
+
+// flattenJSONFacts 把 JSON 对象展开成「键：值」行，按原始顺序不保留。
+// 只接受字符串与标量值；嵌套结构递归展开一层，超出范围的复杂值跳过。
+func flattenJSONFacts(raw string) []string {
+	// trimmed 是去掉空白的原文；空串直接返回。
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	// obj 是解析后的 JSON 对象。
+	// obj 是解析后的 JSON 对象；解析失败视为没有可读事实。
+	var obj map[string]any
+	// err 是 JSON 解析失败原因。
+	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
+		return nil
+	}
+	// keys 是稳定的键序列，保证同一档案每次注入顺序一致。
+	keys := make([]string, 0, len(obj))
+	// key 是当前遍历到的 JSON 键。
+	for key := range obj {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	// lines 是展开后的事实行。
+	lines := make([]string, 0, len(keys))
+	// key 是当前遍历到的有序键。
+	for _, key := range keys {
+		// value 是当前键的标量化文本；无法标量化的跳过。
+		value := scalarText(obj[key])
+		if value == "" {
+			continue
+		}
+		lines = append(lines, key+"："+value)
+	}
+	return lines
+}
+
+// scalarText 把 JSON 标量转成可读文本；对象与数组返回空串表示跳过。
+func scalarText(value any) string {
+	// typed 是当前标量值的具体类型。
+	switch typed := value.(type) {
+	case string:
+		return strings.TrimSpace(typed)
+	case float64:
+		// 整数值去掉多余小数位，避免「34.000000」这类噪音。
+		if typed == math.Trunc(typed) {
+			return strconv.FormatInt(int64(typed), 10)
+		}
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case bool:
+		if typed {
+			return "是"
+		}
+		return "否"
+	default:
+		return ""
+	}
+}
+
+// productPolicyFromProfile 把档案三列转成底价策略；模式非法时返回 nil 回落账号配置。
+func productPolicyFromProfile(profile *db.ProductProfile) *productPricePolicy {
+	// mode 是去空白后的策略模式。
+	mode := strings.TrimSpace(profile.MinPriceMode)
+	switch mode {
+	case "percent", "amount", "fixed":
+		return &productPricePolicy{Mode: mode, Value: profile.MinPriceValue}
+	default:
+		return nil
+	}
+}
+
+// formatProductPolicyFact 把底价策略转成提示词可读的事实行。
+func formatProductPolicyFact(policy *productPricePolicy) string {
+	switch policy.Mode {
+	case "percent":
+		return fmt.Sprintf("底价策略：最多优惠 %d%%（最低成交价按售价折算）", policy.Value)
+	case "amount":
+		return fmt.Sprintf("底价策略：最多优惠 %d 分", policy.Value)
+	case "fixed":
+		return fmt.Sprintf("底价策略：最低成交价 %.2f 元", float64(policy.Value)/100)
+	default:
+		return ""
+	}
 }
 
 // loadOrderFulfillment 查询当前会话在本商品的最近订单并整理成履约事实。
