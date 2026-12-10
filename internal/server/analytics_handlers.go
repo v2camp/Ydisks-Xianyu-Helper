@@ -92,6 +92,7 @@ func analyticsDateBoundary(raw string, endExclusive bool, location *time.Locatio
 func dashboardStatsResponseFromApplication(result analyticsapp.DashboardStats) dashboardStatsResponse {
 	return dashboardStatsResponse{
 		TotalCookies: result.TotalCookies, ActiveCookies: result.ActiveCookies, TotalCardGroups: result.TotalCardGroups,
+		TotalDeliveryTemplates: result.TotalDeliveryTemplates, TotalAutomationRules: result.TotalAutomationRules,
 		AvailableStockLines: result.AvailableStockLines, TotalKeywords: result.TotalKeywords, TotalOrders: result.TotalOrders,
 	}
 }

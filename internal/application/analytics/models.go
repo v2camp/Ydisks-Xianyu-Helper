@@ -43,6 +43,10 @@ type DashboardStats struct {
 	ActiveCookies int64
 	// TotalCardGroups 是用户卡券组（发货配置）总数，含 text/api/image/data 全部类型，不代表可售卡密行数。
 	TotalCardGroups int64
+	// TotalDeliveryTemplates 是用户未删除的发货模板数量。
+	TotalDeliveryTemplates int64
+	// TotalAutomationRules 是用户未删除的自动化规则数量。
+	TotalAutomationRules int64
 	// AvailableStockLines 是启用且 type=data 卡券组内的非空卡密行数；text/api/image 组是话术或接口配置，不逐行消耗、不计入。
 	AvailableStockLines int64
 	// TotalKeywords 是用户关键词规则总数。

@@ -1,4 +1,4 @@
-import { Activity,AlertCircle,DollarSign,ExternalLink,Package,PackageCheck,ShoppingCart,TrendingUp,Users } from 'lucide-react';
+import { Activity,AlertCircle,DollarSign,ExternalLink,Package,PackageCheck,ShoppingCart,TrendingUp,Users,Zap } from 'lucide-react';
 import React,{ useState } from 'react';
 import { Cell,Legend,Pie,PieChart,ResponsiveContainer,Tooltip } from 'recharts';
 import { getDateRange,type TimeRange } from '../../../../dateRange';
@@ -184,8 +184,8 @@ const Dashboard: React.FC = () => {
         onCookieChange={/* 当前回调在用户切换账号时改变过滤范围，下游全部数据随之重新请求。 */ nextCookieID => setCookieID(nextCookieID)}
       />
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* 经营指标 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <StatCard
           title="累计营收 (CNY)"
           value={`¥${analytics.revenue_stats.total_amount.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}`}
@@ -206,11 +206,29 @@ const Dashboard: React.FC = () => {
           icon={ShoppingCart}
           colorClass="bg-brand-500"
         />
+      </div>
+
+      {/* 资源统计 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <StatCard
-          title="库存卡密余量"
-          value={stats.available_stock_lines}
+          title="卡券数量"
+          value={stats.total_card_groups}
           icon={Package}
           colorClass="bg-accent-500"
+          scopeHint={`全局资源，不随筛选变化 · 可用卡密行 ${stats.available_stock_lines}`}
+        />
+        <StatCard
+          title="模板数量"
+          value={stats.total_delivery_templates}
+          icon={PackageCheck}
+          colorClass="bg-success-500"
+          scopeHint="全局资源，不随筛选变化"
+        />
+        <StatCard
+          title="自动化规则数量"
+          value={stats.total_automation_rules}
+          icon={Zap}
+          colorClass="bg-warning-500"
           scopeHint="全局资源，不随筛选变化"
         />
       </div>

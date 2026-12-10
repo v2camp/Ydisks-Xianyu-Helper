@@ -112,6 +112,10 @@ export interface DashboardStats {
   active_cookies: number;
   /** 卡券组（发货配置）总数。 */
   total_card_groups: number;
+  /** 未删除的发货模板数量。 */
+  total_delivery_templates: number;
+  /** 未删除的自动化规则数量。 */
+  total_automation_rules: number;
   /** 关键词规则总数。 */
   total_keywords: number;
   /** 订单总数。 */

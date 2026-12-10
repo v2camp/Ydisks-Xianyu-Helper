@@ -25,6 +25,30 @@ func TestAnalyticsRepositoryQueries(t *testing.T) {
 	if cardErr != nil {
 		t.Fatal(cardErr)
 	}
+	// templateID 保存启用发货模板标识。
+	var templateID int64
+	// deletedTemplateID 保存已删除发货模板标识。
+	var deletedTemplateID int64
+	// ruleID 保存启用自动化规则标识。
+	var ruleID int64
+	// deletedRuleID 保存已删除自动化规则标识。
+	var deletedRuleID int64
+	// templateErr 保存发货模板创建结果。
+	if templateErr := store.DB.QueryRowContext(ctx, `INSERT INTO delivery_templates (user_id,name,enabled) VALUES (?,?,1) RETURNING id`, owner.ID, "分析模板").Scan(&templateID); templateErr != nil {
+		t.Fatal(templateErr)
+	}
+	// deletedTemplateErr 保存已删除发货模板创建结果；该模板必须被统计排除。
+	if deletedTemplateErr := store.DB.QueryRowContext(ctx, `INSERT INTO delivery_templates (user_id,name,enabled,deleted_at) VALUES (?,?,1,CURRENT_TIMESTAMP) RETURNING id`, owner.ID, "已删模板").Scan(&deletedTemplateID); deletedTemplateErr != nil {
+		t.Fatal(deletedTemplateErr)
+	}
+	// ruleErr 保存自动化规则创建结果。
+	if ruleErr := store.DB.QueryRowContext(ctx, `INSERT INTO automation_rules (user_id,cookie_id,name,trigger_type,enabled) VALUES (?,?,?,?,1) RETURNING id`, owner.ID, "cid", "分析规则", "paid").Scan(&ruleID); ruleErr != nil {
+		t.Fatal(ruleErr)
+	}
+	// deletedRuleErr 保存已删除自动化规则创建结果；该规则必须被统计排除。
+	if deletedRuleErr := store.DB.QueryRowContext(ctx, `INSERT INTO automation_rules (user_id,cookie_id,name,trigger_type,enabled,deleted_at) VALUES (?,?,?,?,1,CURRENT_TIMESTAMP) RETURNING id`, owner.ID, "cid", "已删规则", "paid").Scan(&deletedRuleID); deletedRuleErr != nil {
+		t.Fatal(deletedRuleErr)
+	}
 	// keywordID、keywordErr 保存关键词创建结果和数据库错误。
 	keywordID, keywordErr := store.Keywords.Add(ctx, "cid", "关键词", "回复", "item-1", "text", "")
 	if keywordErr != nil || keywordID == 0 {
@@ -44,6 +68,9 @@ func TestAnalyticsRepositoryQueries(t *testing.T) {
 	stats, statsErr := repository.DashboardStats(ctx, owner.ID)
 	if statsErr != nil || stats.TotalCookies != 1 || stats.TotalCardGroups != 1 || stats.TotalKeywords != 1 || stats.TotalOrders != 2 {
 		t.Fatalf("dashboard stats=%+v err=%v", stats, statsErr)
+	}
+	if stats.TotalDeliveryTemplates != 1 || stats.TotalAutomationRules != 1 {
+		t.Fatalf("resource stats=%+v want template=1 rule=1", stats)
 	}
 	// stock、stockErr 保存可用数据卡密库存和数据库错误。
 	stock, stockErr := repository.AvailableStockLines(ctx, owner.ID)

@@ -495,8 +495,10 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 
 	// 关键页面逐页冒烟；每个页面断言 React 挂载、路由停留与无控制台错误。
 	assertE2EPageRendered(t, page, errors, "/app/dashboard")
-	// 仪表盘统计卡必须在场且显示数字：字段名不匹配时 undefined 渲染为空文本，挂载断言抓不到。
-	assertDashboardCardValueIsNumeric(t, page, errors, "库存卡密余量")
+	// 仪表盘资源卡必须在场且显示数字：字段名不匹配时 undefined 渲染为空文本，挂载断言抓不到。
+	assertDashboardCardValueIsNumeric(t, page, errors, "卡券数量")
+	assertDashboardCardValueIsNumeric(t, page, errors, "模板数量")
+	assertDashboardCardValueIsNumeric(t, page, errors, "自动化规则数量")
 	assertE2EPageRendered(t, page, errors, "/app/accounts")
 	// 规则页是历史白屏回归的高风险页面，必须在页面级断言中保持无错误。
 	assertE2EPageRendered(t, page, errors, "/app/rules")

@@ -487,6 +487,10 @@ type dashboardStatsResponse struct {
 	ActiveCookies int64 `json:"active_cookies"`
 	// TotalCardGroups 是卡券组（发货配置）总数。
 	TotalCardGroups int64 `json:"total_card_groups"`
+	// TotalDeliveryTemplates 是未删除的发货模板数量。
+	TotalDeliveryTemplates int64 `json:"total_delivery_templates"`
+	// TotalAutomationRules 是未删除的自动化规则数量。
+	TotalAutomationRules int64 `json:"total_automation_rules"`
 	// AvailableStockLines 是启用且 type=data 卡券组内的非空卡密行数。
 	AvailableStockLines int64 `json:"available_stock_lines"`
 	// TotalKeywords 是关键词规则总数。
