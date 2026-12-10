@@ -396,4 +396,3 @@ func TestMCPTierSettingsPublishDefaultsTrueAndRoundTrip(t *testing.T) {
 		t.Fatalf("发布档重新开放未生效，实际 %+v err=%v", got, err)
 	}
 }
-
