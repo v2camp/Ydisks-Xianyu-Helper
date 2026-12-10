@@ -4002,7 +4002,14 @@ export interface components {
         McpSettingsUpdateRequest: {
             enabled: boolean;
             allow_non_loopback: boolean;
-            tiers: components["schemas"]["McpTierSettings"];
+            tiers: components["schemas"]["McpTierSettingsRequest"];
+        };
+        /** @description 档位更新请求；publish 可省略，省略时沿用服务端已保存值，旧客户端不会因此关闭发布档。 */
+        McpTierSettingsRequest: {
+            core: boolean;
+            optional: boolean;
+            restricted: boolean;
+            publish?: boolean;
         };
         McpAuditEntry: {
             id: number;

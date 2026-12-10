@@ -10828,7 +10828,16 @@ components:
       properties:
         enabled: {type: boolean}
         allow_non_loopback: {type: boolean}
-        tiers: {$ref: '#/components/schemas/McpTierSettings'}
+        tiers: {$ref: '#/components/schemas/McpTierSettingsRequest'}
+    McpTierSettingsRequest:
+      type: object
+      description: 档位更新请求；publish 可省略，省略时沿用服务端已保存值，旧客户端不会因此关闭发布档。
+      required: [core, optional, restricted]
+      properties:
+        core: {type: boolean}
+        optional: {type: boolean}
+        restricted: {type: boolean}
+        publish: {type: boolean}
     McpAuditEntry:
       type: object
       required: [id, created_at, user_id, token_source, category, name, cookie_id, arguments, success, error_class, duration_ms]

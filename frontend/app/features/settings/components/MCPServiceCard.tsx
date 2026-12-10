@@ -122,7 +122,7 @@ export const MCPServiceCard: React.FC = () => {
                   disabled={service.saving}
                   onChange={/* 当前回调切换发布档（上架与批量发布）并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback, tiers: { ...tiers, publish: event.target.checked } })}
                 />
-                <span className="text-sm text-gray-800">发布档（上架/批量发布）</span>
+                <span className="text-sm text-gray-800">发布档（上架/批量发布）8 个</span>
                 <span className="text-xs text-gray-500">商品上架、批量发布与发布前预检，默认开启</span>
               </label>
               <label className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 cursor-pointer" htmlFor="mcp-tier-optional">
@@ -133,7 +133,7 @@ export const MCPServiceCard: React.FC = () => {
                   disabled={service.saving}
                   onChange={/* 当前回调切换按需档并立即保存。 */ event => void service.submitSettings({ enabled, allowNonLoopback, tiers: { ...tiers, optional: event.target.checked } })}
                 />
-                <span className="text-sm text-gray-800">按需档（33 个）</span>
+                <span className="text-sm text-gray-800">按需档（25 个）</span>
                 <span className="text-xs text-gray-500">批量铺货、通知配置、系统设置与账号高级任务</span>
               </label>
               <label className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 cursor-pointer" htmlFor="mcp-tier-restricted">
