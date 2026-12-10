@@ -46,7 +46,7 @@
 | A2 | 发货渠道事实化覆盖率 | `已生效` | 11-29 只读重算：在售 16 个（旧记 27 已过时），**12 个商品绑定卡券动作 + 1 条账号级规则**；无绑定的 4 个全为实物（显示器/内胆包/音响，`card-channel` 本就不适用，走 `postInfo` 快递/自提）。**数字商品 12/12 全覆盖**。12-06 只读复核：`ai_generation_log` 现存 6 行**全部 `card-channel`**（llm 5 / policy-min-price 1），无一条落回 `item-text`。行数 9→8→6 均为 30 天保留清理旧行，非质量变化。**降级说明**：仅 6 行、单账号 | 同上文档 · `docs/customer-service-roi-optimization-20261018.md` |
 | A3 | FAQ 通用话术降权 | `已发布` | 配置 `system_settings.ai_knowledge_config` 线上已确认含发货 FAQ 降权条目（match：百度\|度盘\|...\|夸克\|迅雷，answer 降级为「以商品实际为准」，11-14 只读核对）。无评测侧独立信号故不标已生效 | `docs/customer-service-agent-upgrade-plan.md` §12 |
 | A4 | 生成后确定性校验兜底 | `已发布` | 提交 `2cc93e09` 已随镜像 `672a9310` 发布（`build_time 2026-11-07T16:00:03Z`，`/health` 已核）。守卫四层齐备：价格守卫 / 回避共现判定 `03079506` / 合规守卫 `0d7b055a` / **话题门控**（本轮）。**跑分(11-07 门控后)**：通过率 77.1%(54/70)，守卫仅触发 4 条且全通过，**守卫导致的回归 0 条**（门控前为 5 条）；`delivery` 7/7、`compliance` 5/7。**差**线上真实信号：`ai_generation_log` 迄 11-04 仍只有 `llm`/`policy-min-price`，`policy-guard`/`policy-compliance` 需等新流量。**残留**：#42 裸「不是」、#39 发票、#41 时效属事实缺口，不在守卫能力内。**12-06 只读**：`ai_generation_log` 6 行（llm 5 / policy-min-price 1×card-channel），仍无 `policy-guard`/`policy-compliance` 行 → **仍非已生效**，待真实流量出现对应 `answer_source`（11-29 的 8 行中 2 行已被 30 天保留清理） | 同上 §12 |
-| A5 | 多意图优先级（refund vs order） | `在树` | `IntentRefund` 已 allowAI。**实测重合极低**：60 条样本中同时命中 refund+order 为 0；此前线上 47 条决策仅 1 条多命中（「请问自提最低多少」→ bargain,shipping，已正常接管）。**差** `ai_scope.go:276` 的 `decide` 仍是纯 OR，但无证据表明造成损失 → 优先级下调 | 同上 §12 |
+| A5 | 多意图优先级（refund vs order） | `在树` | `IntentRefund` 已 allowAI。**实测重合极低**：60 条样本中同时命中 refund+order 为 0；线上 47 条决策仅 1 条多命中（「请问自提最低多少」→ bargain,shipping）。**12-11 已改判定语义**：`decide` 不再「任一允许即接管」，改为按 `intentPriority` 取最高优先级意图的 `allowAI`（spec/usage 10 最优先禁答，refund 20 > bargain 30 > shipping 40 > order 50 > stock 60 > inquiry 70 > consult 80，自定义意图 100），`hitIDs` 仍返回全部命中保持归因口径不变。合并 `0075a105`；测试 `ai_scope_priority_test.go`。**差**：镜像未发布；线上多命中标签可能由 `ambiguous` 变为具体意图，属预期语义变化 | 同上 |
 | A6 | AI 启用态与凭据启动自检 | `已发布` | 提交 `76542eed` 已随 2026-11-01 镜像发布(`build_time 2026-11-01T15:37:20Z`)；`ai_master_enabled=true`、两账号 `ai_enabled=1`，`ai_decision_log` 录得 `taken` → 自检链路**已生效**。G1(商品归属)依赖具体消息，不在自检范围 | 同上 §12 |
 | A7 | 线上边界配置对齐代码基线（补询价意图、收敛 spec/usage） | `已发布` | 线上 `ai_scope_config` **缺 `inquiry`**，而代码基线 `allowAI=true`；`spec`/`usage` 线上 `ai=true` 与基线相反。**12-11 已改配置**（零代码）：`spec.ai=false`、`usage.ai=false`，新增 `inquiry`（可接管）与 `invoice`（标注不接管，发票题转人工）；意图 11 条，其余 9 条（`bargain`/`product_qa`/`delivery`/`stock`/`refund`/`fulfillment`/`shipping`）原样保留，`negative` 保持空串（`loadScope` 以内置投诉词兜底）。**取证修正两处台账旧口径**：线上意图是运营自定义 id（`delivery`≈order、`product_qa`≈consult，并有额外 `fulfillment`），不是内置 `order`/`consult`；`negative` 为空属正常态。**沙箱验证** `POST /api/v1/chat/ai-simulate` 五条样本：询价两问 `inquiry`/接管，规格题 `spec`/不接管且 `latency_ms=0`，渠道问 `delivery`/接管，发票 `invoice`/不接管。**差**：真实归因行待流量；多意图组合仍需 W5 优先级改造。依据 `docs/ops/2026-12-11-ai-config-alignment.md` | 升级计划 §12 · `docs/ops/2026-12-11-ai-config-alignment.md` |
 | A7a | 内置边界意图开关守卫测试 | `在树` | `internal/engine/ai_scope_baseline_test.go` 锁定 `defaultScope` 九条意图的 `allowAI`，防止 `spec`/`usage` 被静默放开。随 W1 合并入 main | 同上 |
@@ -60,7 +60,7 @@
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
 | B1 | 配置漂移检测（线上 vs 代码基线） | `未开始` | 无实现。**漂移已实际发生且正在造成损失**：线上 scope 缺 `inquiry`、`spec`/`usage` 反被打开（见 A7）。无检测则每次漂移都只能靠人工比对发现 | 升级计划 §12 |
-| B2 | 归因表可用性断言（每周必须有新行） | `未开始` | 无实现。**原定阈值不适用**：12-06 只读 `ai_decision_log` 共 40 行（11-05~11-30）、`ai_generation_log` 6 行（11-15~11-29）；30 天保留清理使行数持续下降，静态阈值必误报。**注意**：最新决策 11-30、最新生成 11-29，距今 6~7 天无新流量，需按「日/周聚合 + 断流」定义 | 同上 |
+| B2 | 归因表可用性断言（每周必须有新行） | `在树` | **原定静态阈值不适用**：30 天保留清理使行数持续下降。**12-11 已实现**：新增 `AIReply.AttributionFreshness`（单条 SQL 同时取两张表全量与近 7 天行数，带索引时间下界）与 `AttributionProbe`（周期默认 24h，`XIANYU_ATTRIBUTION_PROBE_INTERVAL_HOURS`，0 关闭）；两张表 7 天都无新行即 Warn「归因表断流」，单表为空只记 Info。组件名 `attribution-probe`。合并 `0075a105`；测试 `ai_attribution_test.go`、`attribution_probe_test.go`。**差**：镜像未发布；需一次真实周期日志取证 | 同上 |
 | B3 | 商品数据自动同步（原：同步失败持续告警） | `未开始` | **11-29「数据陈旧 28 天」假设已被证伪**：12-06 只读 `item_info` 24 行，其中 **17 行 updated_at=2026-12-05**（近期确有同步写入），仅 7 行为 10 月旧数据。但 `SyncAll` 仍只有手动 API + MCP 两入口、**无定时调度**（`time.NewTicker` 仅见 `batch_worker_coordinator.go` 的 batch recovery，非 items）。**差**：仍需补定时调度；但「AI 用陈旧价格报价」不再是当前证据，紧迫性下调 | 同上 |
 | B4 | 周度样本库自动导出 | `在树` | `cmd/evalexport` 原先只能手动执行，样本库停在 10-11（7 周），dry-run 重放历史回复导致 9/9 永远失败。**12-11 已抽包并接入周期调度**：新增 `internal/evalexport`（`Export` 与全部查询/判定/写出逻辑，样本字段与报告文案零改动），`Scheduler` 按 `XIANYU_EVALEXPORT_INTERVAL_HOURS`（默认 168，`0` 关闭）周期导出到 `XIANYU_EVALEXPORT_DIR`（默认 `data/evalexport`，已被 `.gitignore` 覆盖），由 `evalexport-scheduler` 生命周期组件拥有；`cmd/evalexport` 收敛为参数解析加一次调用。合并 `0097c6e9`；测试 `writers_test.go`/`scheduler_test.go`/`evalexport_scheduler_test.go`；`make check` 全绿。**差**：①镜像未含该提交；②需一次真实周期触发（或手工 `go run ./cmd/evalexport`）后跑 `cmd/evalreplay` 复测，确认 9/9 失败不再因样本冻结 | 同上 · `docs/eval-replay-runbook.md` §七 |
 
@@ -69,7 +69,7 @@
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
 | C1 | 砍价边界话术 | `已生效` | 原证据「5 条中 2 条失败」来自 10-11 基线（3/5）。**11-07 真实跑分 bargain 5/5=100%**，价格守卫 + 提示词约束已覆盖。**降级说明**：仅 5 条样本、单次采样，不代表长尾砍价问法 | 升级计划 §12 |
-| C2 | 目录/库存前后矛盾 | `未开始` | 原证据不再复现。11-07 catalog 3/4，唯一失败是「全集一共34集」**编造集数**（属规格事实缺口，见 C3/A7），非库存口径矛盾。需重新采样确认是否仍是独立问题 | 同上 |
+| C2 | 目录/库存前后矛盾 | `已生效`（复核关闭） | **12-11 复采样结论：不可独立复现，关闭**。近 30 天 `ai_decision_log` 101 行中数量类问法仅 3 条：「那一共多少钱」=询价漏接（A7 已修）、「请问自提最低多少」=多意图 ambiguous（A5 已修）、「你好最低多少出?」=正常砍价；**无一条涉及库存/目录口径矛盾**。原 11-07 失败本身是「编造集数」，属规格事实缺口（C3/A7）。局限：样本仅 3 条、`message_preview` 为 60 字预览可能漏采，不足以证明该类问题不存在。依据 `docs/ops/2026-12-11-catalog-stock-resample.md` | 同上 · 该文档 |
 | C3 | FAQ 覆盖度补齐 | `已发布`（部分） | **12-11**：补「发货时效」与「发票」两条 FAQ（`ai_knowledge_config` FAQ 6→8）。**时效已生效**：沙箱「多久发货」回复命中新话术（「以平台显示的预计发货时间为准，订单里可查看进度」），反向样本「有度盘的吗」未误命中。**发票只做到不编造**：FAQ 只提供知识不决定准入，缺意图时语料不被使用；补 `invoice` 意图并放开接管后，模型把「人工核实」说成「可以开」（两次改文案仍复现），最终按无事实源原则把 `invoice.ai` 收回 `false`、转人工。**真正修复需商家给开票口径**，届时一条配置改动即可放开。依据 `docs/ops/2026-12-11-ai-config-alignment.md` §3.3 | 同上 · `docs/ops/2026-12-11-ai-config-alignment.md` |
 
 ### 1.4 P3 性能
@@ -77,7 +77,7 @@
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
 | D1 | 提示词 token 瘦身 | `已发布` | **误标为未开始**：提交 `f684778b`(10-18) 已实现 `sanitizeItemDescription`（`ai_item_facts.go:58`）：平台 UI JSON 详情被过滤，人工描述原样保留。该提交早于运行镜像（11-21），已发布 | 升级计划 §12 |
-| D2 | 多轮上下文裁剪 | `未开始` | 依赖 D1；D1 已发布，但无 token 占用实测数据，暂不评估 | 同上 |
+| D2 | 多轮上下文裁剪 | `在树` | 依赖 D1（已发布）。**12-11 已实现字符预算裁剪**：`trimConversationHistory` 从最旧轮次开始丢弃直到不超过预算，最新一轮即便单条超预算也保留；预算读 `XIANYU_CONVERSATION_HISTORY_RUNES`（默认 4000，0 不裁剪）；`ConversationHistory` 的 10 条上限不变。默认值只裁剪异常长会话，不改变既有评测样本行为。合并 `0075a105`；测试 `conversation_budget_test.go`。**差**：镜像未发布；真实 token 占用仍无实测数据，4000 是保守估计而非测量结果 | 同上 |
 
 ### 1.5 E 组：AI 默认开启与一键关闭（P0，方案见 `docs/customer-service-ai-default-on-plan.md`）
 

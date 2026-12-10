@@ -202,6 +202,37 @@ func BuiltinIntentDefaults() []IntentDefault {
 	return out
 }
 
+// intentPriority 是意图接管判定的优先级表：数值越小越优先。
+// 多意图命中时，接管结论取最高优先级意图的 allowAI；hitIDs 仍返回全部命中用于归因。
+//
+// 排序依据是「越没有事实源越优先禁答」：
+// 规格与时效无确定事实源，必须压过任何允许接管的意图，避免重演 11-07 编造集数；
+// 售后与议价有明确边界（退款政策、价格守卫），排在内容咨询之前。
+// 配置里自定义的意图不在表内，按 intentPriorityUnlisted 处理（最低优先）。
+var intentPriority = map[string]int{
+	IntentSpec:     10,
+	IntentUsage:    10,
+	IntentRefund:   20,
+	IntentBargain:  30,
+	IntentShipping: 40,
+	IntentOrder:    50,
+	IntentStock:    60,
+	IntentInquiry:  70,
+	IntentConsult:  80,
+}
+
+// intentPriorityUnlisted 是未登记意图（配置里自定义）的优先级，排在所有内置意图之后。
+const intentPriorityUnlisted = 100
+
+// priorityOf 返回意图的判定优先级；未登记的意图取最低优先。
+func priorityOf(id string) int {
+	// priority 是已登记意图的优先级；ok 表示该意图是否在表内。
+	if priority, ok := intentPriority[id]; ok {
+		return priority
+	}
+	return intentPriorityUnlisted
+}
+
 // compileSafe 编译组合词表达式并返回判定函数；编译失败时返回永远不判定的安全函数。
 func compileSafe(expr string) func(string) bool { // fn 是编译产物；err 表示语法错误，此时按不命中处理并显式说明。
 	fn, err := aimatch.Compile(expr)
@@ -290,21 +321,37 @@ func scopeFingerprint(raw string, cfg aiScopeConfig) string {
 }
 
 // decide 按边界判定文本是否允许 AI 接管，并返回命中的意图名。
-// 负向命中或没有任何启用意图命中时不接管（历史语义：仅砍价命中才接管）。
+// 负向命中或没有任何启用意图命中时不接管。
+// 多意图命中时由 intentPriority 决定接管结论：取最保守（优先级最高）意图的 allowAI，
+// 避免「只要有一个意图允许接管就接管」，从而让规格题不再被内容咨询拉起。
+// hitIDs 返回全部命中意图，不做裁剪，保证归因口径不变。
 func (s *aiScope) decide(text string) (takeover bool, hitIDs []string) {
 	if s.negative(text) {
 		return false, nil
 	}
+	// bestPriority 是当前命中的最高优先级数值；初始值比任何意图都低优先。
+	bestPriority := intentPriorityUnlisted + 1
+	// bestAllow 是最高优先级意图的接管开关；bestHit 表示是否已命中任何意图。
+	bestAllow := false
+	// bestHit 表示本次是否至少命中一个意图。
+	bestHit := false
 	// intent 表示当前遍历到的编译后意图。
 	for _, intent := range s.intents {
 		if intent.match(text) {
 			hitIDs = append(hitIDs, intent.id)
-			if intent.allowAI {
-				takeover = true
+			// priority 是该意图的判定优先级，数值越小越优先。
+			priority := priorityOf(intent.id)
+			if priority < bestPriority {
+				bestPriority = priority
+				bestAllow = intent.allowAI
+				bestHit = true
 			}
 		}
 	}
-	return takeover, hitIDs
+	if !bestHit {
+		return false, nil
+	}
+	return bestAllow, hitIDs
 }
 
 // loadKnowledge 读取语料配置；未配置时返回空语料。
