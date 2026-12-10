@@ -29,10 +29,12 @@ type TokenStatus struct {
 	PreviousExpiresAt int64
 }
 
-// TierSettings 是 MCP 三档工具开放状态的非敏感视图。
+// TierSettings 是 MCP 四档工具开放状态的非敏感视图。
 type TierSettings struct {
 	// Core 表示核心档是否开放；默认开启。
 	Core bool
+	// Publish 表示发布档（上架族）是否开放；默认开启。
+	Publish bool
 	// Optional 表示按需档是否开放；默认关闭。
 	Optional bool
 	// Restricted 表示受限档是否开放；默认关闭。
@@ -45,7 +47,7 @@ type Status struct {
 	Enabled bool
 	// AllowNonLoopback 表示是否显式放行非本机来源访问 /mcp。
 	AllowNonLoopback bool
-	// Tiers 是三档工具开放状态。
+	// Tiers 是四档工具开放状态。
 	Tiers TierSettings
 	// Token 是持久化令牌的非敏感配置态。
 	Token TokenStatus
@@ -57,7 +59,7 @@ type SettingsUpdate struct {
 	Enabled bool
 	// AllowNonLoopback 是更新后的非本机访问策略。
 	AllowNonLoopback bool
-	// Tiers 是更新后的三档工具开放状态。
+	// Tiers 是更新后的四档工具开放状态。
 	Tiers TierSettings
 }
 
@@ -122,9 +124,9 @@ type Repository interface {
 	SetEnabled(context.Context, bool) error
 	// SetAllowNonLoopback 保存非本机来源放行策略。
 	SetAllowNonLoopback(context.Context, bool) error
-	// TierSettings 读取三档工具开放状态。
+	// TierSettings 读取四档工具开放状态。
 	TierSettings(context.Context) (TierSettings, error)
-	// SetTierSettings 保存三档工具开放状态。
+	// SetTierSettings 保存四档工具开放状态。
 	SetTierSettings(context.Context, TierSettings) error
 	// TokenStatus 返回持久化令牌的非敏感配置态。
 	TokenStatus(context.Context) (TokenStatus, error)
@@ -183,7 +185,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	// tiers、tiersErr 是三档工具开放状态及其读取错误。
+	// tiers、tiersErr 是四档工具开放状态及其读取错误。
 	tiers, tiersErr := s.repository.TierSettings(ctx)
 	if tiersErr != nil {
 		return Status{}, tiersErr
@@ -209,7 +211,7 @@ func (s *Service) UpdateSettings(ctx context.Context, update SettingsUpdate) err
 	if err := s.repository.SetAllowNonLoopback(ctx, update.AllowNonLoopback); err != nil {
 		return err
 	}
-	// 最后保存三档工具开放状态；失败立即返回。
+	// 最后保存四档工具开放状态；失败立即返回。
 	if err := s.repository.SetTierSettings(ctx, update.Tiers); err != nil {
 		return err
 	}

@@ -43,7 +43,7 @@ func (r mcpAdminRepository) SetAllowNonLoopback(ctx context.Context, allowed boo
 	return r.store.SetAllowNonLoopback(ctx, allowed)
 }
 
-// TierSettings 把数据库三档开关转换为管理用例模型。
+// TierSettings 把数据库四档开关转换为管理用例模型。
 func (r mcpAdminRepository) TierSettings(ctx context.Context) (mcpadminapp.TierSettings, error) {
 	// settings、err 是数据库档位视图及其读取错误。
 	settings, err := r.store.TierSettings(ctx)
@@ -51,14 +51,16 @@ func (r mcpAdminRepository) TierSettings(ctx context.Context) (mcpadminapp.TierS
 		return mcpadminapp.TierSettings{}, err
 	}
 	return mcpadminapp.TierSettings{
-		Core: settings.Core, Optional: settings.Optional, Restricted: settings.Restricted,
+		Core: settings.Core, Publish: settings.Publish,
+		Optional: settings.Optional, Restricted: settings.Restricted,
 	}, nil
 }
 
 // SetTierSettings 把管理用例档位模型转换为数据库写入。
 func (r mcpAdminRepository) SetTierSettings(ctx context.Context, settings mcpadminapp.TierSettings) error {
 	return r.store.SetTierSettings(ctx, db.MCPTierSettings{
-		Core: settings.Core, Optional: settings.Optional, Restricted: settings.Restricted,
+		Core: settings.Core, Publish: settings.Publish,
+		Optional: settings.Optional, Restricted: settings.Restricted,
 	})
 }
 

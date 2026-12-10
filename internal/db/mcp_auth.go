@@ -31,6 +31,8 @@ const (
 	mcpSettingAllowNonLoopback = "mcp.server.allow_non_loopback"
 	// mcpSettingTierCore 控制核心档工具是否开放；默认开启。
 	mcpSettingTierCore = "mcp.tier.core"
+	// mcpSettingTierPublish 控制发布档（上架族）工具是否开放；默认开启。
+	mcpSettingTierPublish = "mcp.server.tier_publish"
 	// mcpSettingTierOptional 控制按需档工具是否开放；默认关闭。
 	mcpSettingTierOptional = "mcp.tier.optional"
 	// mcpSettingTierRestricted 控制受限档工具是否开放；默认关闭。
@@ -584,28 +586,30 @@ func truncateAuditString(value string, limit int) string {
 	return string(runes[:limit]) + "…"
 }
 
-// MCPTierSettings 是 MCP 三档工具开放状态的非敏感视图。
-// db 层只承载三个布尔开关，不依赖 capability 的档位类型，避免存储层反向依赖能力目录。
+// MCPTierSettings 是 MCP 四档工具开放状态的非敏感视图。
+// db 层只承载四个布尔开关，不依赖 capability 的档位类型，避免存储层反向依赖能力目录。
 type MCPTierSettings struct {
 	// Core 表示核心档是否开放；默认开启。
 	Core bool
+	// Publish 表示发布档（上架族）是否开放；默认开启。
+	Publish bool
 	// Optional 表示按需档是否开放；默认关闭。
 	Optional bool
 	// Restricted 表示受限档是否开放；默认关闭。
 	Restricted bool
 }
 
-// DefaultMCPTierSettings 返回默认档位配置：仅开放核心档。
+// DefaultMCPTierSettings 返回默认档位配置：开放核心档与发布档，按需档与受限档关闭。
 func DefaultMCPTierSettings() MCPTierSettings {
-	return MCPTierSettings{Core: true}
+	return MCPTierSettings{Core: true, Publish: true}
 }
 
-// TierSettings 读取三档工具开放状态；键缺失时按默认值处理（核心开、其余关）。
+// TierSettings 读取四档工具开放状态；键缺失时按默认值处理（核心与发布开、其余关）。
 func (s *MCPAuthStore) TierSettings(ctx context.Context) (MCPTierSettings, error) {
 	if s == nil || s.settings == nil {
 		return MCPTierSettings{}, errors.New("MCP 仓储未初始化")
 	}
-	// settings 是三档的原始落库值。
+	// settings 是四档的原始落库值。
 	settings := DefaultMCPTierSettings()
 	// coreRaw 是核心档原始值；"0" 表示显式关闭，空串或缺失表示尚未配置、保留默认开启。
 	coreRaw, err := s.settings.Get(ctx, mcpSettingTierCore)
@@ -613,6 +617,12 @@ func (s *MCPAuthStore) TierSettings(ctx context.Context) (MCPTierSettings, error
 		return MCPTierSettings{}, err
 	}
 	settings.Core = strings.TrimSpace(coreRaw) != "0"
+	// publishRaw 是发布档原始值；"0" 表示显式关闭，空串或缺失表示尚未配置、保留默认开启。
+	publishRaw, publishErr := s.settings.Get(ctx, mcpSettingTierPublish)
+	if publishErr != nil {
+		return MCPTierSettings{}, publishErr
+	}
+	settings.Publish = strings.TrimSpace(publishRaw) != "0"
 	// optionalRaw 是按需档的原始值；缺失时保留默认关闭。
 	optionalRaw, optionalErr := s.settings.Get(ctx, mcpSettingTierOptional)
 	if optionalErr != nil {
@@ -628,8 +638,8 @@ func (s *MCPAuthStore) TierSettings(ctx context.Context) (MCPTierSettings, error
 	return settings, nil
 }
 
-// SetTierSettings 保存三档工具开放状态，变更对下一次请求生效。
-// 核心档显式关闭写 "0"、开启写 "1"：空串在读取端表示「尚未配置」，不能用来表达关闭。
+// SetTierSettings 保存四档工具开放状态，变更对下一次请求生效。
+// 核心档与发布档显式关闭写 "0"、开启写 "1"：空串在读取端表示「尚未配置」，不能用来表达关闭。
 func (s *MCPAuthStore) SetTierSettings(ctx context.Context, settings MCPTierSettings) error {
 	if s == nil || s.settings == nil {
 		return errors.New("MCP 仓储未初始化")
@@ -649,6 +659,15 @@ func (s *MCPAuthStore) SetTierSettings(ctx context.Context, settings MCPTierSett
 	// coreErr 是写入核心档开关的错误。
 	if coreErr := s.settings.Set(ctx, mcpSettingTierCore, coreValue); coreErr != nil {
 		return coreErr
+	}
+	// publishValue 是发布档落库值，与核心档一样显式写 "0" 或 "1"，避免显式关闭被误读为未配置。
+	publishValue := "0"
+	if settings.Publish {
+		publishValue = mcpBoolTrue
+	}
+	// publishErr 是写入发布档开关的错误。
+	if publishErr := s.settings.Set(ctx, mcpSettingTierPublish, publishValue); publishErr != nil {
+		return publishErr
 	}
 	// optionalErr 是写入按需档开关的错误。
 	if optionalErr := s.settings.Set(ctx, mcpSettingTierOptional, boolValue(settings.Optional)); optionalErr != nil {

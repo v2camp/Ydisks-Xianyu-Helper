@@ -123,6 +123,48 @@ func TestTierFilterListAndCall(t *testing.T) {
 	}
 }
 
+// TestTierFilterPublishTierVisibility 验证仅开放发布档时上架族可见，核心与受限写工具一律不可见。
+func TestTierFilterPublishTierVisibility(t *testing.T) {
+	// cfg 是仅开放发布档的配置桩；其余档位保持关闭。
+	cfg := &fakeConfig{
+		enabled: true, hasToken: true, validToken: "tier-secret",
+		enabledTiers: map[capability.ToolTier]bool{capability.TierPublish: true},
+	}
+	// mcpc、endpoint、cleanup 是协议客户端、端点与清理函数。
+	mcpc, endpoint, cleanup := newTieredClient(t, cfg, &fakeAudit{})
+	defer cleanup()
+	// 商品域工具在档位快照生效后注册，用于核对发布族在协议层的可见边界。
+	endpoint.RegisterItemTools(&fakeAccountPorts{}, &fakeItemPorts{})
+
+	// names 是仅开放发布档时可见的工具集合。
+	names := listToolNames(t, mcpc)
+	// name 是应当可见的发布族工具名。
+	for _, name := range []string{
+		"item_publish_single", "item_batch_preview", "item_batch_create", "item_batch_start",
+		"item_batch_list", "item_batch_get", "item_batch_result_csv", "item_category_recommend",
+	} {
+		if !names[name] {
+			t.Fatalf("发布档工具 %s 应可见，实际可见 %v", name, names)
+		}
+	}
+	// name 是不得可见的核心档、按需档与受限档工具名；发布档开放不应连带放开它们。
+	for _, name := range []string{"item_list", "item_delete", "item_update", "system_ping"} {
+		if names[name] {
+			t.Fatalf("档位未开放的 %s 不应可见", name)
+		}
+	}
+
+	// 被档位过滤的工具即便直接调用也必须失败，证明可见性是访问控制而非提示。
+	callRequest := mcpproto.CallToolRequest{}
+	callRequest.Params.Name = "item_delete"
+	callRequest.Params.Arguments = map[string]any{"account_id": "a1", "item_id": "i1", "confirm": true}
+	// result、callErr 是直接调用结果。
+	result, callErr := mcpc.CallTool(context.Background(), callRequest)
+	if callErr == nil && result != nil && !result.IsError {
+		t.Fatal("受限档工具在仅开放发布档时直接调用应失败")
+	}
+}
+
 // TestTierFilterUnregisteredToolHidden 验证未登记档位的工具被 fail-closed 过滤。
 func TestTierFilterUnregisteredToolHidden(t *testing.T) {
 	// table 是仅登记一个核心工具的档位表；另一工具未登记。
