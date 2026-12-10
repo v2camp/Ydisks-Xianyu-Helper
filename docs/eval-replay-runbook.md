@@ -161,3 +161,31 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o /tmp/evalreplay-linu
 3. **被测模型非确定性**：`EVAL_SAMPLES_PER_CASE=1` 时单条结果可能有抖动，重要结论建议采样 3 次。
 4. **样本库只增不减会腐化**：需按 `docs/traffic-replay-evaluation-plan.md` §5.1 的三层治理（核心回归集/滚动热点集/归档）定期清理。
 5. **判定模型自身有偏差**：只做趋势参考，关键结论仍应人工复核报告中的回复原文。
+
+## 七、周期自动导出
+
+服务内置了样本导出调度器，不再需要人工跑命令。相关开关（环境变量）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `XIANYU_EVALEXPORT_INTERVAL_HOURS` | `168` | 导出周期（小时）。`0` 表示关闭，非法或负值回落默认 |
+| `XIANYU_EVALEXPORT_DIR` | `data/evalexport` | 产物目录。容器内按 compose 卷映射；`/data/` 已被 `.gitignore` 覆盖 |
+
+行为要点：
+
+1. 进程启动后**先等满一个周期**才导出，避免与迁移、自检、首次商品同步叠加抢数据库。
+2. 单轮导出独立 10 分钟预算；失败只记 `WARN 周期导出样本失败` 并等下一个周期，不影响进程。
+3. 完成时记 `INFO 周期导出样本完成 sessions=<n> report=<path> samples=<path>`。
+4. 库内暂无可导出会话时记 `INFO 周期导出样本：库内暂无可导出会话`，不创建空目录。
+
+确认最近一次导出时间：
+
+```bash
+ls -l data/evalexport/report.md data/evalexport/samples.jsonl
+```
+
+关闭自动导出：把 `XIANYU_EVALEXPORT_INTERVAL_HOURS` 设为 `0` 后重启服务；
+此时不会登记 `evalexport-scheduler` 组件，启动日志里也不会有该组件。
+
+**产物含生产原文（买家消息与商品信息），禁止提交入库，禁止贴进工单或聊天。**
+人工补跑仍可用 `go run ./cmd/evalexport -dsn ...`，与调度器共用同一份实现。

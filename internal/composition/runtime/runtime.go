@@ -319,6 +319,18 @@ func buildRuntimeLifecycleCoordinator(infrastructure RuntimeInfrastructure, runt
 			return nil, fmt.Errorf("登记定时备份服务失败: %w", addErr)
 		}
 	}
+	// evalExportScheduler 是样本库周期导出器；周期为 0 时返回 nil 表示显式关闭。
+	// 它让离线回归线的样本库不再依赖人工执行命令，是 B4 的落地入口。
+	evalExportScheduler := newEvalExportScheduler(infrastructure.Store, infrastructure.Logger)
+	if evalExportScheduler != nil {
+		// addErr 是样本导出调度器登记失败原因；登记失败时运行时不得继续暴露。
+		if addErr := lifecycleCoordinator.Add(lifecycle.NamedComponent{Name: "evalexport-scheduler", Component: lifecycle.FuncComponent{
+			StartFunc: func(ctx context.Context) error { go evalExportScheduler.Run(ctx); return nil },
+			CloseFunc: evalExportScheduler.WaitContext,
+		}}); addErr != nil {
+			return nil, fmt.Errorf("登记样本导出调度器失败: %w", addErr)
+		}
+	}
 	// component 是按依赖顺序登记的基础后台组件，协调器负责后续取消和等待。
 	for _, component := range []lifecycle.NamedComponent{
 		{Name: "notifier", Component: lifecycle.FuncComponent{StartFunc: func(ctx context.Context) error { runtimeBundle.Notifier.Start(ctx); return nil }, CloseFunc: runtimeBundle.Notifier.WaitContext}},
