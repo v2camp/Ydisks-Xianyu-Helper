@@ -183,9 +183,27 @@ var defaultScope = &aiScope{
 	},
 }
 
+// IntentDefault 是内置边界某条意图的开关期望值，供漂移检测与守卫测试共用同一份真相。
+type IntentDefault struct {
+	// ID 是意图标识。
+	ID string
+	// AllowAI 表示该意图命中时是否允许 AI 接管。
+	AllowAI bool
+}
+
+// BuiltinIntentDefaults 返回内置边界各意图的开关快照，顺序与编译顺序一致。
+// 返回新切片，调用方修改不会影响内置边界本身。
+func BuiltinIntentDefaults() []IntentDefault {
+	// out 是导出用的新切片，容量按内置意图数预分配。
+	out := make([]IntentDefault, 0, len(defaultScope.intents))
+	for _, intent := range defaultScope.intents { // intent 是当前遍历到的内置意图。
+		out = append(out, IntentDefault{ID: intent.id, AllowAI: intent.allowAI})
+	}
+	return out
+}
+
 // compileSafe 编译组合词表达式并返回判定函数；编译失败时返回永远不判定的安全函数。
-func compileSafe(expr string) func(string) bool {
-	// fn 是编译产物；err 表示语法错误，此时按不命中处理并显式说明。
+func compileSafe(expr string) func(string) bool { // fn 是编译产物；err 表示语法错误，此时按不命中处理并显式说明。
 	fn, err := aimatch.Compile(expr)
 	if err != nil {
 		return func(string) bool { return false }
