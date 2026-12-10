@@ -72,6 +72,18 @@ test('system 保存草稿保留 delivery_content_guard 门禁 JSON',
     });
   });
 
+test('system 保存草稿保留 delivery_sla_config SLA JSON',
+  // 白名单测试验证发货 SLA 配置随系统配置一起提交，不会被裁剪掉。
+  () => {
+    // slaJSON 是默认 45 分钟且账号 acc1 关闭的 SLA 配置原文。
+    const slaJSON = JSON.stringify({ default_minutes: 45, per_account: { acc1: 0 } });
+    expect(buildPersistableSettings({ ...settingsFixture, delivery_sla_config: slaJSON }, 'system')).toEqual({
+      log_level: 'info',
+      renewal_log_retention_days: 15,
+      delivery_sla_config: slaJSON,
+    });
+  });
+
 test('门禁配置序列化与解析往返保持开关和额外词不变',
   // 往返测试验证序列化结果可被解析回等价配置，覆盖开关与额外词。
   () => {

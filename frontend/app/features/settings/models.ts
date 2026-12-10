@@ -51,6 +51,8 @@ export interface SystemSettings {
   'mcp.servers'?: string;
   /** 发货内容门禁 JSON 字符串：enabled 违禁词门禁、link_check 链接健康检查、extra_block_words 额外违禁词。 */
   delivery_content_guard?: string;
+  /** 发货 SLA 配置 JSON 字符串：default_minutes 为默认分钟数，per_account 以 cookie_id 为键覆盖，0 表示关闭。 */
+  delivery_sla_config?: string;
   /** 定时备份间隔（小时）的字符串档位：'12'/'24'/'48'，'0' 表示关闭；未配置回落默认 24。 */
   backup_interval_hours?: string;
   /** 兼容未来配置键的扩展字段。 */
