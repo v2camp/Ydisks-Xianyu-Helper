@@ -226,6 +226,7 @@ const intentPriorityUnlisted = 100
 
 // priorityOf 返回意图的判定优先级；未登记的意图取最低优先。
 func priorityOf(id string) int {
+	// priority 是已登记意图的优先级；ok 表示该意图是否在表内。
 	if priority, ok := intentPriority[id]; ok {
 		return priority
 	}

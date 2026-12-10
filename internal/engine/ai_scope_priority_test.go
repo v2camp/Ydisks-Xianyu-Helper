@@ -4,6 +4,7 @@ import "testing"
 
 // TestDecideUsesHighestPriorityIntent 验证多意图命中时由优先级决定接管，且命中集合不裁剪。
 func TestDecideUsesHighestPriorityIntent(t *testing.T) {
+	// cases 是输入文本到期望结论的映射。
 	cases := []struct {
 		name         string
 		text         string
@@ -28,7 +29,7 @@ func TestDecideUsesHighestPriorityIntent(t *testing.T) {
 		for _, hit := range tc.wantHits {
 			// found 表示该意图是否出现在实际命中集合里。
 			found := false
-			for _, actual := range hits {
+			for _, actual := range hits { // actual 是实际命中的意图 id。
 				if actual == hit {
 					found = true
 					break
