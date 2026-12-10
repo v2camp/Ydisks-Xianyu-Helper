@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"xianyu-go/internal/db"
+	"xianyu-go/internal/knowledge"
 	"xianyu-go/internal/logsafe"
 	"xianyu-go/internal/netguard"
 )
@@ -37,6 +38,10 @@ type AIReplierImpl struct {
 	logger   *slog.Logger
 	// gen 是模型生成接缝；默认实现为单次 chat completions，客服 Agent Loop 可替换它。
 	gen AIGenerator
+	// knowledgeEmbedder 是知识库向量化能力；nil 时知识检索只走关键词。
+	knowledgeEmbedder knowledge.Embedder
+	// knowledgeVectors 是知识条目向量索引；nil 时知识检索只走关键词。
+	knowledgeVectors knowledge.VectorStore
 	// keyProvider 是模型密钥的带 TTL 缓存；nil 时回落到进程级共享实例。
 	// 它只缓存密钥字符串，不改变闸门判定，也不影响审计的 fail-closed 语义。
 	keyProvider *AIKeyProvider
@@ -167,6 +172,8 @@ func (a *AIReplierImpl) Reply(ctx context.Context, m ChatMessage) (*ReplyResult,
 	if knowledgeCtx != "" {
 		systemPrompt += "\n\n" + knowledgeCtx
 	}
+	// 知识条目按关键词与向量融合结果注入，排在确定事实之后。
+	systemPrompt += a.knowledgeEntryPrompt(ctx, m)
 	// 发货方式回答约束始终注入，防止模型声称全店统一渠道。
 	systemPrompt += "\n\n" + deliveryAnswerConstraint
 	// 履约类回答约束始终注入：订单事实存在时必须按事实答，不存在时不得反推买家未付款。
