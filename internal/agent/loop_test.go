@@ -177,6 +177,42 @@ func TestLoopReportsUnparsedToolMarkup(t *testing.T) {
 	}
 }
 
+// TestLoopStripsIsolatedMarkupToken 验证正文里被引用的孤立 token 不会进入答复：
+// 循环用净化后的正文作答，且不因此报错回落。
+func TestLoopStripsIsolatedMarkupToken(t *testing.T) {
+	// model 是正文末尾带残留标记的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "已处理<｜｜DSML｜｜>"}}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if err != nil {
+		t.Fatalf("孤立 token 不应导致循环失败: %v", err)
+	}
+	if got != "已处理" {
+		t.Fatalf("答复必须是净化后的正文: %q", got)
+	}
+}
+
+// TestLoopReportsTruncatedMarkup 验证标签被截断（缺少 `>`）时循环报哨兵错误，
+// 而不是把含截断标记的原文当成最终答复。
+func TestLoopReportsTruncatedMarkup(t *testing.T) {
+	// model 是返回被截断标记的模型替身。
+	model := &scriptedModel{results: []StepResult{{Content: "好的，马上查<｜｜DSML｜｜ invoke name=\"item_get\""}}}
+	// loop、_ 分别是待测试循环与订单端口替身。
+	loop, _ := newTestLoop(t, model, Budget{})
+
+	// got、err 分别是循环输出与失败原因。
+	got, err := loop.Run(context.Background(), sessionFor("cid-own", capability.PresetReadonly), request())
+	if !errors.Is(err, ErrToolMarkupUnparsed) {
+		t.Fatalf("截断标记必须返回哨兵错误: got=%q err=%v", got, err)
+	}
+	if got != "" {
+		t.Fatalf("截断标记不得作为答复返回: %q", got)
+	}
+}
+
 // TestLoopCapsCallsPerRound 验证单轮工具调用数超限时只执行上限内的调用，其余只回执不执行。
 func TestLoopCapsCallsPerRound(t *testing.T) {
 	// model 是一次请求八个工具调用的模型替身。

@@ -52,6 +52,17 @@ var toolMarkupAttrPattern = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"
 // toolMarkupBlankLinePattern 匹配三个及以上连续换行，用于把多余空行压成一个空行。
 var toolMarkupBlankLinePattern = regexp.MustCompile(`(?:\r?\n){3,}`)
 
+// toolMarkupStructuralPattern 匹配残留文本里带结构关键字的标记开头。
+// 标签在 `>` 或闭合标签之前被截断时完整标签正则扫不到它，只能靠这条规则发现；
+// 命中它说明模型确实想调用工具但正文被截断，必须报错而不是当答复返回。
+// 关键字按前缀匹配（cal / tool_c / inv / para），被截断到一半的标签名同样命中，
+// 失败方向是多报一次错并回落单次问答，而不是把半截标记漏给买家。
+var toolMarkupStructuralPattern = regexp.MustCompile(`<(/?)\s*｜+｜DSML｜｜+\s*(?:cal|tool_c|inv|para)`)
+
+// toolMarkupTokenPattern 匹配任何标记 token 本身（开头的全角竖线夹住关键字）。
+// 它不要求后续存在 `>`：被截断的标记同样属于标记，必须从买家可见的正文里删除。
+var toolMarkupTokenPattern = regexp.MustCompile(`<(/?)\s*｜+｜DSML｜｜+`)
+
 // toolMarkupTag 是正文中一个工具标记标签的位置与解析结果。
 type toolMarkupTag struct {
 	// closing 表示该标签是闭合标签。
@@ -75,44 +86,67 @@ type toolMarkupSpan struct {
 }
 
 // ParseToolMarkup 把正文中的原生工具标记解析为工具调用。
-// found 表示正文里出现过工具标记；只有 found 为真时 remainder 才有效，此时它是
-// 删掉标记并压缩空行后的正文。calls 为空而 found 为真意味着标记不完整，
-// 调用方必须报错，不能把正文当答复。
+// remainder 永远是净化后的正文：删掉完整标记块、残留 token 与被截断的标记开头，
+// 压掉多余空行并去掉首尾空白；正文里没有标记时它就是原文。
+// found 表示正文里出现过「结构性」标记（工具调用块，或被截断的标记块开头）：
+//   - found 为真且 calls 为空：标记不完整，调用方必须报错，不能把正文当答复；
+//   - found 为假：只有被引用的孤立 token，已从 remainder 清除，按普通正文返回即可。
 func ParseToolMarkup(content string) (calls []ToolCall, remainder string, found bool) {
-	// calls、spans、found、complete 分别是扫描出的调用、待删除区间、是否命中标记与标记是否完整。
-	calls, spans, found, complete := scanToolMarkup(content)
-	if !found {
-		return nil, content, false
+	// calls、spans、structural、complete 分别是扫描出的调用、待删除区间、
+	// 是否出现结构性标记与标记是否完整闭合。
+	calls, spans, structural, complete := scanToolMarkup(content)
+	if !structural {
+		return nil, stripToolMarkupSpans(content, spans), false
 	}
 	if !complete || len(calls) == 0 {
 		return nil, "", true
 	}
-	return calls, normalizeToolMarkupText(removeToolMarkupSpans(content, spans)), true
+	return calls, stripToolMarkupSpans(content, spans), true
 }
 
-// StripToolMarkup 删除正文中的工具标记块与残留标记，把连续空行压成一个空行并去掉首尾空白。
+// StripToolMarkup 删除正文中的工具标记块、残留 token 与被截断的标记开头，
+// 把连续空行压成一个空行并去掉首尾空白。
 // 解析失败（块未闭合）时同样删除整段标记，保证原文的参数不会漏给买家。
 func StripToolMarkup(content string) string {
 	// _、spans、_、_ 分别是本函数不关心的调用、待删除区间与两个标志位。
 	_, spans, _, _ := scanToolMarkup(content)
-	return normalizeToolMarkupText(removeToolMarkupSpans(content, spans))
+	return stripToolMarkupSpans(content, spans)
+}
+
+// stripToolMarkupSpans 按区间删除完整标记，再删掉剩余的被截断标记开头，最后归一空白。
+func stripToolMarkupSpans(content string, spans []toolMarkupSpan) string {
+	// text 是删掉完整标记后仍留在正文里的文本。
+	text := removeToolMarkupSpans(content, spans)
+	// 缺少 `>` 的标记开头无法按标签识别，只能按 token 形态删除。
+	text = toolMarkupTokenPattern.ReplaceAllString(text, "")
+	return normalizeToolMarkupText(text)
 }
 
 // scanToolMarkup 扫描正文中的全部工具标记。
-// 返回值依次是可还原的调用、需要从正文删除的字节区间、正文是否出现过标记、标记是否完整闭合。
-func scanToolMarkup(content string) (calls []ToolCall, spans []toolMarkupSpan, found bool, complete bool) {
+// 返回值依次是可还原的调用、需要从正文删除的字节区间、正文是否出现过结构性标记、
+// 标记是否完整闭合。
+// 残留检查是这里的关键：完整标签正则只认带 `>` 的标签，模型在标签内被截断时
+// 一个标签都扫不到，若不检查残留，含标记的原文就会被当成最终答复。
+func scanToolMarkup(content string) (calls []ToolCall, spans []toolMarkupSpan, structural bool, complete bool) {
 	// tags 是正文中全部工具标记标签，按出现顺序排列。
 	tags := scanToolMarkupTags(content)
 	if len(tags) == 0 {
+		// 没有任何完整标签：只有带结构关键字时才可能是被截断的标记块。
+		if toolMarkupStructuralPattern.MatchString(content) {
+			return nil, nil, true, false
+		}
 		return nil, nil, false, true
 	}
 	calls = make([]ToolCall, 0, 1)
 	spans = make([]toolMarkupSpan, 0, len(tags))
+	// next 是跨块共享的调用序号：同一条消息里的多个块必须给出互不相同的标识。
+	next := 0
 	// index 是当前待处理的标签下标。
 	for index := 0; index < len(tags); {
 		// tag 是当前待处理的标签。
 		tag := tags[index]
 		if !tag.closing && isToolMarkupBlock(tag.name) {
+			structural = true
 			// closeIndex 是块的闭合标签下标；ok 表示块是否闭合。
 			closeIndex, ok := matchToolMarkupClose(tags, index, tag.name)
 			if !ok {
@@ -122,7 +156,7 @@ func scanToolMarkup(content string) (calls []ToolCall, spans []toolMarkupSpan, f
 			}
 			spans = append(spans, toolMarkupSpan{start: tag.start, end: tags[closeIndex].end})
 			// blockCalls、blockOK 分别是块内解析出的调用与块是否可用。
-			blockCalls, blockOK := parseToolMarkupBlock(content, tags[index+1:closeIndex])
+			blockCalls, blockOK := parseToolMarkupBlock(content, tags[index+1:closeIndex], &next)
 			if !blockOK {
 				return nil, spans, true, false
 			}
@@ -130,11 +164,21 @@ func scanToolMarkup(content string) (calls []ToolCall, spans []toolMarkupSpan, f
 			index = closeIndex + 1
 			continue
 		}
-		// 块外的标签只是残留标记：删掉标签本身，保留两侧正文。
+		// 块外出现 invoke / parameter 说明标记结构错乱（有调用没有 calls 包裹），
+		// 其参数原文一旦被当作残留删除就会以裸文本形式漏给买家，因此整体判为不完整。
+		if !tag.closing && (tag.name == toolMarkupInvoke || tag.name == toolMarkupParameter) {
+			return nil, nil, true, false
+		}
+		// 其余块外标签只是残留标记：删掉标签本身，保留两侧正文。
 		spans = append(spans, toolMarkupSpan{start: tag.start, end: tag.end})
 		index++
 	}
-	return calls, spans, true, true
+	// residual 是删掉完整标记后仍留在正文里的文本，用于发现被截断的标记块。
+	residual := removeToolMarkupSpans(content, spans)
+	if toolMarkupStructuralPattern.MatchString(residual) {
+		return nil, spans, true, false
+	}
+	return calls, spans, structural, true
 }
 
 // matchToolMarkupClose 从 start 处的开始标签向后寻找同名闭合标签，允许同名块嵌套。
@@ -160,8 +204,9 @@ func matchToolMarkupClose(tags []toolMarkupTag, start int, name string) (int, bo
 }
 
 // parseToolMarkupBlock 解析一个工具调用块内部的全部 invoke。
-// ok 为 false 表示某个 invoke 缺名或未闭合，整块不可用。
-func parseToolMarkupBlock(content string, inner []toolMarkupTag) ([]ToolCall, bool) {
+// next 是跨块共享的调用序号指针，解析成功后按块内调用数递增，保证同一条消息内标识唯一。
+// ok 为 false 表示某个 invoke 缺名、嵌套或未闭合，整块不可用。
+func parseToolMarkupBlock(content string, inner []toolMarkupTag, next *int) ([]ToolCall, bool) {
 	// calls 是块内解析出的工具调用。
 	calls := make([]ToolCall, 0, 1)
 	// index 是当前待处理的块内标签下标。
@@ -187,8 +232,9 @@ func parseToolMarkupBlock(content string, inner []toolMarkupTag) ([]ToolCall, bo
 		if !argsOK {
 			return nil, false
 		}
+		*next++
 		calls = append(calls, ToolCall{
-			ID:   fmt.Sprintf("%s%d", toolMarkupCallIDPrefix, len(calls)+1),
+			ID:   fmt.Sprintf("%s%d", toolMarkupCallIDPrefix, *next),
 			Name: name,
 			Args: args,
 		})
@@ -198,7 +244,8 @@ func parseToolMarkupBlock(content string, inner []toolMarkupTag) ([]ToolCall, bo
 }
 
 // parseToolMarkupInvoke 解析一个 invoke 内部的全部 parameter，返回入参表。
-// ok 为 false 表示某个 parameter 缺名或未闭合，该 invoke 不可用。
+// ok 为 false 表示某个 parameter 缺名或未闭合，或出现了嵌套的 invoke（标记已错乱，
+// 继续解析只会把内层参数并进外层调用，宁可整体判为不完整）。
 func parseToolMarkupInvoke(content string, inner []toolMarkupTag) (map[string]any, bool) {
 	// args 是该 invoke 的入参表。
 	args := make(map[string]any, len(inner))
@@ -207,6 +254,9 @@ func parseToolMarkupInvoke(content string, inner []toolMarkupTag) (map[string]an
 		// tag 是当前待处理的 invoke 内标签。
 		tag := inner[index]
 		if tag.closing || tag.name != toolMarkupParameter {
+			if !tag.closing && tag.name == toolMarkupInvoke {
+				return nil, false
+			}
 			continue
 		}
 		// name 是该入参的名称。
@@ -214,21 +264,9 @@ func parseToolMarkupInvoke(content string, inner []toolMarkupTag) (map[string]an
 		if name == "" {
 			return nil, false
 		}
-		// closeIndex 是该 parameter 的闭合标签下标；-1 表示未闭合。
-		closeIndex := -1
-		// scan 是向前寻找闭合标签的下标。
-		for scan := index + 1; scan < len(inner); scan++ {
-			if inner[scan].name != toolMarkupParameter {
-				continue
-			}
-			if !inner[scan].closing {
-				// 上一个 parameter 尚未闭合就出现新的开始标签，说明标记已错乱。
-				return nil, false
-			}
-			closeIndex = scan
-			break
-		}
-		if closeIndex < 0 {
+		// closeIndex 是该 parameter 的闭合标签下标；ok 表示它是否闭合。
+		closeIndex, ok := matchToolMarkupClose(inner, index, toolMarkupParameter)
+		if !ok {
 			return nil, false
 		}
 		args[name] = decodeToolMarkupValue(
@@ -241,9 +279,11 @@ func parseToolMarkupInvoke(content string, inner []toolMarkupTag) (map[string]an
 }
 
 // decodeToolMarkupValue 把 parameter 标签内的原文还原为入参值。
-// asString 为真表示模型声明该入参就是字符串，此时保留原文；
+// asString 为真表示模型声明该入参就是字符串，此时按原文取值；
 // 否则先按 JSON 解码（对象、数组、数字、布尔都按 JSON 形态还原），
 // 解码失败时回落原文，保证任何参数都不会被丢弃。
+// 取舍：两条路径都只去掉首尾空白——标记内部换行来自排版而不是内容，
+// 但保留内部全部字符（含空格与换行），因此「原文」口径是「去首尾空白的原文」。
 func decodeToolMarkupValue(raw string, asString bool) any {
 	// text 是去掉首尾空白后的参数原文。
 	text := strings.TrimSpace(raw)

@@ -179,15 +179,176 @@ func TestParseToolMarkupUnparsableKeepsFound(t *testing.T) {
 	}
 }
 
-// TestParseToolMarkupStrayTokenKeepsFound 验证只剩残留标记时同样判定为命中，
-// 保证这些标记不会被当成正常答复透传给买家。
-func TestParseToolMarkupStrayTokenKeepsFound(t *testing.T) {
+// TestParseToolMarkupStripsIsolatedToken 验证正文里被引用的孤立 token 不算结构性标记：
+// 清除后作为普通正文返回，不报错也不把 token 漏给买家。
+func TestParseToolMarkupStripsIsolatedToken(t *testing.T) {
 	// raw 是只含残留标记的正文。
 	raw := "好的<｜｜DSML｜｜>已处理"
-	// calls、_, found 分别是解析出的调用、剩余正文与是否命中标记。
+	// calls、rest、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+	calls, rest, found := ParseToolMarkup(raw)
+	if found || len(calls) != 0 {
+		t.Fatalf("孤立 token 不得判定为结构性标记: found=%v calls=%+v", found, calls)
+	}
+	if rest != "好的已处理" {
+		t.Fatalf("孤立 token 必须从正文清除: %q", rest)
+	}
+}
+
+// TestParseToolMarkupTruncatedMarkup 验证被截断的标记按结构性开头与孤立 token 分别处置：
+// 结构性开头判为不完整（报错），纯 token 截断只做清除。
+func TestParseToolMarkupTruncatedMarkup(t *testing.T) {
+	// structuralCases 是必须判为不完整标记（found=true 且零调用）的截断样本。
+	structuralCases := []struct {
+		// name 是该样本的说明。
+		name string
+		// raw 是该样本的正文。
+		raw string
+	}{
+		{name: "invoke 标签被截断", raw: "好的<｜｜DSML｜｜ invoke name=\"item_get\""},
+		{name: "calls 标签被截断", raw: "好的<｜｜DSML｜｜ calls"},
+		{name: "关键字被截断", raw: "好的<｜｜DSML｜｜ para"},
+		{name: "完整块后跟截断标签", raw: "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>\n已核对<｜｜DSML｜｜ invoke name=\"item_get\""},
+	}
+	// testCase 是当前遍历到的截断样本。
+	for _, testCase := range structuralCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			// calls、rest、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+			calls, rest, found := ParseToolMarkup(testCase.raw)
+			if !found {
+				t.Fatalf("结构性截断必须判定为命中: %q", testCase.raw)
+			}
+			if len(calls) != 0 {
+				t.Fatalf("截断的标记不得产出调用: %+v", calls)
+			}
+			if rest != "" {
+				t.Fatalf("截断的标记不得作为正文返回: %q", rest)
+			}
+		})
+	}
+
+	// tokenCases 是只需清除标记、正文仍需返回的截断样本。
+	tokenCases := []struct {
+		// name 是该样本的说明。
+		name string
+		// raw 是该样本的正文。
+		raw string
+		// want 是清除后的期望正文。
+		want string
+	}{
+		{name: "正文末尾只剩标记开头", raw: "已处理<｜｜DSML｜｜", want: "已处理"},
+		{name: "末尾是空标记对", raw: "已处理<｜｜DSML｜｜>", want: "已处理"},
+		{name: "正文中间引用标记", raw: "格式是<｜｜DSML｜｜>这样。", want: "格式是这样。"},
+	}
+	// testCase 是当前遍历到的 token 样本。
+	for _, testCase := range tokenCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			// calls、rest、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+			calls, rest, found := ParseToolMarkup(testCase.raw)
+			if found || len(calls) != 0 {
+				t.Fatalf("孤立 token 不得判定为结构性标记: found=%v calls=%+v", found, calls)
+			}
+			if strings.Contains(rest, "｜DSML｜") {
+				t.Fatalf("清除后不得残留标记: %q", rest)
+			}
+			if rest != testCase.want {
+				t.Fatalf("清除结果错误: got=%q want=%q", rest, testCase.want)
+			}
+		})
+	}
+}
+
+// TestParseToolMarkupMultipleBlocksHaveUniqueIDs 验证多个 calls 块的调用标识跨块唯一。
+func TestParseToolMarkupMultipleBlocksHaveUniqueIDs(t *testing.T) {
+	// raw 是两个各自带一个 invoke 的 calls 块。
+	raw := "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">\n" +
+		"<｜｜DSML｜｜ parameter name=\"item_id\" string=\"true\">1088</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>\n" +
+		"<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">\n" +
+		"<｜｜DSML｜｜ parameter name=\"item_id\" string=\"true\">1089</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	// calls、_、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
 	calls, _, found := ParseToolMarkup(raw)
+	if !found || len(calls) != 2 {
+		t.Fatalf("两个块应解析出两个调用: found=%v calls=%+v", found, calls)
+	}
+	if calls[0].ID == "" || calls[1].ID == "" || calls[0].ID == calls[1].ID {
+		t.Fatalf("跨块的调用标识必须唯一: %+v", calls)
+	}
+	if calls[0].Args["item_id"] != "1088" || calls[1].Args["item_id"] != "1089" {
+		t.Fatalf("块内参数错误: %+v", calls)
+	}
+}
+
+// TestParseToolMarkupRejectsNestedInvoke 验证 invoke 里再出现 invoke 时整体判为不完整，
+// 避免把内层参数并进外层调用后照常执行。
+func TestParseToolMarkupRejectsNestedInvoke(t *testing.T) {
+	// raw 是 invoke 内部又出现 invoke 的畸形标记。
+	raw := "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">\n" +
+		"<｜｜DSML｜｜ invoke name=\"order_list\">\n</｜｜DSML｜｜ invoke>\n" +
+		"</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	// calls、rest、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+	calls, rest, found := ParseToolMarkup(raw)
 	if !found || len(calls) != 0 {
-		t.Fatalf("残留标记必须判定为命中且无调用: found=%v calls=%+v", found, calls)
+		t.Fatalf("嵌套 invoke 必须判为不完整: found=%v calls=%+v", found, calls)
+	}
+	if rest != "" {
+		t.Fatalf("嵌套 invoke 不得作为正文返回: %q", rest)
+	}
+}
+
+// TestParseToolMarkupToolCallsAlias 验证 tool_calls 别名块与 calls 块等价。
+func TestParseToolMarkupToolCallsAlias(t *testing.T) {
+	// raw 是用 tool_calls 作为块名的标记。
+	raw := "已核对。\n<｜｜DSML｜｜ tool_calls>\n" +
+		"<｜｜DSML｜｜ invoke name=\"order_list\">\n</｜｜DSML｜｜ invoke>\n" +
+		"</｜｜DSML｜｜ tool_calls>"
+	// calls、rest、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+	calls, rest, found := ParseToolMarkup(raw)
+	if !found || len(calls) != 1 || calls[0].Name != "order_list" {
+		t.Fatalf("tool_calls 别名应被识别: found=%v calls=%+v", found, calls)
+	}
+	if rest != "已核对。" {
+		t.Fatalf("别名块必须被整段清除: %q", rest)
+	}
+}
+
+// TestParseToolMarkupCRLFInput 验证 CRLF 换行的标记同样可解析，多余空行压成一个空行。
+func TestParseToolMarkupCRLFInput(t *testing.T) {
+	// raw 是用 CRLF 换行、块前有多余空行的标记正文。
+	raw := "已核对。\r\n\r\n\r\n" +
+		"<｜｜DSML｜｜ calls>\r\n<｜｜DSML｜｜ invoke name=\"item_get\">\r\n" +
+		"<｜｜DSML｜｜ parameter name=\"item_id\" string=\"true\">1088</｜｜DSML｜｜ parameter>\r\n" +
+		"</｜｜DSML｜｜ invoke>\r\n</｜｜DSML｜｜ calls>" +
+		"\r\n已上架。"
+	// calls、rest、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+	calls, rest, found := ParseToolMarkup(raw)
+	if !found || len(calls) != 1 {
+		t.Fatalf("CRLF 标记应被解析: found=%v calls=%+v", found, calls)
+	}
+	if calls[0].Args["item_id"] != "1088" {
+		t.Fatalf("CRLF 下参数错误: %v", calls[0].Args)
+	}
+	if rest != "已核对。\n\n已上架。" {
+		t.Fatalf("CRLF 下正文归一错误: %q", rest)
+	}
+}
+
+// TestParseToolMarkupStringParameterTrimsOuterSpace 验证字符串参数取「去首尾空白的原文」：
+// 标记内部换行来自排版，不应进入参数值，内部字符则原样保留。
+func TestParseToolMarkupStringParameterTrimsOuterSpace(t *testing.T) {
+	// raw 是参数原文带排版换行与首尾空格的标记。
+	raw := "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"item_get\">\n" +
+		"<｜｜DSML｜｜ parameter name=\"item_id\" string=\"true\">\n  1088 \n</｜｜DSML｜｜ parameter>\n" +
+		"<｜｜DSML｜｜ parameter name=\"note\" string=\"true\">九成 新，见 实物</｜｜DSML｜｜ parameter>\n" +
+		"</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	// calls、_、found 分别是解析出的调用、剩余正文与是否出现结构性标记。
+	calls, _, found := ParseToolMarkup(raw)
+	if !found || len(calls) != 1 {
+		t.Fatalf("解析失败: found=%v calls=%+v", found, calls)
+	}
+	if calls[0].Args["item_id"] != "1088" {
+		t.Fatalf("字符串参数应去掉首尾空白: %#v", calls[0].Args["item_id"])
+	}
+	if calls[0].Args["note"] != "九成 新，见 实物" {
+		t.Fatalf("字符串参数必须保留内部空格: %#v", calls[0].Args["note"])
 	}
 }
 
