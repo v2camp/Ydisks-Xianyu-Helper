@@ -26,3 +26,36 @@ func TestToolDefJSONSchema(t *testing.T) {
 		t.Fatalf("必填投影错误: %+v", schema)
 	}
 }
+
+// TestToolDefJSONSchemaObjectArrayItems 验证数组入参可声明对象元素并原样投影完整元素 schema。
+func TestToolDefJSONSchemaObjectArrayItems(t *testing.T) {
+	// def 是带对象数组入参的示例工具。
+	def := ToolDef{Name: "demo", Args: []ArgSpec{{
+		Name: "actions", Type: ArgArray, Required: true, ItemType: ArgObject,
+		ItemSchema: map[string]any{"type": "object", "additionalProperties": true},
+	}}}
+	// prop 是对象数组入参投影出的属性声明。
+	prop := def.JSONSchema()["properties"].(map[string]any)["actions"].(map[string]any)
+	// items 是数组元素 schema。
+	items := prop["items"].(map[string]any)
+	if items["type"] != "object" {
+		t.Fatalf("数组元素类型应为 object，实际 %v", items["type"])
+	}
+	// allowed 是元素 schema 中附加属性开关，用于确认 ItemSchema 未被裁剪。
+	if allowed, _ := items["additionalProperties"].(bool); !allowed {
+		t.Fatalf("数组元素应保留 ItemSchema 的 additionalProperties，实际 %+v", items)
+	}
+}
+
+// TestToolDefJSONSchemaArrayItemsDefaultString 验证未声明 ItemSchema 时数组元素仍按字符串投影。
+func TestToolDefJSONSchemaArrayItemsDefaultString(t *testing.T) {
+	// def 是仅声明 ItemType 为空的数组入参的示例工具。
+	def := ToolDef{Name: "demo", Args: []ArgSpec{{Name: "tags", Type: ArgArray}}}
+	// prop 是数组入参投影出的属性声明。
+	prop := def.JSONSchema()["properties"].(map[string]any)["tags"].(map[string]any)
+	// items 是数组元素 schema。
+	items, ok := prop["items"].(map[string]any)
+	if !ok || items["type"] != "string" {
+		t.Fatalf("默认数组元素类型应为 string，实际 %+v", prop["items"])
+	}
+}

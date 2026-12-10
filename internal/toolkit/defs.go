@@ -20,7 +20,8 @@ const (
 	ArgInteger ArgType = "integer"
 	// ArgNumber 是数字类型入参。
 	ArgNumber ArgType = "number"
-	// ArgArray 是数组类型入参，元素类型由 ArgSpec.ItemType 指定。
+	// ArgArray 是数组类型入参，元素类型由 ArgSpec.ItemType 指定，
+	// 元素为对象等复杂结构时由 ArgSpec.ItemSchema 给出完整元素 schema。
 	ArgArray ArgType = "array"
 	// ArgObject 是对象类型入参，用于键值表或命令映射。
 	ArgObject ArgType = "object"
@@ -40,6 +41,9 @@ type ArgSpec struct {
 	Enum []string
 	// ItemType 在 Type=ArgArray 时指定元素类型，默认字符串。
 	ItemType ArgType
+	// ItemSchema 在 Type=ArgArray 且元素为对象等复杂结构时给出完整元素 JSON Schema；
+	// 非空时优先于 ItemType，两套 schema 投影都原样使用该片段。
+	ItemSchema map[string]any
 }
 
 // CallIdentity 是调用者身份视图；MCP 与运营 Agent 共用，Source 为不透明来源标签。
