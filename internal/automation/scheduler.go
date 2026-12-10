@@ -17,6 +17,20 @@ import (
 // defaultReviewRequestScanInterval 用于本次流程后续判断的defaultReview请求ScanInterval
 const defaultReviewRequestScanInterval = time.Minute
 
+// defaultReviewQuietStartHour、defaultReviewQuietEndHour 是求评价默认静默窗口的起止小时。
+// 窗口按业务时区的整点计算，含起始小时不含结束小时；买家侧夜间免打扰优先于当天送达。
+const (
+	defaultReviewQuietStartHour = 1
+	defaultReviewQuietEndHour   = 8
+)
+
+// defaultReviewScanMaxTasks 是单轮求评价扫描实际发送的最大条数。
+// 规则新建或调整会让历史未评价订单同时到期，必须限速，否则一次扫描就会向买家批量发送。
+const defaultReviewScanMaxTasks = 10
+
+// reviewQuietLocationName 是求评价静默窗口使用的业务时区名。
+const reviewQuietLocationName = "Asia/Shanghai"
+
 // defaultDeferredTaskScanInterval 是持久化延迟动作的轮询周期，保证秒级动作不会被分钟级业务扫描额外延后。
 const defaultDeferredTaskScanInterval = time.Second
 
@@ -76,6 +90,8 @@ type Scheduler struct {
 	retentionMu sync.Mutex
 	// lastRetentionRun 记录最近一次保留清理的完成时间，用于按天节流。
 	lastRetentionRun time.Time
+	// reviewScanMaxTasks 限制单轮求评价扫描实际发送的条数；零值使用生产默认值。
+	reviewScanMaxTasks int
 }
 
 // NewScheduler 构造计划任务调度器。
@@ -86,6 +102,7 @@ func NewScheduler(center *Center) *Scheduler {
 		deferredInterval:    defaultDeferredTaskScanInterval,
 		done:                make(chan struct{}),
 		pendingShipCooldown: make(map[string]time.Time),
+		reviewScanMaxTasks:  defaultReviewScanMaxTasks,
 	}
 }
 
@@ -170,6 +187,9 @@ func (s *Scheduler) scan(ctx context.Context) {
 	afterOrderID := ""
 	// waitingForWS 按账号累加本轮因实时连接未就绪而跳过的求评价订单数。
 	waitingForWS := map[string]int{}
+	// sentThisScan 是本轮已实际触发的求评价任务数，达到上限后剩余到期订单留给下一轮，避免批量发送。
+	sentThisScan := 0
+scanOrders:
 	for {
 		// orders、err 用于本次流程后续判断的orders、err
 		orders, err := s.center.store.Automation.DueReviewRequestOrdersAfter(ctx, afterOrderID, 200)
@@ -179,6 +199,10 @@ func (s *Scheduler) scan(ctx context.Context) {
 		}
 		// order 表示当前遍历过程中的订单
 		for _, order := range orders {
+			// 单轮额度用尽后立即停止遍历，把积压留给下一分钟，避免同一时刻集中打扰买家。
+			if sentThisScan >= s.reviewScanMaxTasksValue() {
+				break scanOrders
+			}
 			// allowed、allowErr 用于本次流程后续判断的allowed、allowErr
 			allowed, allowErr := s.center.accountAutomationAllowed(ctx, order.CookieID)
 			if allowErr != nil {
@@ -206,6 +230,8 @@ func (s *Scheduler) scan(ctx context.Context) {
 				if !reviewRequestRuleDue(order, rule) {
 					continue
 				}
+				// 触发前计入本轮额度，保证上限统计的是真实执行的发送次数。
+				sentThisScan++
 				// task 用于本次流程后续判断的任务
 				task := Task{Source: "scheduler", AccountID: order.CookieID, TriggerType: TriggerReviewMissingTimeout,
 					ChatID: order.ChatID, OrderID: order.OrderID, ItemID: order.ItemID, BuyerID: order.BuyerID,
@@ -404,6 +430,26 @@ func (s *Scheduler) pendingShipScanMaxTasksValue() int {
 		return s.pendingShipScanMaxTasks
 	}
 	return defaultPendingShipScanMaxTasks
+}
+
+// reviewScanMaxTasksValue 返回单轮求评价发送上限，零值回落到生产默认值。
+func (s *Scheduler) reviewScanMaxTasksValue() int {
+	if s != nil && s.reviewScanMaxTasks > 0 {
+		return s.reviewScanMaxTasks
+	}
+	return defaultReviewScanMaxTasks
+}
+
+// reviewQuietLocation 是求评价静默窗口使用的业务时区；容器缺少 tzdata 时回落到进程本地时区。
+var reviewQuietLocation = loadReviewQuietLocation()
+
+// loadReviewQuietLocation 解析业务时区，加载失败时返回本地时区以保证调度循环可用。
+func loadReviewQuietLocation() *time.Location {
+	// loc、err 是业务时区及其加载错误。
+	if loc, err := time.LoadLocation(reviewQuietLocationName); err == nil {
+		return loc
+	}
+	return time.Local
 }
 
 // scanDeferredTasks 领取并重放已到期延迟动作；错误独立记录，避免影响分钟级扫描的调度节奏。
@@ -659,8 +705,17 @@ func errorString(err error) string {
 
 // reviewRequestRuleDue 封装review请求规则Due业务协调。
 func reviewRequestRuleDue(order db.Order, rule db.AutomationRule) bool {
+	return reviewRequestRuleDueAt(order, rule, time.Now())
+}
+
+// reviewRequestRuleDueAt 用指定时刻判断求评价规则是否到期，便于测试静默窗口。
+// 落在静默窗口内一律视为未到期，窗口结束后由下一轮扫描自然补发。
+func reviewRequestRuleDueAt(order db.Order, rule db.AutomationRule, now time.Time) bool {
 	// cfg 用于本次流程后续判断的cfg
 	cfg := parseReviewRuleConfig(rule.ConfigJSON)
+	if reviewQuietAt(cfg, now) {
+		return false
+	}
 	if cfg.MaxAttempts > 0 && order.ReviewRequestCount >= cfg.MaxAttempts {
 		return false
 	}
@@ -677,7 +732,8 @@ func reviewRequestRuleDue(order db.Order, rule db.AutomationRule) bool {
 	if base.IsZero() {
 		return false
 	}
-	return time.Since(base) >= time.Duration(waitHours)*time.Hour
+	// 用传入时刻而不是真实时钟做差值，保证测试可以固定时间点验证静默窗口。
+	return now.Sub(base) >= time.Duration(waitHours)*time.Hour
 }
 
 // reviewRuleConfig 用于本次流程后续判断的review规则配置
@@ -685,12 +741,33 @@ type reviewRuleConfig struct {
 	AfterShippedHours   int
 	RepeatIntervalHours int
 	MaxAttempts         int
+	// QuietStartHour 是静默窗口起始小时，含该整点。
+	QuietStartHour int
+	// QuietEndHour 是静默窗口结束小时，不含该整点；与起始小时相等表示不启用静默。
+	QuietEndHour int
+}
+
+// reviewQuietAt 判断给定时刻是否落在规则配置的静默窗口内。
+// 窗口按业务时区整点计算：起始小于结束为同日窗口，起始大于结束表示跨零点。
+func reviewQuietAt(cfg reviewRuleConfig, now time.Time) bool {
+	// start、end 是静默窗口的起止整点。
+	start, end := cfg.QuietStartHour, cfg.QuietEndHour
+	if start == end {
+		return false
+	}
+	// hour 是当前时刻在业务时区的小时数。
+	hour := now.In(reviewQuietLocation).Hour()
+	if start < end {
+		return hour >= start && hour < end
+	}
+	return hour >= start || hour < end
 }
 
 // parseReviewRuleConfig 封装parseReview规则配置业务协调。
 func parseReviewRuleConfig(raw string) reviewRuleConfig {
 	// cfg 用于本次流程后续判断的cfg
-	cfg := reviewRuleConfig{AfterShippedHours: 72, RepeatIntervalHours: 24, MaxAttempts: 1}
+	cfg := reviewRuleConfig{AfterShippedHours: 72, RepeatIntervalHours: 24, MaxAttempts: 1,
+		QuietStartHour: defaultReviewQuietStartHour, QuietEndHour: defaultReviewQuietEndHour}
 	if strings.TrimSpace(raw) == "" {
 		return cfg
 	}
@@ -714,6 +791,21 @@ func parseReviewRuleConfig(raw string) reviewRuleConfig {
 	if // v 用于本次流程后续判断的v
 	v := intFromAny(m["max_attempts"]); v > 0 {
 		cfg.MaxAttempts = v
+	}
+	// 静默窗口只在显式配置了键时覆盖默认值，允许运营把窗口改成 0 点起或关闭。
+	// q、ok 是配置原文与键是否存在。
+	if q, ok := m["quiet_start_hour"]; ok {
+		// v 是解析后的起始小时。
+		if v := intFromAny(q); v >= 0 && v <= 23 {
+			cfg.QuietStartHour = v
+		}
+	}
+	// q、ok 是结束小时的配置原文与键是否存在。
+	if q, ok := m["quiet_end_hour"]; ok {
+		// v 是解析后的结束小时。
+		if v := intFromAny(q); v >= 0 && v <= 23 {
+			cfg.QuietEndHour = v
+		}
 	}
 	return cfg
 }
