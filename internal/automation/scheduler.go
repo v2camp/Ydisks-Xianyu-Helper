@@ -27,6 +27,10 @@ const (
 // 规则新建或调整会让历史未评价订单同时到期，必须限速，否则一次扫描就会向买家批量发送。
 const defaultReviewScanMaxTasks = 10
 
+// defaultReviewMaxAgeDays 是求评价允许的最长发货账龄（天）。
+// 超过该账龄的订单不再催评：老单催评转化低，且容易被买家视为骚扰。
+const defaultReviewMaxAgeDays = 7
+
 // reviewQuietLocationName 是求评价静默窗口使用的业务时区名。
 const reviewQuietLocationName = "Asia/Shanghai"
 

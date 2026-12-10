@@ -22,6 +22,12 @@ func reviewRequestRuleDueAt(order db.Order, rule db.AutomationRule, now time.Tim
 	if reviewQuietAt(cfg, now) {
 		return false
 	}
+	// shipBase 是账龄判定的发货基点；缺发货时间时回退更新时间与创建时间，与等待时长口径一致。
+	shipBase := parseDBTime(firstNonEmpty(order.ShippedAt, order.UpdatedAt, order.CreatedAt))
+	if cfg.MaxAgeDays > 0 && !shipBase.IsZero() &&
+		now.Sub(shipBase) > time.Duration(cfg.MaxAgeDays)*24*time.Hour {
+		return false
+	}
 	if cfg.MaxAttempts > 0 && order.ReviewRequestCount >= cfg.MaxAttempts {
 		return false
 	}
@@ -51,6 +57,8 @@ type reviewRuleConfig struct {
 	QuietStartHour int
 	// QuietEndHour 是静默窗口结束小时，不含该整点；与起始小时相等表示不启用静默。
 	QuietEndHour int
+	// MaxAgeDays 是允许催评的最大发货账龄（天）；非正值表示不限制。
+	MaxAgeDays int
 }
 
 // reviewQuietAt 判断给定时刻是否落在规则配置的静默窗口内。
@@ -73,7 +81,8 @@ func reviewQuietAt(cfg reviewRuleConfig, now time.Time) bool {
 func parseReviewRuleConfig(raw string) reviewRuleConfig {
 	// cfg 用于本次流程后续判断的cfg
 	cfg := reviewRuleConfig{AfterShippedHours: 72, RepeatIntervalHours: 24, MaxAttempts: 1,
-		QuietStartHour: defaultReviewQuietStartHour, QuietEndHour: defaultReviewQuietEndHour}
+		QuietStartHour: defaultReviewQuietStartHour, QuietEndHour: defaultReviewQuietEndHour,
+		MaxAgeDays: defaultReviewMaxAgeDays}
 	if strings.TrimSpace(raw) == "" {
 		return cfg
 	}
@@ -111,6 +120,13 @@ func parseReviewRuleConfig(raw string) reviewRuleConfig {
 		// v 是解析后的结束小时。
 		if v := intFromAny(q); v >= 0 && v <= 23 {
 			cfg.QuietEndHour = v
+		}
+	}
+	// 账龄上限显式配置时生效；配 0 表示不限制，必须能覆盖默认的 7 天。
+	if q, ok := m["max_age_days"]; ok {
+		// v 是解析后的账龄天数，允许 0 表示不限制。
+		if v := intFromAny(q); v >= 0 {
+			cfg.MaxAgeDays = v
 		}
 	}
 	return cfg
