@@ -23,9 +23,9 @@ docker compose -p ydisks-xianyu-helper up -d postgres
 
 ## 迁移行为
 
-- `00081_pgvector.sql` 在 PG 侧执行 `CREATE EXTENSION IF NOT EXISTS vector` 并创建维度元表。
-- 镜像未升级时该迁移会失败，应用启动即报错——这是刻意的 fail-fast，避免"以为启用了向量检索"。
-- SQLite 侧 `00081_pgvector.sql` 是空格操作，只为保持双方言迁移编号对齐。
+- 应用启动迁移**不**包含 pgvector 相关语句；未升级镜像时应用仍可正常启动。
+- 扩展与维度元表在向量索引首次使用时检查：缺扩展返回 `ErrVectorExtensionMissing`，由调用方降级为纯 Go 索引或关键词检索。
+- 这样避免了"为了一个尚未接线的能力让全站启动失败"，也保留了启用时的明确报错。
 
 ## 回滚
 

@@ -43,6 +43,13 @@ func (s *PgVectorStore) EnsureIndex(dim int) error {
 	if exists == 0 {
 		return ErrVectorExtensionMissing
 	}
+	// 元表随索引首次使用创建，避免把建表塞进启动迁移、导致未升级镜像时应用无法启动。
+	if _, err := s.DB.Exec(`CREATE TABLE IF NOT EXISTS knowledge_embeddings_meta (
+    id INTEGER PRIMARY KEY,
+    dimension INTEGER NOT NULL DEFAULT 0
+)`); err != nil {
+		return err
+	}
 	// current 是已记录的维度。
 	var current int
 	// err 是维度读取失败原因；无行属首次初始化。
