@@ -100,6 +100,11 @@ func (r *ProductProfileRepository) UnbindItem(ctx context.Context, profileID int
 	return r.store.UnbindItem(ctx, profileID, cookieID, itemID)
 }
 
+// CardOwnedByUser 判断卡券是否属于指定用户。
+func (r *ProductProfileRepository) CardOwnedByUser(ctx context.Context, userID, cardID int64) (bool, error) {
+	return r.store.CardOwnedByUser(ctx, userID, cardID)
+}
+
 // toProductProfileApp 把持久化模型转换为应用模型。
 func toProductProfileApp(row *db.ProductProfile) productprofileapp.Profile {
 	return productprofileapp.Profile{

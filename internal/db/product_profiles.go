@@ -238,18 +238,34 @@ WHERE b.cookie_id = ? AND b.item_id = ? AND b.enabled = 1 AND p.enabled = 1`
 	return &profile, nil
 }
 
+// CardOwnedByUser 判断卡券是否属于指定用户，用于阻止把档案挂到他人卡券上。
+func (p *ProductProfiles) CardOwnedByUser(ctx context.Context, userID, cardID int64) (bool, error) {
+	if userID <= 0 || cardID <= 0 {
+		return false, nil
+	}
+	// exists 是命中数量。
+	var exists int
+	// err 是归属查询失败原因。
+	if err := p.DB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM cards WHERE id = ? AND user_id = ?`, cardID, userID).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists > 0, nil
+}
+
 // FindByCardID 按卡券解析档案；用于没有 item 绑定时的兜底通路。
-func (p *ProductProfiles) FindByCardID(ctx context.Context, cardID int64) (*ProductProfile, error) {
+// 必须同时按 user_id 过滤：卡券主键是全局自增的，只按 card_id 查询会把他人档案注入当前账号。
+func (p *ProductProfiles) FindByCardID(ctx context.Context, userID, cardID int64) (*ProductProfile, error) {
 	// query 只取启用档案，固定按主键升序取第一条，避免一卡多档时结果不稳定。
 	query := `SELECT id, user_id, code, name, COALESCE(card_id, 0), specs_json, delivery_json,
 after_sales, min_price_mode, min_price_value, enabled
-FROM product_profiles WHERE card_id = ? AND enabled = 1 ORDER BY id LIMIT 1`
+FROM product_profiles WHERE card_id = ? AND user_id = ? AND enabled = 1 ORDER BY id LIMIT 1`
 	// profile 是解析结果。
 	var profile ProductProfile
 	// enabled 是库中的整数布尔列。
 	var enabled int
 	// err 是单行扫描的失败原因；ErrNoRows 表示该卡券没有启用档案。
-	err := p.DB.QueryRowContext(ctx, query, cardID).Scan(
+	err := p.DB.QueryRowContext(ctx, query, cardID, userID).Scan(
 		&profile.ID, &profile.UserID, &profile.Code, &profile.Name, &profile.CardID,
 		&profile.SpecsJSON, &profile.DeliveryJSON, &profile.AfterSales,
 		&profile.MinPriceMode, &profile.MinPriceValue, &enabled,

@@ -12,6 +12,8 @@ type fakeRepository struct {
 	profiles map[int64]Profile
 	// created 表示是否发生过创建。
 	created bool
+	// cardOwned 控制卡券归属校验结果。
+	cardOwned bool
 	// err 是强制返回的错误。
 	err error
 }
@@ -87,6 +89,14 @@ func (f *fakeRepository) BindItem(context.Context, Binding) error { return f.err
 // UnbindItem 记录解绑，内存替身不保存绑定细节。
 func (f *fakeRepository) UnbindItem(context.Context, int64, string, string) error { return f.err }
 
+// CardOwnedByUser 默认返回 true；测试可用 cardOwned 覆盖。
+func (f *fakeRepository) CardOwnedByUser(context.Context, int64, int64) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
+	return f.cardOwned, nil
+}
+
 // TestServiceCreateAndGet 覆盖创建后读取，并断言归属用户被写入。
 func TestServiceCreateAndGet(t *testing.T) {
 	// repo 是内存替身。
@@ -158,5 +168,36 @@ func TestServiceInvalidInput(t *testing.T) {
 	// err 是非法主键返回错误，期望 ErrInvalidInput。
 	if _, err := svc.Get(context.Background(), 7, 0); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("非法主键应拒绝，got=%v", err)
+	}
+}
+
+// TestServiceRejectsInvalidPricePolicy 无界策略必须拒绝，避免价格守卫被绕过。
+func TestServiceRejectsInvalidPricePolicy(t *testing.T) {
+	// cases 是非法策略组合。
+	cases := []Profile{
+		{Name: "x", MinPriceMode: "percent", MinPriceValue: 0},
+		{Name: "x", MinPriceMode: "percent", MinPriceValue: 101},
+		{Name: "x", MinPriceMode: "amount", MinPriceValue: 0},
+		{Name: "x", MinPriceMode: "fixed", MinPriceValue: -1},
+		{Name: "x", MinPriceMode: "weird", MinPriceValue: 10},
+	}
+	// profile 是当前非法策略用例。
+	for _, profile := range cases {
+		// svc 是被测用例服务。
+		svc := NewService(&fakeRepository{profiles: map[int64]Profile{}, cardOwned: true})
+		// err 是创建返回错误，期望 ErrInvalidInput。
+		if _, err := svc.Create(context.Background(), 7, profile); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("非法策略应拒绝: %+v err=%v", profile, err)
+		}
+	}
+}
+
+// TestServiceRejectsForeignCard 挂到他人卡券必须拒绝。
+func TestServiceRejectsForeignCard(t *testing.T) {
+	// svc 的仓储明确报告卡券不属于该用户。
+	svc := NewService(&fakeRepository{profiles: map[int64]Profile{}, cardOwned: false})
+	// err 是创建返回错误，期望 ErrInvalidInput。
+	if _, err := svc.Create(context.Background(), 7, Profile{Name: "x", CardID: 9, MinPriceMode: "percent", MinPriceValue: 20}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("他人卡券应拒绝: %v", err)
 	}
 }

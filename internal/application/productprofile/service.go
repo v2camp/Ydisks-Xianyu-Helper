@@ -67,6 +67,8 @@ type Repository interface {
 	BindItem(ctx context.Context, binding Binding) error
 	// UnbindItem 删除 item 绑定。
 	UnbindItem(ctx context.Context, profileID int64, cookieID, itemID string) error
+	// CardOwnedByUser 判断卡券是否属于指定用户。
+	CardOwnedByUser(ctx context.Context, userID, cardID int64) (bool, error)
 }
 
 // Service 编排货品档案用例，不感知 HTTP 与数据库连接。
@@ -112,13 +114,46 @@ func (s *Service) Get(ctx context.Context, userID, profileID int64) (Profile, er
 	return row, nil
 }
 
+// validateProfile 校验名称与底价策略取值，避免无界策略让价格守卫失效。
+// percent 必须落在 1..100；amount 与 fixed 必须为正整数（单位分）。
+func (s *Service) validateProfile(ctx context.Context, userID int64, profile Profile) error {
+	if strings.TrimSpace(profile.Name) == "" {
+		return ErrInvalidInput
+	}
+	switch profile.MinPriceMode {
+	case "", "percent":
+		if profile.MinPriceMode == "percent" && (profile.MinPriceValue <= 0 || profile.MinPriceValue > 100) {
+			return ErrInvalidInput
+		}
+	case "amount", "fixed":
+		if profile.MinPriceValue <= 0 {
+			return ErrInvalidInput
+		}
+	default:
+		return ErrInvalidInput
+	}
+	if profile.CardID > 0 {
+		// owned 表示卡券是否属于当前用户；不属于时拒绝，避免把档案挂到他人卡券上。
+		// err 是卡券归属校验失败原因。
+		owned, err := s.repository.CardOwnedByUser(ctx, userID, profile.CardID)
+		if err != nil {
+			return err
+		}
+		if !owned {
+			return ErrInvalidInput
+		}
+	}
+	return nil
+}
+
 // Create 新建档案并返回其主键。
 func (s *Service) Create(ctx context.Context, userID int64, profile Profile) (int64, error) {
 	if s == nil || s.repository == nil || userID <= 0 {
 		return 0, ErrInvalidInput
 	}
-	if strings.TrimSpace(profile.Name) == "" {
-		return 0, ErrInvalidInput
+	// err 是档案校验失败原因。
+	if err := s.validateProfile(ctx, userID, profile); err != nil {
+		return 0, err
 	}
 	// row 是待写入的应用模型（附归属用户）。
 	row := profile
@@ -135,8 +170,9 @@ func (s *Service) Update(ctx context.Context, userID, profileID int64, profile P
 	if s == nil || s.repository == nil || userID <= 0 || profileID <= 0 {
 		return ErrInvalidInput
 	}
-	if strings.TrimSpace(profile.Name) == "" {
-		return ErrInvalidInput
+	// err 是档案校验失败原因。
+	if err := s.validateProfile(ctx, userID, profile); err != nil {
+		return err
 	}
 	// row 是待写入的应用模型，主键取路径参数。
 	row := profile

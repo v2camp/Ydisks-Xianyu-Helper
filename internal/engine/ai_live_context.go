@@ -237,10 +237,15 @@ func (a *AIReplierImpl) loadProductFacts(ctx context.Context, itemID string) ([]
 			a.logger.Debug("货品档案卡券兜底查询失败，降级为不注入", "err", cardErr)
 			return nil, nil
 		}
+		// ownerID 是账号所有者，用于把卡券解析限制在本用户范围内。
+		ownerID, ownerErr := a.store.Cookies.GetOwnerID(ctx, a.cookieID)
+		if ownerErr != nil {
+			return nil, nil
+		}
 		// cardID 是第一个能解析到档案的卡券标识。
 		for _, cardID := range cardIDs {
 			// byCard、findErr 是按卡券解析出的档案。
-			byCard, findErr := a.store.ProductProfiles.FindByCardID(ctx, cardID)
+			byCard, findErr := a.store.ProductProfiles.FindByCardID(ctx, ownerID, cardID)
 			if findErr == nil && byCard != nil {
 				profile = byCard
 				break

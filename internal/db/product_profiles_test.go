@@ -217,12 +217,12 @@ func TestMultiDB_ProductProfileCardAndMisses(t *testing.T) {
 				t.Fatalf("创建档案: %v", err)
 			}
 			// byCard、err 是按卡券解析出的档案与失败原因。
-			byCard, err := target.store.ProductProfiles.FindByCardID(ctx, cardID)
+			byCard, err := target.store.ProductProfiles.FindByCardID(ctx, userID, cardID)
 			if err != nil || byCard.ID != profile.ID {
 				t.Fatalf("按卡券解析不符: %+v err=%v", byCard, err)
 			}
 			// 未关联的卡券必须返回 ErrNotFound。
-			if _, err := target.store.ProductProfiles.FindByCardID(ctx, 999999); !errors.Is(err, ErrNotFound) {
+			if _, err := target.store.ProductProfiles.FindByCardID(ctx, userID, 999999); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("未关联卡券应返回 ErrNotFound，got=%v", err)
 			}
 			// 关闭档案后按卡券也不得解析到。
@@ -232,7 +232,7 @@ func TestMultiDB_ProductProfileCardAndMisses(t *testing.T) {
 				t.Fatalf("关闭档案: %v", err)
 			}
 			// err 是关闭后按卡券查询返回错误，期望 ErrNotFound。
-			if _, err := target.store.ProductProfiles.FindByCardID(ctx, cardID); !errors.Is(err, ErrNotFound) {
+			if _, err := target.store.ProductProfiles.FindByCardID(ctx, userID, cardID); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("关闭后按卡券应未找到，got=%v", err)
 			}
 			// 越权更新与删除必须返回 ErrNotFound。
@@ -270,5 +270,51 @@ func TestApplyDefaultPricePolicy(t *testing.T) {
 	applyDefaultPricePolicy(negative)
 	if negative.MinPriceValue != 0 {
 		t.Fatalf("负数应收敛到 0: %+v", negative)
+	}
+}
+
+// TestMultiDB_ProductProfileCardOwnership 跨用户卡券必须不可见、不可绑定。
+// 卡券主键是全局自增的：若解析不按 user_id 过滤，他人可用顺序 ID 把档案挂到别人卡券上。
+func TestMultiDB_ProductProfileCardOwnership(t *testing.T) {
+	// target 是当前方言数据库目标。
+	for _, target := range allTestTargets(t) {
+		t.Run(target.name, func(t *testing.T) {
+			defer target.cleanup()
+			// ctx 只用于当前测试的仓储调用。
+			ctx := context.Background()
+			// userA、cookieA 是卡券与档案的真实归属者。
+			userA, cookieA := seedAccount(t, target.store)
+			// cardID 属于 userA。
+			cardID, err := target.store.Cards.Create(ctx, &CardFull{UserID: userA, Name: "A 的卡券", Type: "text", TextContent: "x", Enabled: true})
+			if err != nil {
+				t.Fatalf("创建卡券: %v", err)
+			}
+			// profileA 是 userA 的档案。
+			profileA := &ProductProfile{UserID: userA, Code: "a", Name: "A 档案", CardID: cardID, Enabled: true}
+			// err 是创建档案失败原因。
+			if err := target.store.ProductProfiles.Create(ctx, profileA); err != nil {
+				t.Fatalf("创建档案: %v", err)
+			}
+			// 构造第二个用户。
+			otherUser := int64(0)
+			// err 是插入第二用户失败原因。
+			if _, err := target.store.DB.ExecContext(ctx, `INSERT INTO users (username,email,password_hash) VALUES (?,?,?)`, "owner-b", "owner-b@e.com", "pw"); err != nil {
+				t.Fatalf("创建第二用户: %v", err)
+			}
+			// err 是读取第二用户主键失败原因。
+			if err := target.store.DB.QueryRowContext(ctx, `SELECT id FROM users WHERE username=?`, "owner-b").Scan(&otherUser); err != nil {
+				t.Fatalf("读取第二用户: %v", err)
+			}
+			// B 用 A 的卡券解析档案必须未找到。
+			if _, err := target.store.ProductProfiles.FindByCardID(ctx, otherUser, cardID); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("跨用户卡券解析应未找到，got=%v", err)
+			}
+			// B 对 A 的卡券归属校验必须为 false。
+			owned, err := target.store.ProductProfiles.CardOwnedByUser(ctx, otherUser, cardID)
+			if err != nil || owned {
+				t.Fatalf("跨用户卡券归属校验应为 false: owned=%v err=%v", owned, err)
+			}
+			_ = cookieA
+		})
 	}
 }
