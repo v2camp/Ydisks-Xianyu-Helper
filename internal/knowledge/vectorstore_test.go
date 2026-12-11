@@ -96,3 +96,12 @@ func TestCosineSimilarityZeroNorm(t *testing.T) {
 		t.Fatalf("长度不一致应为 0: %v", got)
 	}
 }
+
+// TestVectorLiteral 覆盖 pgvector 文本字面量格式。
+func TestVectorLiteral(t *testing.T) {
+	// got 是序列化结果。
+	got := vectorLiteral([]float32{1, 0.5, -2})
+	if got != "[1,0.5,-2]" {
+		t.Fatalf("字面量格式不符: %s", got)
+	}
+}
