@@ -122,6 +122,11 @@ func TestEmbedderResolvesConfiguredModel(t *testing.T) {
 			t.Fatalf("写入设置 %s: %v", key, err)
 		}
 	}
+	// 密钥必须经敏感值通道加密写入，普通设置通道读不到。
+	if err := store.UserSettings.ApplyChangesForUser(ctx, userID, nil,
+		map[string]db.SensitiveSettingChange{settingAPIKey: {Action: "replace", Value: "k"}}); err != nil {
+		t.Fatalf("写入密钥: %v", err)
+	}
 	// embedder、err 是解析结果与失败原因。
 	embedder, err := New(store).Embedder(ctx, userID)
 	if err != nil {
@@ -189,5 +194,101 @@ func TestIndexEntriesPropagatesEmbedError(t *testing.T) {
 	indexed, err := indexEntries(context.Background(), store, embedder, []*db.KnowledgeEntry{{ID: 1, Content: "x", Enabled: true}})
 	if err == nil || indexed != 0 {
 		t.Fatalf("失败应上抛且索引数为 0: indexed=%d err=%v", indexed, err)
+	}
+}
+
+// TestEmbedderPrefersDedicatedKey 断言配置专用 embedding 密钥后走专用键，不与 chat 密钥混用。
+func TestEmbedderPrefersDedicatedKey(t *testing.T) {
+	// store、userID 是测试仓储与用户。
+	store, userID := newTestStore(t)
+	// ctx 是写入与解析上下文。
+	ctx := context.Background()
+	// server 记录收到的 Authorization 头，用于断言用了哪把密钥。
+	// authorization 记录服务端收到的授权头，用于断言用了哪把密钥。
+	var authorization string
+	// server 是记录授权头的 embedding 替身。
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization = r.Header.Get("Authorization")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"embedding": []float32{1, 0}}}})
+	}))
+	defer server.Close()
+	// key、value 是当前配置键与值。
+	for key, value := range map[string]string{
+		settingEmbeddingModel:     "BAAI/bge-m3",
+		settingEmbeddingDimension: "2",
+		settingAPIURL:             server.URL,
+	} {
+		// err 是写入当前配置失败原因。
+		if err := store.UserSettings.SetForUser(ctx, userID, key, value); err != nil {
+			t.Fatalf("写入设置 %s: %v", key, err)
+		}
+	}
+	// 写入两把不同密钥，专用键必须优先；两者都必须走敏感值加密通道。
+	// err 是写入两把密钥失败原因。
+	if err := store.UserSettings.ApplyChangesForUser(ctx, userID, nil, map[string]db.SensitiveSettingChange{
+		settingAPIKey:          {Action: "replace", Value: "chat-key"},
+		settingEmbeddingAPIKey: {Action: "replace", Value: "embedding-key"},
+	}); err != nil {
+		t.Fatalf("写入密钥: %v", err)
+	}
+	// embedder、err 是解析结果与失败原因。
+	embedder, err := New(store).Embedder(ctx, userID)
+	if err != nil || embedder == nil {
+		t.Fatalf("应解析成功: embedder=%+v err=%v", embedder, err)
+	}
+	// err 是调用替身端点失败原因。
+	if _, err := embedder.Embed(ctx, []string{"x"}); err != nil {
+		t.Fatalf("调用失败: %v", err)
+	}
+	if authorization != "Bearer embedding-key" {
+		t.Fatalf("应使用专用密钥，实际 %q", authorization)
+	}
+}
+
+// TestEmbedderFallsBackToChatKey 未配置专用键时回落 chat 密钥，同厂商可共用。
+func TestEmbedderFallsBackToChatKey(t *testing.T) {
+	// store、userID 是测试仓储与用户。
+	store, userID := newTestStore(t)
+	// ctx 是写入与解析上下文。
+	ctx := context.Background()
+	// server 记录收到的 Authorization 头。
+	// authorization 记录服务端收到的授权头，用于断言用了哪把密钥。
+	var authorization string
+	// server 是记录授权头的 embedding 替身。
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization = r.Header.Get("Authorization")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"embedding": []float32{1, 0}}}})
+	}))
+	defer server.Close()
+	// key、value 是当前配置键与值。
+	for key, value := range map[string]string{
+		settingEmbeddingModel: "BAAI/bge-m3",
+		settingAPIURL:         server.URL,
+	} {
+		// err 是写入当前配置失败原因。
+		if err := store.UserSettings.SetForUser(ctx, userID, key, value); err != nil {
+			t.Fatalf("写入设置 %s: %v", key, err)
+		}
+	}
+	// 只写 chat 密钥，专用键留空以验证回落。
+	// err 是写入 chat 密钥失败原因。
+	if err := store.UserSettings.ApplyChangesForUser(ctx, userID, nil,
+		map[string]db.SensitiveSettingChange{settingAPIKey: {Action: "replace", Value: "chat-key"}}); err != nil {
+		t.Fatalf("写入 chat 密钥: %v", err)
+	}
+	// embedder 是解析结果；chat 密钥在用户级集成键内，但测试仓储直接写入。
+	embedder, err := New(store).Embedder(ctx, userID)
+	if err != nil {
+		t.Fatalf("回落解析失败: %v", err)
+	}
+	if embedder == nil {
+		t.Fatal("应回落 chat 密钥并返回可用 embedder")
+	}
+	// err 是调用替身端点失败原因。
+	if _, err := embedder.Embed(ctx, []string{"x"}); err != nil {
+		t.Fatalf("调用失败: %v", err)
+	}
+	if authorization != "Bearer chat-key" {
+		t.Fatalf("应回落 chat 密钥，实际 %q", authorization)
 	}
 }

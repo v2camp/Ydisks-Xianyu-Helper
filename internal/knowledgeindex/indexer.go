@@ -25,6 +25,9 @@ const (
 	settingBaseURL = "ai_base_url"
 	// settingAPIKey 是敏感键名，读取必须走带审计的 fail-closed 通道。
 	settingAPIKey = "ai_api_key"
+	// settingEmbeddingAPIKey 是 embedding 专用密钥；未配置时回落 chat 密钥。
+	// 独立键位的意义：chat 与 embedding 常来自不同厂商，共用一键会互相覆盖。
+	settingEmbeddingAPIKey = "ai_embedding_api_key"
 	// embedAction 是读取 embedding 密钥时写入审计的动作名。
 	embedAction = "settings.use"
 	// embedResource 是读取 embedding 密钥时写入审计的资源名。
@@ -87,9 +90,20 @@ func (i *Indexer) Embedder(ctx context.Context, userID int64) (knowledge.Embedde
 		return nil, nil
 	}
 	// apiKey 是解密后的密钥；读取带审计且在审计失败时 fail-closed。
-	apiKey, err := i.store.ReadSensitiveUserSetting(ctx, userID, settingAPIKey, embedAction, embedResource)
+	apiKey, err := i.store.ReadSensitiveUserSetting(ctx, userID, settingEmbeddingAPIKey, embedAction, embedResource)
 	if err != nil {
 		return nil, err
+	}
+	// 专用键未配置时回落 chat 密钥：同一厂商可共用，跨厂商则必须配专用键。
+	// 未配置的敏感键读回空串而不是错误，因此必须判空，否则回落分支永不触发。
+	if strings.TrimSpace(apiKey) == "" {
+		apiKey, err = i.store.ReadSensitiveUserSetting(ctx, userID, settingAPIKey, embedAction, embedResource)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if strings.TrimSpace(apiKey) == "" {
+		return nil, nil
 	}
 	return knowledge.NewOpenAIEmbedder(baseURL, apiKey, model, i.dimension(ctx, userID)), nil
 }
