@@ -24,10 +24,14 @@ const (
 	DownshelfItemAPI = "https://h5api.m.goofish.com/h5/mtop.taobao.idle.item.downshelf/2.0/"
 )
 
-// PendingRateOrder 用于本次流程后续判断的PendingRate订单
+// PendingRateOrder 表示评价列表中的一笔订单。
 type PendingRateOrder struct {
+	// TradeID 是平台订单标识。
 	TradeID string `json:"trade_id"`
-	ItemID  string `json:"item_id"`
+	// ItemID 是关联商品标识。
+	ItemID string `json:"item_id"`
+	// BuyerReviewedAt 是买家评价卖家的时间原文，格式 YYYY-MM-DD HH:MM:SS；空值表示尚未评价。
+	BuyerReviewedAt string `json:"buyer_reviewed_at"`
 }
 
 // PendingRateResult 用于本次流程后续判断的PendingRate结果
@@ -51,9 +55,9 @@ func (c *ClientImpl) FetchPendingRateOrders(ctx context.Context, cookiesStr stri
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 50
 	}
-	// data 用于本次流程后续判断的数据
+	// data 使用空筛选：实测 sellerRateStatus=5 返回 0 条，空筛选才返回含评价记录的订单。
 	data := map[string]any{"pageNumber": page, "rowsPerPage": pageSize, "queryType": "ORDER",
-		"rateSearchParam": map[string]any{"sellerRateStatus": "5"}}
+		"rateSearchParam": map[string]any{}}
 	// decoded、updated、err 用于本次流程后续判断的decoded、updated、err
 	decoded, updated, err := c.accountTaskRequest(ctx, cookiesStr, firstNonEmptyURL(c.RateListURL, PendingRateListAPI),
 		"mtop.taobao.idle.merchant.rate.list", "1.0", data, "https://seller.goofish.com/")
@@ -70,8 +74,8 @@ func (c *ClientImpl) FetchPendingRateOrders(ctx context.Context, cookiesStr stri
 	seen := make(map[string]struct{}, len(items))
 	// item 表示当前遍历过程中的商品
 	for _, item := range items {
-		// tradeID 用于本次流程后续判断的tradeID
-		tradeID := findStringField(item, "tradeId", "trade_id", "orderId", "orderNo", "order_no")
+		// tradeID 递归查找：抓包显示 orderId 在 merchantCommonData 层，旧扁平结构仍兼容。
+		tradeID := findStringField(item, "orderId", "tradeId", "trade_id", "orderNo", "order_no")
 		if tradeID == "" {
 			continue
 		}
@@ -80,8 +84,10 @@ func (c *ClientImpl) FetchPendingRateOrders(ctx context.Context, cookiesStr stri
 			continue
 		}
 		seen[tradeID] = struct{}{}
+		// reviewedAt 只认 seller=false 的评价，即买家评价卖家。
 		orders = append(orders, PendingRateOrder{TradeID: tradeID,
-			ItemID: findStringField(item, "itemId", "item_id")})
+			ItemID:          findStringField(item, "itemId", "item_id"),
+			BuyerReviewedAt: buyerReviewTime(item)})
 	}
 	return &PendingRateResult{Orders: orders, UpdatedCookies: updated}, nil
 }
@@ -445,4 +451,39 @@ func findStringField(value any, keys ...string) string {
 		return ""
 	}
 	return walk(value)
+}
+
+// buyerReviewTime 从评价列表条目中提取买家评价卖家的时间原文。
+// 平台用 seller=true 表示卖家评价买家，只有 seller=false 才是本函数需要的买家评价。
+func buyerReviewTime(item any) string {
+	// root 是当前评价列表条目的顶层映射。
+	root, ok := item.(map[string]any)
+	if !ok {
+		return ""
+	}
+	// rates 是所有评价记录；顶层与 merchantCommonData 下均可能出现。
+	rates, _ := root["rateItemVOList"].([]any)
+	if len(rates) == 0 {
+		// common 保存嵌套订单事实，兼容评价记录挂在该层的情况。
+		common, _ := root["merchantCommonData"].(map[string]any)
+		rates, _ = common["rateItemVOList"].([]any)
+	}
+	// rate 逐条检查评价方向；只取买家评价，遇多个买家评价取首条。
+	for _, raw := range rates {
+		// rate 单条评价记录。
+		rate, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		// isSeller 为 true 表示卖家评价买家，跳过。
+		if strings.EqualFold(mtopString(rate["seller"]), "true") {
+			continue
+		}
+		// at 是该条评价的时间原文。
+		at := mtopString(rate["gmtCreate"])
+		if at != "" {
+			return at
+		}
+	}
+	return ""
 }

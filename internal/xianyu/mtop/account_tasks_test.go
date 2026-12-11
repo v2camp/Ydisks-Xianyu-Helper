@@ -314,3 +314,63 @@ func TestPolishItemSessionExpiredDoesNotCallBackupOrTokenAPI(t *testing.T) {
 		t.Fatalf("session expiry must stop all fallback/retry requests, calls=%d", calls)
 	}
 }
+
+// TestFetchPendingRateOrdersParsesNestedBuyerReview 验证嵌套评价列表能提取订单号与买家评价时间。
+func TestFetchPendingRateOrdersParsesNestedBuyerReview(t *testing.T) {
+	// server 返回抓包样本节选：同一订单含买家评价与卖家评价两条记录。
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ret":["SUCCESS::调用成功"],"data":{"module":{"items":[{"merchantCommonData":{"orderId":"3316607295064015682","itemId":"item-9","sellerRateStatus":"4"},"merchantBuyerVO":{"userNick":"作妖的菠萝"},"merchantItemVO":{"title":"李诞工作手册"},"rateItemVOList":[{"seller":"false","gmtCreate":"2026-12-11 12:38:50"},{"seller":"true","gmtCreate":"2026-12-11 12:38:38"}]}]}}}`))
+	}))
+	defer server.Close()
+	// client 指向本地服务，避免触达平台。
+	client := &ClientImpl{HTTPClient: server.Client(), RateListURL: server.URL}
+	// result 是本次解析结果。
+	result, err := client.FetchPendingRateOrders(context.Background(), "unb=123; _m_h5_tk=token_1", 1, 50)
+	if err != nil || result == nil || len(result.Orders) != 1 {
+		t.Fatalf("解析订单数错误: result=%+v err=%v", result, err)
+	}
+	// order 是唯一解析出的订单。
+	order := result.Orders[0]
+	if order.TradeID != "3316607295064015682" || order.ItemID != "item-9" {
+		t.Fatalf("订单标识解析错误: %+v", order)
+	}
+	if order.BuyerReviewedAt != "2026-12-11 12:38:50" {
+		t.Fatalf("买家评价时间应取 seller=false 记录，得到 %q", order.BuyerReviewedAt)
+	}
+}
+
+// TestFetchPendingRateOrdersUsesEmptyFilterAndPage 验证请求不再写死无效筛选值，且页码正确透传。
+func TestFetchPendingRateOrdersUsesEmptyFilterAndPage(t *testing.T) {
+	// received 捕获请求 data。
+	var received map[string]any
+	// server 捕获请求参数并返回空列表。
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// err 是解析表单的错误。
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		// err 是解码请求 data 的错误。
+		if err := json.Unmarshal([]byte(r.Form.Get("data")), &received); err != nil {
+			t.Fatal(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ret":["SUCCESS::调用成功"],"data":{"module":{"items":[]}}}`))
+	}))
+	defer server.Close()
+	// client 指向本地服务，避免触达平台。
+	client := &ClientImpl{HTTPClient: server.Client(), RateListURL: server.URL}
+	// err 是请求执行错误。
+	if _, err := client.FetchPendingRateOrders(context.Background(), "unb=123; _m_h5_tk=token_1", 3, 100); err != nil {
+		t.Fatal(err)
+	}
+	if received["pageNumber"] != float64(3) || received["rowsPerPage"] != float64(100) {
+		t.Fatalf("分页参数未透传: %+v", received)
+	}
+	// param 是实际提交的筛选参数，不得含 sellerRateStatus=5（实测返回 0 条）。
+	param, _ := received["rateSearchParam"].(map[string]any)
+	// exists 表示筛选参数中是否出现卖家评价状态键。
+	if _, exists := param["sellerRateStatus"]; exists {
+		t.Fatalf("不应写死 sellerRateStatus 筛选: %+v", param)
+	}
+}
