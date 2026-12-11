@@ -68,8 +68,8 @@ func TestCollectSignalsPriority(t *testing.T) {
 	now := time.Now().UnixMilli()
 	// 会话 a：人工两次回复 → human-correction。
 	insertMessage(t, store, "chat-a", "incoming", "能便宜点吗", "unknown", now-5000)
-	insertMessage(t, store, "chat-a", "outgoing", "这个给你少 2 元", "human", now-4000)
-	insertMessage(t, store, "chat-a", "outgoing", "仅此一次", "human", now-3000)
+	insertMessage(t, store, "chat-a", "outgoing", "这个给你少 2 元", "manual", now-4000)
+	insertMessage(t, store, "chat-a", "outgoing", "仅此一次", "manual", now-3000)
 	// 会话 b：反复追问发货且回避 → delivery-deflection。
 	insertMessage(t, store, "chat-b", "incoming", "是网盘发货吗", "unknown", now-5000)
 	insertMessage(t, store, "chat-b", "outgoing", "以商品详情为准", "ai", now-4000)
@@ -126,5 +126,25 @@ func TestCollectSignalsWindowAndOwnership(t *testing.T) {
 	otherSignals, otherTotal, err := CollectSignals(context.Background(), store.DB, 999, 7, 1, 20)
 	if err != nil || otherTotal != 0 || len(otherSignals) != 0 {
 		t.Fatalf("归属过滤不符: total=%d err=%v", otherTotal, err)
+	}
+}
+
+// TestCollectSignalsSingleDenial 一次明确否定即视为人工纠正，不要求两次人工回复。
+func TestCollectSignalsSingleDenial(t *testing.T) {
+	// store、cleanup 是测试仓储与清理函数。
+	store, cleanup := seedSignalFixtures(t)
+	defer cleanup()
+	// now 是当前毫秒时间。
+	now := time.Now().UnixMilli()
+	// 一条买家提问 + 一条商家明确否定。
+	insertMessage(t, store, "chat-d", "incoming", "能便宜吗", "unknown", now-2000)
+	insertMessage(t, store, "chat-d", "outgoing", "机器人瞎回复，这个 3 元", "manual", now-1000)
+	// signals 是采集结果。
+	signals, _, err := CollectSignals(context.Background(), store.DB, 1, 7, 1, 20)
+	if err != nil || len(signals) != 1 {
+		t.Fatalf("采集失败: %+v err=%v", signals, err)
+	}
+	if signals[0].Verdict != VerdictHumanCorrection {
+		t.Fatalf("单次否定应为人工纠正: %+v", signals[0])
 	}
 }

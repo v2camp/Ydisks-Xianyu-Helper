@@ -175,17 +175,19 @@ func classifyBuyer(content string) []string {
 	return []string{"delivery-ask"}
 }
 
-// classifySeller 返回卖家文本触发的信号；人工来源与否定表述都视为人工纠正证据。
+// classifySeller 返回卖家文本触发的信号。
+// 持久化来源取值是 manual/ai/keyword/plugin/api/default（见 db.normalizedMessageSource），
+// 不存在 human；人工介入记为 manual-reply，明确否定记为 human-denial，分别计数。
 func classifySeller(content, source string) []string {
 	// verdicts 是命中的标签。
 	verdicts := make([]string, 0, 2)
-	if source == "human" {
-		verdicts = append(verdicts, VerdictHumanCorrection)
+	if source == "manual" {
+		verdicts = append(verdicts, "manual-reply")
 	}
 	// marker 是当前否定表述。
 	for _, marker := range robotDenialMarkers {
 		if strings.Contains(content, marker) {
-			verdicts = append(verdicts, VerdictHumanCorrection)
+			verdicts = append(verdicts, "human-denial")
 			break
 		}
 	}
@@ -201,8 +203,8 @@ func classifySeller(content, source string) []string {
 
 // finalizeSignal 把会话内累积的标签收敛成主信号。
 func finalizeSignal(signal *Signal) {
-	// asks 与 deflections 是两条启发式计数。
-	asks, deflections, corrections := 0, 0, 0
+	// asks、deflections、manualReply、denials 是启发式计数。
+	asks, deflections, manualReply, denials := 0, 0, 0, 0
 	// verdict 是当前原始标签。
 	for _, verdict := range signal.verdicts {
 		switch verdict {
@@ -210,13 +212,16 @@ func finalizeSignal(signal *Signal) {
 			asks++
 		case VerdictDeliveryDeflection:
 			deflections++
-		case VerdictHumanCorrection:
-			corrections++
+		case "manual-reply":
+			manualReply++
+		case "human-denial":
+			denials++
 		}
 	}
 	// verdicts 是去重后的最终标签集合。
 	verdicts := make([]string, 0, 3)
-	if corrections >= 2 {
+	// 一次明确否定即视为高置信人工纠正；没有否定时要求至少两次人工介入。
+	if denials >= 1 || manualReply >= 2 {
 		verdicts = append(verdicts, VerdictHumanCorrection)
 	}
 	if asks >= 2 && deflections >= 1 {
