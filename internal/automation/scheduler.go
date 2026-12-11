@@ -457,30 +457,39 @@ func (s *Scheduler) syncReviewedOrders(ctx context.Context) {
 	}
 	s.lastReviewSync = time.Now()
 	s.reviewSyncMu.Unlock()
-	// rules 读取启用中的求评价规则，按账号去重后逐账号补采。
+	// rules 读取启用中的自动化规则，按账号去重后逐账号补采。
 	rules, err := s.center.store.Automation.ListForUser(ctx, 1)
 	if err != nil {
-		s.center.logger.Warn("读取求评价规则用于补采失败", "err", err)
+		s.center.logger.Warn("读取自动化规则用于补采失败", "err", err)
 		return
 	}
 	// accounts 保存需要补采的账号集合。
 	accounts := map[string]bool{}
-	// rule 遍历启用中的自动化规则，筛出求评价规则的账号。
+	// rule 遍历启用中的自动化规则，筛出求评价或评价赠品规则的账号。
 	for _, rule := range rules {
-		if rule.Enabled && rule.TriggerType == TriggerReviewMissingTimeout {
+		if rule.Enabled && (rule.TriggerType == TriggerReviewMissingTimeout || rule.TriggerType == TriggerBuyerReviewed) {
 			accounts[rule.CookieID] = true
 		}
 	}
 	// accountID 逐账号补采；单账号失败不影响其他账号。
 	for accountID := range accounts {
-		// written 是该账号本轮真实回写条数。
+		// written 是该账号本轮真实回写的订单号。
 		written, syncErr := s.center.taskRunner.syncReviewedOrders(ctx, accountID, beijingNow())
 		if syncErr != nil {
 			s.center.logger.Warn("买家评价补采失败", "account", accountID, "err", syncErr)
 			continue
 		}
-		if written > 0 {
-			s.center.logger.Info("买家评价补采完成", "account", accountID, "written", written)
+		if len(written) > 0 {
+			s.center.logger.Info("买家评价补采完成", "account", accountID, "written", len(written))
+		}
+		// orderID 触发评价赠品规则；补采是离线评价的唯一入口，不派发就永远漏发。
+		for _, orderID := range written {
+			// task 复用统一任务入口，由运行防重键保证与实时评价事件不重复发送。
+			task := Task{Source: "review-sync", AccountID: accountID, TriggerType: TriggerBuyerReviewed, OrderID: orderID}
+			// taskErr 保存单笔赠品任务的派发错误，失败只记日志不阻断其他订单。
+			if taskErr := s.center.HandleTask(ctx, task); taskErr != nil {
+				s.center.logger.Warn("补采评价赠品任务失败", "account", accountID, "order_id", orderID, "err", taskErr)
+			}
 		}
 	}
 }

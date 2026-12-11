@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"xianyu-go/internal/db"
 	"xianyu-go/internal/xianyu/mtop"
 )
 
@@ -26,23 +27,23 @@ const reviewSyncMaxPages = 20
 const reviewSyncMaxAge = 7 * 24 * time.Hour
 
 // syncReviewedOrders 从平台评价列表补采买家评价时间并幂等回写本地订单。
-// now 由调用方传入业务时刻；返回本轮实际写入的订单数。
-func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieID string, now time.Time) (int, error) {
+// now 由调用方传入业务时刻；返回本轮真实写入的订单号，供调用方触发评价赠品。
+func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieID string, now time.Time) ([]string, error) {
 	if c == nil || c.repository == nil || c.client == nil || c.client() == nil || strings.TrimSpace(cookieID) == "" {
-		return 0, errors.New("评价补采依赖未初始化")
+		return nil, errors.New("评价补采依赖未初始化")
 	}
 	// fetcher 通过窄接口获取评价列表，未实现该能力的客户端直接跳过补采。
 	fetcher, ok := c.client().(reviewRateFetcher)
 	if !ok {
-		return 0, nil
+		return nil, nil
 	}
 	// cookieValue 使用扁平凭证直接调用：评价列表与自动评价共用签名链路，无需单独构造快照会话。
 	cookieValue, err := c.repository.GetValue(ctx, cookieID)
 	if err != nil {
-		return 0, fmt.Errorf("读取评价补采凭证失败: %w", err)
+		return nil, fmt.Errorf("读取评价补采凭证失败: %w", err)
 	}
-	// written 累计本轮真实写入条数。
-	written := 0
+	// written 累计本轮真实写入的订单号。
+	written := []string{}
 	// seen 防止同一订单在同轮多页重复写入。
 	seen := map[string]bool{}
 	// page 是当前拉取的页码，超过上限后停止本轮补采。
@@ -75,15 +76,19 @@ func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieI
 			if now.Sub(at) > reviewSyncMaxAge {
 				continue
 			}
-			// 已标记订单不重复写入，保证本轮计数反映真实写入量。
-			if existing, getErr := c.repository.GetOrder(ctx, order.TradeID); getErr == nil && existing != nil && existing.BuyerReviewedAt != "" {
+			// 已标记订单不重复写入；本地订单未同步时跳过，赠品任务缺少会话归属无法发送。
+			existing, getErr := c.repository.GetOrder(ctx, order.TradeID)
+			if getErr != nil && !errors.Is(getErr, db.ErrNotFound) {
+				return written, fmt.Errorf("读取补采订单 %s 失败: %w", order.TradeID, getErr)
+			}
+			if existing == nil || existing.BuyerReviewedAt != "" {
 				continue
 			}
 			// 回写失败即中断本轮，避免在有依赖错误时继续写入。
 			if markErr := c.repository.MarkOrderEventTime(ctx, order.TradeID, "buyer_reviewed_at"); markErr != nil {
 				return written, fmt.Errorf("回写订单 %s 买家评价时间失败: %w", order.TradeID, markErr)
 			}
-			written++
+			written = append(written, order.TradeID)
 		}
 	}
 	return written, nil
