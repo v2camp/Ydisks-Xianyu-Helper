@@ -61,7 +61,7 @@ func (s *PgVectorStore) EnsureIndex(dim int) error {
 	}
 	// 维度变化或首次初始化：重建向量表，避免旧维度数据污染检索。
 	// err 是删除旧向量表失败原因。
-	if _, err := s.DB.Exec(fmt.Sprintf(`DROP TABLE IF EXISTS knowledge_embeddings`)); err != nil {
+	if _, err := s.DB.Exec(`DROP TABLE IF EXISTS knowledge_embeddings`); err != nil {
 		return err
 	}
 	// createSQL 是带固定维度的向量表。
