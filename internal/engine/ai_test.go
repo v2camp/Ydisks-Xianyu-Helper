@@ -17,7 +17,7 @@ import (
 // TestBuildSystemPrompt 自定义 prompt 替换变量，且始终追加价格与轮次安全约束。
 func TestBuildSystemPrompt(t *testing.T) {
 	// got 用于本次流程后续判断的got
-	got := buildSystemPrompt("你是卖{item_title}的客服，价格{item_price}", "iPhone", 100, "手机", 0, 0, 3, 1, false)
+	got := buildSystemPrompt("你是卖{item_title}的客服，价格{item_price}", "iPhone", 100, "手机", 0, 0, 3, 1, false, nil)
 	if !strings.Contains(got, "你是卖iPhone的客服，价格100.00") {
 		t.Fatalf("自定义 prompt 替换: got %q", got)
 	}
@@ -26,7 +26,7 @@ func TestBuildSystemPrompt(t *testing.T) {
 	}
 
 	// 0 必须保留为不允许优惠，不能静默改成默认值。
-	got = buildSystemPrompt("", "会员卡", 9.9, "月卡", 0, 0, 3, 0, false)
+	got = buildSystemPrompt("", "会员卡", 9.9, "月卡", 0, 0, 3, 0, false, nil)
 	if !strings.Contains(got, "标题：会员卡") || !strings.Contains(got, "价格：9.90 元") {
 		t.Fatalf("默认模板缺商品信息: %q", got)
 	}
@@ -35,7 +35,7 @@ func TestBuildSystemPrompt(t *testing.T) {
 	}
 
 	// 显式折扣上限。
-	got = buildSystemPrompt("", "会员卡", 9.9, "月卡", 20, 50, 4, 2, true)
+	got = buildSystemPrompt("", "会员卡", 9.9, "月卡", 20, 50, 4, 2, true, nil)
 	if !strings.Contains(got, "最多优惠 20%") || !strings.Contains(got, "最多优惠 50 元") {
 		t.Fatalf("显式折扣上限: %q", got)
 	}
@@ -71,15 +71,15 @@ func TestReplyContainsOfferedPrice(t *testing.T) {
 // TestMinimumAllowedPriceAndUnsafeOffer 封装TestMinimumAllowedPriceAndUnsafeOffer业务协调。
 func TestMinimumAllowedPriceAndUnsafeOffer(t *testing.T) {
 	if // got 用于本次流程后续判断的got
-	got := minimumAllowedPrice(100, 10, 20, true); got != 90 {
+	got := minimumAllowedPrice(100, 10, 20, true, nil); got != 90 {
 		t.Fatalf("minimum=%v want 90", got)
 	}
 	if // got 用于本次流程后续判断的got
-	got := minimumAllowedPrice(100, 0, 20, true); got != 100 {
+	got := minimumAllowedPrice(100, 0, 20, true, nil); got != 100 {
 		t.Fatalf("zero percent minimum=%v want 100", got)
 	}
 	if // got 用于本次流程后续判断的got
-	got := minimumAllowedPrice(99.99, 15, 100, true); got != 85 {
+	got := minimumAllowedPrice(99.99, 15, 100, true, nil); got != 85 {
 		t.Fatalf("最低价必须向上取整到分: got=%v want 85", got)
 	}
 	if // unsafe 用于本次流程后续判断的unsafe

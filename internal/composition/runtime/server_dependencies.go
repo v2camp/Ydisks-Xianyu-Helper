@@ -219,7 +219,7 @@ func ServerDependencies(services *composition.Services, base HTTPDependencies, s
 			AccountSummaries: ports.AccountSummaries, AccountTasks: ports.AccountTasks, Chat: ports.Chat,
 			UncertainNotifications: ports.UncertainNotifications, NotificationChannels: ports.NotificationChannels,
 			NotificationEvents: ports.NotificationEvents, SystemAlertChannels: ports.SystemAlertChannels,
-			Analytics: ports.Analytics, AutomationIssues: ports.AutomationIssues, AutomationRules: ports.AutomationRules, DeliveryTemplates: ports.DeliveryTemplates,
+			Analytics: ports.Analytics, AutomationIssues: ports.AutomationIssues, AutomationRules: ports.AutomationRules, DeliveryTemplates: ports.DeliveryTemplates, ProductProfiles: ports.ProductProfiles, KnowledgeEntries: ports.KnowledgeEntries,
 			Cards: ports.Cards, APIRequestTester: ports.APICardTester, PublishAutomationRules: ports.PublishAutomationRules, DefaultReplies: ports.DefaultReplies,
 			Keywords: ports.Keywords, Settings: ports.Settings, Admin: ports.Admin,
 			MCPAdmin: ports.MCPAdmin, AgentSupport: newAgentSupportPort(ports.AgentSupport),

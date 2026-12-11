@@ -26,8 +26,9 @@ var aiMasterEnabledOnValues = map[string]bool{
 }
 
 // aiReplyDefaultMaxDiscountPercent 是账号尚无 ai_reply_settings 行时的默认最大折扣比例。
-// 取值必须与迁移 00001 的列默认值以及 GET /ai-reply-settings 的历史默认响应保持一致。
-const aiReplyDefaultMaxDiscountPercent = 10
+// 用户 2026-12-10 拍板默认由 10 改为 20；迁移 00079 回填存量 10/100 组合行，
+// 本常量与 POSTGRES 列默认值、GET /ai-reply-settings 的默认响应保持同一口径。
+const aiReplyDefaultMaxDiscountPercent = 20
 
 // aiReplyDefaultMaxDiscountAmount 是账号尚无设置行时的默认最大折扣金额（单位：元）。
 const aiReplyDefaultMaxDiscountAmount = 100

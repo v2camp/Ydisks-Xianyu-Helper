@@ -29,6 +29,10 @@ const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   Rules: 73 * 1024,
   // DeliveryTemplates 页面承载模板 CRUD 编辑器；新增重复文案提醒与预览弹窗后实测 12940 字节，预算随之上调。
   DeliveryTemplates: 14 * 1024,
+  // ProductProfiles 页面承载货品档案 CRUD 与 item 绑定表单。
+  ProductProfiles: 30 * 1024,
+  // Knowledge 页面承载知识库条目 CRUD 与重建入口。
+  Knowledge: 30 * 1024,
   // Connectors 页面承载连接器卡、渠道编辑器、SMTP、页面分区与按类型的凭据继承提示，实测 52683 字节。
   Connectors: 54 * 1024,
   // NotificationCenter 页面承载租户站内事件列表、未读筛选与已读动作。

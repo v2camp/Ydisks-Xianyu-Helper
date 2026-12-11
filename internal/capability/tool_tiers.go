@@ -77,7 +77,7 @@ func (t *ToolTierTable) Len() int {
 	return len(t.tiers)
 }
 
-// PlatformToolTiers 返回对外暴露面 130 个工具的档位表。
+// PlatformToolTiers 返回对外暴露面 139 个工具的档位表。
 func PlatformToolTiers() (*ToolTierTable, error) {
 	return NewToolTierTable(
 		ToolTierSpec{Name: "account_delete", Tier: TierRestricted},
@@ -121,6 +121,16 @@ func PlatformToolTiers() (*ToolTierTable, error) {
 		ToolTierSpec{Name: "card_list", Tier: TierCore},
 		ToolTierSpec{Name: "card_test_api", Tier: TierOptional},
 		ToolTierSpec{Name: "card_update", Tier: TierCore},
+		// 客服质量与事实源：运营 Agent 日常巡检必读，归核心档。
+		ToolTierSpec{Name: "list_conversation_signals", Tier: TierCore},
+		ToolTierSpec{Name: "get_ai_quality_metrics", Tier: TierCore},
+		ToolTierSpec{Name: "get_conversation_detail", Tier: TierCore},
+		ToolTierSpec{Name: "list_product_profiles", Tier: TierCore},
+		ToolTierSpec{Name: "get_product_profile", Tier: TierCore},
+		ToolTierSpec{Name: "list_knowledge_entries", Tier: TierCore},
+		ToolTierSpec{Name: "search_knowledge", Tier: TierCore},
+		ToolTierSpec{Name: "propose_knowledge_entry", Tier: TierOptional},
+		ToolTierSpec{Name: "propose_product_profile_update", Tier: TierOptional},
 		ToolTierSpec{Name: "chat_buyer_note_get", Tier: TierCore},
 		ToolTierSpec{Name: "chat_buyer_note_set", Tier: TierRestricted},
 		ToolTierSpec{Name: "chat_history_refresh", Tier: TierCore},

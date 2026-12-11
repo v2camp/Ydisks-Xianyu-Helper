@@ -34,6 +34,9 @@ var opsReadToolNames = []string{
 	"order_list", "order_get", "order_refresh_job_get",
 	"item_list", "item_get", "item_batch_list", "item_batch_get",
 	"rule_list", "rule_preview",
+	// 客服质量与事实源：运营 Agent 判断「为什么不回/答错」的必读面。
+	"list_conversation_signals", "get_ai_quality_metrics", "get_conversation_detail",
+	"list_product_profiles", "get_product_profile", "list_knowledge_entries", "search_knowledge",
 }
 
 // opsAgentRunner 是运营后台 Agent 回合实现。
@@ -301,6 +304,8 @@ func newOpsToolRegistry(ports composition.TransportPorts, lifecycle context.Cont
 	mcp.RegisterAITools(registrar, settingsPorts)
 	// 规则域复用 MCP 端点的同一套规则工具声明；写工具只在 propose_ 提议链路出现。
 	mcp.RegisterRuleTools(registrar, rulePorts)
+	// 客服质量与事实源只读工具：让运营 Agent 能直接看会话信号与当前口径。
+	mcp.RegisterQualityTools(registrar, ports.QualityInsight, ports.ProductProfiles, ports.KnowledgeEntries)
 	return registry
 }
 

@@ -92,7 +92,7 @@ func TestEngineAITextHelpersCoverOfferAndTruncation(t *testing.T) {
 	if replyContainsOfferedPrice("报价 90 元", 91) {
 		t.Fatal("不同金额不应匹配")
 	}
-	if minimumAllowedPrice(0, 10, 10, true) != 0 || minimumAllowedPrice(100, 10, 10, false) != 100 {
+	if minimumAllowedPrice(0, 10, 10, true, nil) != 0 || minimumAllowedPrice(100, 10, 10, false, nil) != 100 {
 		t.Fatal("最低价无效或禁用折扣时边界异常")
 	}
 	// zeroMinimumUnsafe 表示最低价为零时的越界判定结果。

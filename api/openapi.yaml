@@ -8784,6 +8784,330 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthDegradedResponse'
+  "/api/v1/product-profiles":
+    get:
+      operationId: getApiV1ProductProfiles
+      summary: getApiV1ProductProfiles
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileListResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    post:
+      operationId: postApiV1ProductProfiles
+      summary: postApiV1ProductProfiles
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductProfileRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/product-profiles/{profile_id}":
+    get:
+      operationId: getApiV1ProductProfilesByprofile_id
+      summary: getApiV1ProductProfilesByprofile_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: profile_id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    put:
+      operationId: putApiV1ProductProfilesByprofile_id
+      summary: putApiV1ProductProfilesByprofile_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: profile_id
+          in: path
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductProfileRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    delete:
+      operationId: deleteApiV1ProductProfilesByprofile_id
+      summary: deleteApiV1ProductProfilesByprofile_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: profile_id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/product-profiles/{profile_id}/bindings":
+    post:
+      operationId: postApiV1ProductProfilesByprofile_idBindings
+      summary: postApiV1ProductProfilesByprofile_idBindings
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: profile_id
+          in: path
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductProfileBindingRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/product-profiles/{profile_id}/bindings/{cookie_id}/{item_id}":
+    delete:
+      operationId: deleteApiV1ProductProfilesByprofile_idBindingsBycookie_idByitem_id
+      summary: deleteApiV1ProductProfilesByprofile_idBindingsBycookie_idByitem_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: profile_id
+          in: path
+          required: true
+          schema: {type: integer}
+        - name: cookie_id
+          in: path
+          required: true
+          schema: {type: string}
+        - name: item_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductProfileMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/knowledge-entries":
+    get:
+      operationId: getApiV1KnowledgeEntries
+      summary: getApiV1KnowledgeEntries
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryListResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    post:
+      operationId: postApiV1KnowledgeEntries
+      summary: postApiV1KnowledgeEntries
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeEntryRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/knowledge-entries/{entry_id}":
+    put:
+      operationId: putApiV1KnowledgeEntriesByentry_id
+      summary: putApiV1KnowledgeEntriesByentry_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeEntryRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    delete:
+      operationId: deleteApiV1KnowledgeEntriesByentry_id
+      summary: deleteApiV1KnowledgeEntriesByentry_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/knowledge-entries/rebuild":
+    post:
+      operationId: postApiV1KnowledgeEntriesRebuild
+      summary: postApiV1KnowledgeEntriesRebuild
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeEntryMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
 components:
   securitySchemes:
     cookieAuth:
@@ -8791,6 +9115,91 @@ components:
       in: cookie
       name: session
   schemas:
+    KnowledgeEntryRequest:
+      type: object
+      required: [content]
+      properties:
+        scope: {type: string, enum: [global, account, product]}
+        scope_id: {type: string}
+        kind: {type: string, enum: [policy, answer, sop, method]}
+        title: {type: string}
+        content: {type: string}
+        enabled: {type: boolean}
+        source: {type: string, enum: [human, agent_proposed]}
+    KnowledgeEntry:
+      type: object
+      required: [id, scope, scope_id, kind, title, content, enabled, source]
+      properties:
+        id: {type: integer}
+        scope: {type: string}
+        scope_id: {type: string}
+        kind: {type: string}
+        title: {type: string}
+        content: {type: string}
+        enabled: {type: boolean}
+        source: {type: string}
+    KnowledgeEntryListResponse:
+      type: object
+      required: [success, total, items]
+      properties:
+        success: {type: boolean}
+        total: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/KnowledgeEntry'}}
+    KnowledgeEntryMutationResponse:
+      type: object
+      required: [success]
+      properties:
+        success: {type: boolean}
+        id: {type: integer}
+    ProductProfileRequest:
+      type: object
+      required: [name]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        card_id: {type: integer, nullable: true}
+        specs_json: {type: string}
+        delivery_json: {type: string}
+        after_sales: {type: string}
+        min_price_mode: {type: string, enum: [percent, amount, fixed]}
+        min_price_value: {type: integer}
+        enabled: {type: boolean}
+    ProductProfile:
+      type: object
+      required: [id, code, name, specs_json, delivery_json, after_sales, min_price_mode, min_price_value, enabled]
+      properties:
+        id: {type: integer}
+        code: {type: string}
+        name: {type: string}
+        card_id: {type: integer, nullable: true}
+        specs_json: {type: string}
+        delivery_json: {type: string}
+        after_sales: {type: string}
+        min_price_mode: {type: string}
+        min_price_value: {type: integer}
+        enabled: {type: boolean}
+    ProductProfileListResponse:
+      type: object
+      required: [success, total, items]
+      properties:
+        success: {type: boolean}
+        total: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/ProductProfile'}}
+    ProductProfileResponse:
+      $ref: '#/components/schemas/ProductProfile'
+    ProductProfileMutationResponse:
+      type: object
+      required: [success]
+      properties:
+        success: {type: boolean}
+        id: {type: integer}
+    ProductProfileBindingRequest:
+      type: object
+      required: [cookie_id, item_id]
+      properties:
+        cookie_id: {type: string}
+        item_id: {type: string}
+        enabled: {type: boolean}
     AgentPresetResponse:
       type: object
       required: [value, label, description]

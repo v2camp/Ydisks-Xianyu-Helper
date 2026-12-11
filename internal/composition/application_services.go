@@ -26,11 +26,15 @@ import (
 	deliveryapp "xianyu-go/internal/application/deliverytemplate"
 	itemapp "xianyu-go/internal/application/items"
 	keywordsapp "xianyu-go/internal/application/keywords"
+	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	lifecycleapp "xianyu-go/internal/application/lifecycle"
 	mcpadminapp "xianyu-go/internal/application/mcpadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
 	opschatapp "xianyu-go/internal/application/opschat"
 	orderapp "xianyu-go/internal/application/orders"
+	productprofileapp "xianyu-go/internal/application/productprofile"
+	proposalapp "xianyu-go/internal/application/proposal"
+	qualityinsightapp "xianyu-go/internal/application/qualityinsight"
 	settingsapp "xianyu-go/internal/application/settings"
 	"xianyu-go/internal/automation"
 	"xianyu-go/internal/chat"
@@ -124,6 +128,14 @@ type Services struct {
 	automationRules *automationapp.RuleService
 	// deliveryTemplates 是发货模板 CRUD 应用服务。
 	deliveryTemplates *deliveryapp.Service
+	// productProfiles 是货品档案管理应用端口。
+	productProfiles *productprofileapp.Service
+	// knowledgeEntries 是知识库条目管理应用端口。
+	knowledgeEntries *knowledgeadminapp.Service
+	// qualityInsight 是会话质量信号只读视图端口。
+	qualityInsight *qualityinsightapp.Service
+	// proposals 是维护提议应用端口。
+	proposals *proposalapp.Service
 	// cards 是卡券 CRUD、输入校验和所有权编排应用服务。
 	cards *cardsapp.Service
 	// apiCardTester 是卡券 API 测试请求端口。
@@ -375,6 +387,10 @@ type TransportPorts struct {
 	AutomationIssues            *automationapp.IssueService
 	AutomationRules             *automationapp.RuleService
 	DeliveryTemplates           *deliveryapp.Service
+	ProductProfiles             *productprofileapp.Service
+	KnowledgeEntries            *knowledgeadminapp.Service
+	QualityInsight              *qualityinsightapp.Service
+	Proposals                   *proposalapp.Service
 	Cards                       *cardsapp.Service
 	// APICardTester 是卡券 API 测试请求应用端口。
 	APICardTester          cardsapp.APIRequestTester
@@ -412,7 +428,7 @@ func (services *Services) TransportPorts() TransportPorts {
 		AccountSummaries: services.accountSummaries, AccountTasks: services.accountTasks, Chat: services.chat,
 		UncertainNotifications: services.uncertainNotifications, NotificationChannels: services.notificationChannels,
 		NotificationEvents: services.notificationEvents, SystemAlertChannels: services.systemAlertChannels,
-		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates,
+		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates, ProductProfiles: services.productProfiles, KnowledgeEntries: services.knowledgeEntries, QualityInsight: services.qualityInsight, Proposals: services.proposals,
 		Cards: services.cards, APICardTester: services.apiCardTester, PublishAutomationRules: services.publishAutomationRules, DefaultReplies: services.defaultReplies,
 		Keywords: services.keywords, Settings: services.settings, Admin: services.admin,
 		MCPAdmin:        services.mcpAdmin,
@@ -597,6 +613,7 @@ func New(dependencies Dependencies) (*Services, error) {
 		analytics:              dependencies.TransportApplications.Analytics,
 		automationRules:        dependencies.TransportApplications.AutomationRules,
 		deliveryTemplates:      dependencies.TransportApplications.DeliveryTemplates,
+		productProfiles:        dependencies.TransportApplications.ProductProfiles, knowledgeEntries: dependencies.TransportApplications.KnowledgeEntries,
 		cards:                  dependencies.TransportApplications.Cards,
 		apiCardTester:          dependencies.TransportApplications.APICardTester,
 		publishAutomationRules: dependencies.TransportApplications.PublishAutomationRules,

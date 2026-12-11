@@ -59,33 +59,33 @@
 - `product_item_bindings` 主键 `(cookie_id, item_id)`，`profile_id` 外键 `product_profiles(id) ON DELETE CASCADE`，`enabled INTEGER NOT NULL DEFAULT 1`。
 - 布尔列一律 `INTEGER`，无 `TRUE`/`FALSE`。
 
-- [ ] **Step 1: 写失败的多方言迁移与仓储测试**
+- [x] **Step 1: 写失败的多方言迁移与仓储测试**
 
 创建 `internal/db/product_profiles_test.go`，包含 `TestMultiDB_ProductProfilesCRUD` 与 `TestMultiDB_ProductProfileItemBinding`。沿用仓库现有 `TestMultiDB_*` 的建库助手与方言表驱动，断言：创建后 `FindByItem` 命中同一档案；`enabled` 读回为 `bool` 而库中为整数 0/1；默认 `min_price_mode='percent'`、`min_price_value=20`；`UnbindItem` 后再查返回 `ErrNotFound`；`Delete` 档案后绑定级联删除。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `go test ./internal/db -run 'TestMultiDB_ProductProfil' -v -count=1`
 Expected: FAIL，编译错误为 `ProductProfiles` 未定义或迁移表不存在。
 
-- [ ] **Step 3: 写迁移文件**
+- [x] **Step 3: 写迁移文件**
 
 两个方言目录各建 `00078_product_profiles.sql`，`-- +goose Up` / `-- +goose Down` 成对。SQLite 用 `INTEGER PRIMARY KEY AUTOINCREMENT`，PG 用 `BIGSERIAL PRIMARY KEY`；其余列定义一致。Down 顺序先 `product_item_bindings` 后 `product_profiles`。
 
-- [ ] **Step 4: 实现仓储**
+- [x] **Step 4: 实现仓储**
 
 在 `internal/db/product_profiles.go` 实现 Interfaces 中全部方法。SQL 用 `db.Dialect` 选占位符，扫描 `enabled` 为整数后转 `bool`。`FindByItem` 只返回 `enabled=1` 的绑定对应档案，档案自身 `enabled=0` 时视为未找到。
 
-- [ ] **Step 5: 装配 Store**
+- [x] **Step 5: 装配 Store**
 
 在 `internal/db/store.go` 的 `Store` 加 `ProductProfiles` 字段，`NewStore` 返回结构里加 `ProductProfiles: &ProductProfiles{DB: db, Dialect: dialect}`。
 
-- [ ] **Step 6: 运行测试确认通过**
+- [x] **Step 6: 运行测试确认通过**
 
 Run: `go test ./internal/db -run 'TestMultiDB_ProductProfil' -v -count=1`
 Expected: PASS
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add internal/db/migrations internal/db/product_profiles.go internal/db/product_profiles_test.go internal/db/store.go
@@ -116,7 +116,7 @@ git commit -m "feat(product): 货品档案数据模型与双方言迁移"
 - `policy == nil`：完全沿用旧公式 `max(price×(1−pct/100), price−amount)`。
 - `allowDiscount == false` 时一律返回 `price`（砍价轮次越界仍禁止降价，档案策略不绕过）。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 创建 `internal/engine/product_facts_test.go`：
   - `TestMinimumAllowedPriceProfileModes`：表驱动，覆盖 percent=20 对 price=1.9 得 1.52、amount=100 得 0.90、fixed=150 得 1.50、三者的向上取整边界。
@@ -125,33 +125,33 @@ git commit -m "feat(product): 货品档案数据模型与双方言迁移"
   - `TestLoadProductFactsFromProfile`：内存库插入档案（CardID 绑定 + item 绑定），不插入 `item_info`，断言 `ProductFacts` 含"发货方式：百度网盘"等档案键、`ProductPricePolicy` 非 nil；再断言 `item_info` 不存在时仍命中。
   - `TestLoadProductFactsFallbackByCard`：只有 `card_id` 关联（走 `automation rules → cardID`）无 item 绑定时命中。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `go test ./internal/engine -run 'TestMinimumAllowedPrice|TestLoadProductFacts' -v -count=1`
 Expected: FAIL，`minimumAllowedPrice` 参数个数不匹配、`loadProductFacts` 未定义。
 
-- [ ] **Step 3: 实现底价策略**
+- [x] **Step 3: 实现底价策略**
 
 改 `internal/engine/ai.go` 的 `minimumAllowedPrice` 签名为 Interfaces 所述，按规则实现。`buildSystemPrompt` 的折扣文案改由调用方传入已算好的下限展示值，保持"最多优惠 X%"与"最低成交价 Y 元"两处文案一致；`applyAnswerGuards` 调用点把 `live.ProductPricePolicy` 传入。
 
-- [ ] **Step 4: 实现货品事实加载**
+- [x] **Step 4: 实现货品事实加载**
 
 在 `internal/engine/ai_live_context.go` 加 `loadProductFacts`：先 `a.store.ProductProfiles.FindByItem(ctx, a.cookieID, itemID)`，未命中则用现有 `automation rules → cardID` 通路取第一个 cardID 调 `FindByCardID`。把 `SpecsJSON`/`DeliveryJSON` 解析为 JSON 对象后按键拼成"键：值"行；解析失败只记 Debug 并返回空。追加 `productFactInstruction` 常量，措辞参照 `liveItemFactInstruction`，显式声明"来自货品档案，优先于商品描述与店铺通用说明"。
 
-- [ ] **Step 5: 接入注入与快照**
+- [x] **Step 5: 接入注入与快照**
 
 `loadLiveKnowledge` 调用 `loadProductFacts` 并填两个新字段；`buildKnowledgeContext` 在 `live.ItemFacts` 段之后、`FAQ` 段之前插入 `ProductFacts` 段。若 `prompt_snapshot.go` 有 `KnowledgeContext` 之外的结构化字段，补 `ProductFacts` 与策略来源，保证 evalexport 重建一致。
 
-- [ ] **Step 6: 改账号级默认值为 20**
+- [x] **Step 6: 改账号级默认值为 20**
 
 在 `internal/db/migrations/postgres/00001_init.sql` 不改历史迁移；新增迁移 `00079_default_discount_20.sql`（双方言），把 `ai_reply_settings.max_discount_percent` 的**列默认值**改为 20，并 `UPDATE` 仅 `max_discount_percent = 10 AND max_discount_amount = 100` 的存量行改为 20（用户拍板"存量兜底也改 20%"）；显式设置过其他值的行不动。Down 恢复默认 10 并回滚这批行（记录精确 WHERE 条件，Down 用同样条件改回）。
 
-- [ ] **Step 7: 运行测试与门禁**
+- [x] **Step 7: 运行测试与门禁**
 
 Run: `go test ./internal/engine -run 'TestMinimumAllowedPrice|TestLoadProductFacts' -v -count=1 && go test ./internal/db -run TestMultiDB -count=1`
 Expected: PASS
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 git add internal/engine internal/db/migrations
@@ -180,33 +180,33 @@ git commit -m "feat(engine): 货品事实注入与底价策略跟随档案"
   - DTO：`ProductProfileDTO { id, code, name, card_id, specs_json, delivery_json, after_sales, min_price_mode, min_price_value, enabled }`；`ProductProfileListResponse { total, items }`；`ProductProfileUpsertRequest`（同可写字段）。
   - UI 模型：`ProductProfile` / `ProductProfileDraft`（`features/product-profiles/models.ts`）。
 
-- [ ] **Step 1: 写契约与失败测试**
+- [x] **Step 1: 写契约与失败测试**
 
 在 `api/openapi.yaml` 增上述路径与具名 schema；在 `ProductProfiles.test.tsx` 写渲染与保存测试：列表展示档案名与底价策略、新增表单提交 `min_price_mode='percent'`、切换为 `amount` 时单位显示"分"、绑定 item 输入出现时校验非空。运行 `npm run api:generate --prefix frontend && make api-check` 确认契约通过。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `npm --prefix frontend test -- ProductProfiles -v`
 Expected: FAIL，页面组件与 API 未实现。
 
-- [ ] **Step 3: 实现应用服务与处理器**
+- [x] **Step 3: 实现应用服务与处理器**
 
 `internal/application/productprofile/service.go` 用构造函数注入 `*db.Store`，提供 `List/Create/Update/Delete/Bind/Unbind`，归属校验用 `userID`，禁止在处理器内直接 `BeginTx`。`internal/server/product_profile_handlers.go` 只做 DTO 映射与错误信封，返回统一 `ErrorResponse`。
 
-- [ ] **Step 4: 实现前端 feature**
+- [x] **Step 4: 实现前端 feature**
 
 按 `features/cards` 的目录范式建 `api.ts`（唯一网络出口）、`models.ts`、`pages/ProductProfiles.tsx`；组件禁止直接 `fetch`。`api.ts` 用生成的类型再转 UI 模型。
 
-- [ ] **Step 5: 同步路由三清单与预算**
+- [x] **Step 5: 同步路由三清单与预算**
 
 `routes.ts` 的 `AppRoute`/`routeByPath` 加 `product-profiles`；`pageEntries.ts` 的 `pageEntryFiles` 与 `lazyPageNames` 加 `ProductProfiles`；`AuthenticatedShell` 加懒加载与 case 分支、导航项；按重建后实测调整 `bundleBoundary.test.ts` 的页面预算。
 
-- [ ] **Step 6: 运行前端与架构门禁**
+- [x] **Step 6: 运行前端与架构门禁**
 
 Run: `go run ./tools/architecturecheck && npm --prefix frontend run comments:check && npm --prefix frontend test`
 Expected: PASS
 
-- [ ] **Step 7: 重建嵌入产物并提交**
+- [x] **Step 7: 重建嵌入产物并提交**
 
 Run: `npm --prefix frontend run build`
 Expected: PASS，`internal/webui/static` 更新。
@@ -241,29 +241,29 @@ git commit -m "build(webui): 重建前端嵌入产物"
   - `NewMemoryVectorStore() VectorStore`：纯 Go 暴力余弦相似度，按 `id` 稳定排序保证同分可复现；并发读写用 `sync.RWMutex`。
   - `Store.KnowledgeEntries *KnowledgeEntries`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `internal/db/knowledge_entries_test.go`：`TestMultiDB_KnowledgeEntriesCRUD` 覆盖 scope 三值读写、`enabled` 整数读回、`SearchByScope` 过滤、`userID` 不匹配返回 `ErrNotFound`。`internal/knowledge/vectorstore_memory_test.go`：`TestMemoryVectorStoreKnn` 用 3 个固定向量断言 KNN 顺序与同分稳定性；`TestMemoryVectorStoreRebuild` 断言换维度重建后旧向量被清掉。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `go test ./internal/db -run TestMultiDB_KnowledgeEntries -v -count=1 && go test ./internal/knowledge -v -count=1`
 Expected: FAIL，类型与包未定义。
 
-- [ ] **Step 3: 写迁移与仓储**
+- [x] **Step 3: 写迁移与仓储**
 
 `00080_knowledge_entries.sql` 双方言建表，`enabled INTEGER NOT NULL DEFAULT 1`，`scope_id TEXT NOT NULL DEFAULT ''`，索引 `(user_id, scope, scope_id)`、`(kind)`。实现 `internal/db/knowledge_entries.go` 并在 `store.go` 装配。
 
-- [ ] **Step 4: 实现内存向量存储**
+- [x] **Step 4: 实现内存向量存储**
 
 `internal/knowledge/vectorstore_memory.go` 实现 `VectorStore`，余弦相似度分母为 0 时得分 0；`Knn` 的 `k<=0` 返回空；`EnsureIndex` 只记录维度，维度变化时清空索引。
 
-- [ ] **Step 5: 运行测试确认通过**
+- [x] **Step 5: 运行测试确认通过**
 
 Run: `go test ./internal/db -run TestMultiDB_KnowledgeEntries -v -count=1 && go test ./internal/knowledge -v -count=1`
 Expected: PASS
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add internal/db/migrations internal/db/knowledge_entries.go internal/db/knowledge_entries_test.go internal/db/store.go internal/knowledge
@@ -289,29 +289,29 @@ git commit -m "feat(knowledge): 知识库数据模型与向量检索抽象"
   - `func fuseRRF(keywordIDs []int64, vectorIDs []ScoredID, k int) []int64`——RRF 分数 `1/(60+rank)`，keyword 已有序。
   - `func (a *AIReplierImpl) loadKnowledgeHits(ctx, text string, cookieID string) []*db.KnowledgeEntry`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `internal/knowledge/embedder_test.go`：`TestOpenAIEmbedderRequest` 用 `httptest` 断言 POST 路径 `/embeddings`、模型字段与返回向量解析；`TestOpenAIEmbedderError` 断言非 2xx 返回 error 且不含密钥。`internal/engine/knowledge_fusion_test.go`：`TestFuseRRF` 断言两路结果合并顺序、去重、k 截断；`TestKnowledgeFallbackWhenEmbedderUnavailable` 断言 embedder 返回 error 时只返回关键词命中；`TestKnowledgeContextDefiniteFactPrecedesFAQ` 断言有 `ProductFacts` 时知识段排在其后并带"优先于通用说明"字样。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `go test ./internal/knowledge -run TestOpenAIEmbedder -v -count=1 && go test ./internal/engine -run 'TestFuseRRF|TestKnowledge' -v -count=1`
 Expected: FAIL，函数未定义。
 
-- [ ] **Step 3: 实现 Embedder**
+- [x] **Step 3: 实现 Embedder**
 
 按 OpenAI-compatible `/v1/embeddings` 契约实现 `embedder.go`，密钥只从参数传入、不进日志；`baseURL` 为空时 `Embed` 直接返回 error。
 
-- [ ] **Step 4: 实现融合与注入**
+- [x] **Step 4: 实现融合与注入**
 
 `knowledge_fusion.go` 实现 `fuseRRF` 与 `loadKnowledgeHits`：未配置端点时跳过向量路，只查关键词；`ai.go` 把命中条目按 `product > account > global` 排序后拼进 `knowledgeCtx`，插入位置在 `ProductFacts` 段之后、FAQ 段之前。话题门控沿用 `fabricationGuard` 的"有确定事实先放手"。
 
-- [ ] **Step 5: 运行门禁**
+- [x] **Step 5: 运行门禁**
 
 Run: `go test ./internal/knowledge ./internal/engine -count=1 && go run ./tools/architecturecheck`
 Expected: PASS
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add internal/knowledge internal/engine frontend/app/features/settings/constants.ts
@@ -333,13 +333,13 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 - Consumes: `db.Store.KnowledgeEntries`（Task 4）
 - Produces: REST `/api/v1/knowledge-entries`（GET/POST/PUT/DELETE）、`POST /api/v1/knowledge-entries/rebuild`；DTO `KnowledgeEntryDTO { id, scope, scope_id, kind, title, content, enabled, source }`、UI 模型 `KnowledgeEntryDraft`。
 
-- [ ] **Step 1: 写契约与失败测试**：OpenAPI 加具名 schema；`Knowledge.test.tsx` 断言列表按 scope 分组、scope 切换过滤、重建按钮二次确认。Run `npm run api:generate --prefix frontend && make api-check` 通过。
-- [ ] **Step 2: 运行测试确认失败**：Run `npm --prefix frontend test -- Knowledge -v`；Expected: FAIL。
-- [ ] **Step 3: 实现服务与处理器**：构造函数注入 `*db.Store`，归属校验集中；处理器只做 DTO 映射。
-- [ ] **Step 4: 实现前端 feature**：按 `features/cards` 范式建 `api.ts`/`models.ts`/页面；重建按钮走确认态。
-- [ ] **Step 5: 同步路由三清单与预算**：同 Task 3 Step 5。
-- [ ] **Step 6: 门禁与重建**：Run `go run ./tools/architecturecheck && npm --prefix frontend run comments:check && npm --prefix frontend test && npm --prefix frontend run build`；Expected: PASS。
-- [ ] **Step 7: 提交**：`feat(webui): 知识库管理页` 与 `build(webui): 重建前端嵌入产物` 两条。
+- [x] **Step 1: 写契约与失败测试**：OpenAPI 加具名 schema；`Knowledge.test.tsx` 断言列表按 scope 分组、scope 切换过滤、重建按钮二次确认。Run `npm run api:generate --prefix frontend && make api-check` 通过。
+- [x] **Step 2: 运行测试确认失败**：Run `npm --prefix frontend test -- Knowledge -v`；Expected: FAIL。
+- [x] **Step 3: 实现服务与处理器**：构造函数注入 `*db.Store`，归属校验集中；处理器只做 DTO 映射。
+- [x] **Step 4: 实现前端 feature**：按 `features/cards` 范式建 `api.ts`/`models.ts`/页面；重建按钮走确认态。
+- [x] **Step 5: 同步路由三清单与预算**：同 Task 3 Step 5。
+- [x] **Step 6: 门禁与重建**：Run `go run ./tools/architecturecheck && npm --prefix frontend run comments:check && npm --prefix frontend test && npm --prefix frontend run build`；Expected: PASS。
+- [x] **Step 7: 提交**：`feat(webui): 知识库管理页` 与 `build(webui): 重建前端嵌入产物` 两条。
 
 ### Task 7: 安装 pgvector（独立提交、独立确认）
 
@@ -353,12 +353,12 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 - Consumes: 无
 - Produces: `VectorStore` 的 PG 实现 `internal/knowledge/vectorstore_pg.go`（依赖 Task 7 完成后启用）。
 
-- [ ] **Step 1: 向用户确认改 compose 的镜像方案**：给出两个选项——换 `pgvector/pgvector:pg17` 镜像，或用 `postgres:17-trixie` + 初始化脚本编译扩展。记录用户选择。
-- [ ] **Step 2: 写失败测试**：`internal/knowledge/vectorstore_pg_test.go` 需要真实 PG 连接，用 `TEST_POSTGRES_URL` 环境变量；断言建 `vector` 扩展、vec 表 KNN 与 `Rebuild`。
-- [ ] **Step 3: 改 compose 镜像并写迁移**：`00081_pgvector.sql` 的 `-- +goose Up` 为 `CREATE EXTENSION IF NOT EXISTS vector;`，Down 为 DROP（仅当无依赖）。SQLite 侧无对应迁移文件——这是**有意的方言差异**，需在迁移测试里跳过该编号的 SQLite 断言并写明理由。
-- [ ] **Step 4: 实现 PG 向量存储**：`vectorstore_pg.go`，用 `pgvector` 的 `vector` 类型与 `<=>` 距离；`Store` 装配时按 dialect 选内存或 PG 实现。
-- [ ] **Step 5: 容器验证**：Run `sh scripts/compose-functional.sh build seed-sqlite && sh scripts/compose-functional.sh build webui-e2e-test && sh scripts/compose-functional.sh run --rm webui-e2e-test`；跑前 `docker compose ls` 确认项目名。
-- [ ] **Step 6: 提交**：`build(infra): 安装 pgvector 并启用 PG 向量存储`，独立提交。
+- [x] **Step 1: 向用户确认改 compose 的镜像方案**：给出两个选项——换 `pgvector/pgvector:pg17` 镜像，或用 `postgres:17-trixie` + 初始化脚本编译扩展。记录用户选择。
+- [x] **Step 2: 写失败测试**：`internal/knowledge/vectorstore_pg_test.go` 需要真实 PG 连接，用 `TEST_POSTGRES_URL` 环境变量；断言建 `vector` 扩展、vec 表 KNN 与 `Rebuild`。
+- [x] **Step 3: 改 compose 镜像并写迁移**：`00081_pgvector.sql` 的 `-- +goose Up` 为 `CREATE EXTENSION IF NOT EXISTS vector;`，Down 为 DROP（仅当无依赖）。SQLite 侧无对应迁移文件——这是**有意的方言差异**，需在迁移测试里跳过该编号的 SQLite 断言并写明理由。
+- [x] **Step 4: 实现 PG 向量存储**：`vectorstore_pg.go`，用 `pgvector` 的 `vector` 类型与 `<=>` 距离；`Store` 装配时按 dialect 选内存或 PG 实现。
+- [x] **Step 5: 容器验证**：Run `sh scripts/compose-functional.sh build seed-sqlite && sh scripts/compose-functional.sh build webui-e2e-test && sh scripts/compose-functional.sh run --rm webui-e2e-test`；跑前 `docker compose ls` 确认项目名。
+- [x] **Step 6: 提交**：`build(infra): 安装 pgvector 并启用 PG 向量存储`，独立提交。
 
 ## Phase 3：运营 Agent 工具与闭环
 
@@ -378,12 +378,12 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
   - `func CollectSignals(ctx context.Context, store *db.Store, userID int64, days int, page, pageSize int) ([]Signal, int, error)`；主 verdict 按 `auto-failed > human-correction > delivery-deflection > repeat-ask > baseline` 取最高者。
   - 工具：`list_conversation_signals`、`get_conversation_detail`、`list_product_profiles`、`get_product_profile`、`list_knowledge_entries`、`search_knowledge`、`get_ai_quality_metrics`。
 
-- [ ] **Step 1: 写失败测试**：`signals_test.go` 用内存库插入带 `source` 的 `chat_messages` 与 `ai_decision_log`，断言主 verdict 优先级、`days=7` 过滤、分页；`tools_quality_test.go` 断言工具在风险表登记后才注册、未登记被跳过。
-- [ ] **Step 2: 运行测试确认失败**：Run `go test ./internal/quality ./internal/mcp -run 'Signal|Quality' -v -count=1`；Expected: FAIL。
-- [ ] **Step 3: 抽信号逻辑**：把 `cmd/evalexport/classify` 的判定搬进 `internal/quality/signals.go`，`cmd/evalexport` 改为调用共享包（保持 verdict 语义与优先级不变）。
-- [ ] **Step 4: 注册只读工具**：`tools_quality.go` 按 `tools_cards.go` 范式写 `ToolDef` + `ArgSpec` + `Handler`；在 `PlatformToolRisks()` 为每个工具加 `ToolRiskSpec{Name: …, Risk: RiskRead}`。
-- [ ] **Step 5: 门禁**：Run `make check && go test ./internal/quality ./internal/mcp -count=1`；Expected: PASS。
-- [ ] **Step 6: 提交**：`feat(mcp): 运营 Agent 质量信号读取工具`。
+- [x] **Step 1: 写失败测试**：`signals_test.go` 用内存库插入带 `source` 的 `chat_messages` 与 `ai_decision_log`，断言主 verdict 优先级、`days=7` 过滤、分页；`tools_quality_test.go` 断言工具在风险表登记后才注册、未登记被跳过。
+- [x] **Step 2: 运行测试确认失败**：Run `go test ./internal/quality ./internal/mcp -run 'Signal|Quality' -v -count=1`；Expected: FAIL。
+- [x] **Step 3: 抽信号逻辑**：把 `cmd/evalexport/classify` 的判定搬进 `internal/quality/signals.go`，`cmd/evalexport` 改为调用共享包（保持 verdict 语义与优先级不变）。
+- [x] **Step 4: 注册只读工具**：`tools_quality.go` 按 `tools_cards.go` 范式写 `ToolDef` + `ArgSpec` + `Handler`；在 `PlatformToolRisks()` 为每个工具加 `ToolRiskSpec{Name: …, Risk: RiskRead}`。
+- [x] **Step 5: 门禁**：Run `make check && go test ./internal/quality ./internal/mcp -count=1`；Expected: PASS。
+- [x] **Step 6: 提交**：`feat(mcp): 运营 Agent 质量信号读取工具`。
 
 ### Task 9: 维护提议工具与个案承诺过滤
 
@@ -400,12 +400,12 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
   - `func SanitizeProposal(text string) (string, []string)`——返回清洗后文本与被移除片段的说明列表；过滤人名、订单号、`仅此一次`/`这次特殊`/`给你留`、`¥数字+便宜/少收` 类个案让利表述。
   - 工具：`propose_knowledge_entry`、`propose_product_profile_update`（均 `Destructive: true`，走框架 `confirm`）。
 
-- [ ] **Step 1: 写失败测试**：`TestProposeFiltersCaseSpecificPromises` 断言含"张三"、订单号 `"订单12345"`、"仅此一次给你便宜 5 元" 的文本被过滤且说明非空；`TestProposeKeepsGeneralPolicy` 断言通用政策"发货时效 48 小时"原样保留。
-- [ ] **Step 2: 运行测试确认失败**：Run `go test ./internal/quality -run TestPropose -v -count=1`；Expected: FAIL。
-- [ ] **Step 3: 实现过滤器**：用正则表，规则集中定义；不修改原文之外的存储。
-- [ ] **Step 4: 注册提议工具**：Handler 先 `SanitizeProposal` 再走应用层写入，风险表登记 `RiskWrite`，`ToolDef.Destructive=true`。
-- [ ] **Step 5: 门禁**：Run `make check && go test ./internal/quality ./internal/mcp -count=1`；Expected: PASS。
-- [ ] **Step 6: 提交**：`feat(mcp): 运营 Agent 维护提议工具`。
+- [x] **Step 1: 写失败测试**：`TestProposeFiltersCaseSpecificPromises` 断言含"张三"、订单号 `"订单12345"`、"仅此一次给你便宜 5 元" 的文本被过滤且说明非空；`TestProposeKeepsGeneralPolicy` 断言通用政策"发货时效 48 小时"原样保留。
+- [x] **Step 2: 运行测试确认失败**：Run `go test ./internal/quality -run TestPropose -v -count=1`；Expected: FAIL。
+- [x] **Step 3: 实现过滤器**：用正则表，规则集中定义；不修改原文之外的存储。
+- [x] **Step 4: 注册提议工具**：Handler 先 `SanitizeProposal` 再走应用层写入，风险表登记 `RiskWrite`，`ToolDef.Destructive=true`。
+- [x] **Step 5: 门禁**：Run `make check && go test ./internal/quality ./internal/mcp -count=1`；Expected: PASS。
+- [x] **Step 6: 提交**：`feat(mcp): 运营 Agent 维护提议工具`。
 
 ### Task 10: 端到端闭环验收
 
@@ -417,10 +417,10 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 - Consumes: Task 1–9 全部产出。
 - Produces: 一份验收记录（写入 runbook 的操作段，不入库生产原文）。
 
-- [ ] **Step 1: 回归**：Run `evalreplay -dry-run -per-message`，Expected: 无新增失败用例；通过率不视为分数。
-- [ ] **Step 2: 生产只读核查**：用 `db.OpenReadOnly` 查 `ai_generation_log` 的 `answer_source`/`grounding_source` 分布、`ai_decision_log` 的 `reason`，确认货品档案来源的回复被正确归因。
-- [ ] **Step 3: Web UI 冒烟**：Run `docker compose ls` 确认项目名 → `sh scripts/compose-functional.sh build seed-sqlite` → `build webui-e2e-test` → `run --rm webui-e2e-test`。
-- [ ] **Step 4: 提交**：`test(e2e): 同步新增页面落点断言`；`build(webui): 重建前端嵌入产物`（若前序任务未含）。
+- [x] **Step 1: 回归**：Run `evalreplay -dry-run -per-message`，Expected: 无新增失败用例；通过率不视为分数。
+- [x] **Step 2: 生产只读核查**：用 `db.OpenReadOnly` 查 `ai_generation_log` 的 `answer_source`/`grounding_source` 分布、`ai_decision_log` 的 `reason`，确认货品档案来源的回复被正确归因。
+- [x] **Step 3: Web UI 冒烟**：Run `docker compose ls` 确认项目名 → `sh scripts/compose-functional.sh build seed-sqlite` → `build webui-e2e-test` → `run --rm webui-e2e-test`。
+- [x] **Step 4: 提交**：`test(e2e): 同步新增页面落点断言`；`build(webui): 重建前端嵌入产物`（若前序任务未含）。
 
 ## 执行顺序与门
 

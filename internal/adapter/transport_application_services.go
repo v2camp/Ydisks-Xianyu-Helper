@@ -12,8 +12,12 @@ import (
 	defaultreplyapp "xianyu-go/internal/application/defaultreply"
 	deliveryapp "xianyu-go/internal/application/deliverytemplate"
 	keywordsapp "xianyu-go/internal/application/keywords"
+	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	mcpadminapp "xianyu-go/internal/application/mcpadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
+	productprofileapp "xianyu-go/internal/application/productprofile"
+	proposalapp "xianyu-go/internal/application/proposal"
+	qualityinsightapp "xianyu-go/internal/application/qualityinsight"
 	settingsapp "xianyu-go/internal/application/settings"
 )
 
@@ -78,6 +82,14 @@ type TransportApplicationServices struct {
 	MCPAdmin *mcpadminapp.Service
 	// AgentSupport 提供客服 Agent 的租户级默认与账号级覆盖配置用例。
 	AgentSupport *agentadminapp.Service
+	// ProductProfiles 提供货品档案 CRUD 与货架商品绑定用例。
+	ProductProfiles *productprofileapp.Service
+	// KnowledgeEntries 提供知识库条目 CRUD 用例。
+	KnowledgeEntries *knowledgeadminapp.Service
+	// QualityInsight 提供会话质量信号只读视图。
+	QualityInsight *qualityinsightapp.Service
+	// Proposals 提供知识条目与货品档案的维护提议。
+	Proposals *proposalapp.Service
 }
 
 // NewTransportApplicationServices 在进程启动期构造不依赖 Server callback 的 transport-facing 应用服务集合。
@@ -122,7 +134,12 @@ func NewTransportApplicationServices(options TransportApplicationServiceOptions)
 		Keywords:               keywordsapp.NewService(options.AutomationDependencies.NewKeywordRepository()),
 		MCPAdmin:               mcpadminapp.NewService(options.AdminSettingsDependencies.NewMCPAdminRepository(), options.MCPInvalidator),
 		AgentSupport:           agentadminapp.NewService(options.AdminSettingsDependencies.NewAgentSupportRepository()),
+		ProductProfiles:        productprofileapp.NewService(options.MiscDependencies.NewProductProfileRepository()),
+		KnowledgeEntries:       knowledgeadminapp.NewService(options.MiscDependencies.NewKnowledgeEntryRepository()),
+		QualityInsight:         qualityinsightapp.NewService(options.MiscDependencies.NewQualityRepository()),
 	}
+	// 提议服务复用已构造的知识条目与货品档案用例，避免同一仓储出现两个实例。
+	services.Proposals = proposalapp.NewService(services.KnowledgeEntries, services.ProductProfiles)
 	// validationErr 表示服务集合字段缺失或半初始化，启动流程必须立即终止。
 	if validationErr := services.Validate(); validationErr != nil {
 		return nil, validationErr
@@ -135,7 +152,7 @@ func (services *TransportApplicationServices) Validate() error {
 	if services == nil {
 		return fmt.Errorf("transport 应用服务集合不能为空")
 	}
-	if services.Settings == nil || services.Admin == nil || services.AccountTasks == nil || services.UncertainNotifications == nil || services.NotificationChannels == nil || services.NotificationEvents == nil || services.SystemAlertChannels == nil || services.Analytics == nil || services.AutomationIssues == nil || services.AutomationRules == nil || services.DeliveryTemplates == nil || services.Cards == nil || services.APICardTester == nil || services.PublishAutomationRules == nil || services.DefaultReplies == nil || services.Keywords == nil || services.MCPAdmin == nil || services.AgentSupport == nil {
+	if services.Settings == nil || services.Admin == nil || services.AccountTasks == nil || services.UncertainNotifications == nil || services.NotificationChannels == nil || services.NotificationEvents == nil || services.SystemAlertChannels == nil || services.Analytics == nil || services.AutomationIssues == nil || services.AutomationRules == nil || services.DeliveryTemplates == nil || services.Cards == nil || services.APICardTester == nil || services.PublishAutomationRules == nil || services.DefaultReplies == nil || services.Keywords == nil || services.MCPAdmin == nil || services.AgentSupport == nil || services.ProductProfiles == nil || services.KnowledgeEntries == nil || services.QualityInsight == nil || services.Proposals == nil {
 		return fmt.Errorf("transport 应用服务集合存在未装配服务")
 	}
 	return nil

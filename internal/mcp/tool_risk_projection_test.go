@@ -112,7 +112,8 @@ func TestDestructiveToolSetSizeFrozen(t *testing.T) {
 		}
 	}
 	// want 是标注危险等级之前就有的破坏性工具数量，本阶段必须保持不变。
-	const want = 37
+	// want 是当前破坏性工具数量；新增写工具必须同步此值并说明原因。
+	const want = 39
 	if destructiveCount != want {
 		t.Fatalf("破坏性工具数量发生变化：got=%d want=%d", destructiveCount, want)
 	}

@@ -189,3 +189,45 @@ ls -l data/evalexport/report.md data/evalexport/samples.jsonl
 
 **产物含生产原文（买家消息与商品信息），禁止提交入库，禁止贴进工单或聊天。**
 人工补跑仍可用 `go run ./cmd/evalexport -dsn ...`，与调度器共用同一份实现。
+
+## 八、运营 Agent 自迭代闭环验收
+
+闭环：货品档案与知识库（事实）→ 客服回答 → 会话质量信号 → 运营 Agent 诊断 → 提议回写。
+
+### 1. 读信号（只读）
+
+运营 Agent 与外部 MCP 客户端共用同一套只读工具：
+
+| 工具 | 用途 |
+|---|---|
+| `list_conversation_signals` | 按严重程度列出会话信号，支持 `days`、`verdict`、`account_id` |
+| `get_ai_quality_metrics` | 时间窗内各标签计数；**计数是初筛，不是质量分数** |
+| `get_conversation_detail` | 拉单会话最近消息，判断信号是否成立 |
+| `list_product_profiles` / `get_product_profile` | 核对货品事实与底价策略 |
+| `list_knowledge_entries` / `search_knowledge` | 确认口径是否已沉淀，避免重复新增 |
+
+信号优先级：`auto-failed` > `human-correction` > `delivery-deflection` > `repeat-ask` > `baseline`。
+`baseline` 是对照组，不含它只看失败样本会高估问题严重度。
+
+### 2. 提议回写（写入）
+
+- `propose_knowledge_entry`：过滤人名、订单号与个案让利后，以 `enabled=false` + `source=agent_proposed` 落库。
+  **草稿不生效**，必须在知识库页面人工复核后启用。
+- `propose_product_profile_update`：只更新显式传入的 `after_sales` / `delivery_json`，同样先过滤个案承诺。
+
+两个工具都要求 `confirm=true`；返回值里的 `removed` 是本次被剔除的片段与原因，必须逐条看。
+
+### 3. 上线后核查
+
+部署完成后再查一次归因分布，确认货品档案来源的回复被正确归因：
+
+```sql
+SELECT answer_source, grounding_source, COUNT(*) FROM ai_generation_log
+WHERE created_at >= NOW() - INTERVAL '1 day' GROUP BY 1,2 ORDER BY 3 DESC;
+
+SELECT reason, COUNT(*) FROM ai_decision_log
+WHERE created_at >= NOW() - INTERVAL '1 day' GROUP BY 1 ORDER BY 2 DESC;
+```
+
+判读：`grounding_source=card-channel` 表示发货能力来自卡券正文（事实）；
+大量 `item-text` 说明能力建好但档案未启用；`no-intent` 是「正常但不回复」，与故障同形，需结合 `reason` 看。

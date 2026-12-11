@@ -227,6 +227,10 @@ func RegisterMCPTools(endpoint *mcp.Endpoint, ports composition.TransportPorts, 
 	endpoint.RegisterAITools(newMCPSettingsPorts(ports))
 	// 管理员全局域工具：删除用户复用 AdminService，后台任务总览只读当前进程。
 	endpoint.RegisterAdminTools(newMCPAdminPorts(ports, backgroundTasks))
+	// 客服质量与事实源只读工具：会话信号、质量指标、货品档案与知识库条目。
+	endpoint.RegisterQualityTools(ports.QualityInsight, ports.ProductProfiles, ports.KnowledgeEntries)
+	// 维护提议工具：写入前过滤个案承诺，知识条目以停用状态落库待人工启用。
+	endpoint.RegisterProposalTools(ports.Proposals)
 	// 只读资源复用各域只读用例，内容与对应工具 DTO 一致且同样脱敏；运维提示不依赖业务端口。
 	endpoint.RegisterResources(newMCPResourcePorts(ports))
 	endpoint.RegisterPrompts()
