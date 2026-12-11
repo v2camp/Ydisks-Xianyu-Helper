@@ -58,6 +58,8 @@ type Store struct {
 	ProductProfiles *ProductProfiles
 	// KnowledgeEntries 保存通用政策、个性化回答与 SOP 知识条目。
 	KnowledgeEntries *KnowledgeEntries
+	// QualitySessions 是会话消息的只读仓储，供质量信号分析使用。
+	QualitySessions *QualitySessions
 
 	credentialMu    sync.Mutex
 	credentialLocks map[string]*credentialLockEntry
@@ -127,6 +129,7 @@ func NewStore(db *sql.DB, dialect Dialect) *Store {
 		OpsTurnLogs:       &OpsTurnLogStore{DB: db, Dialect: dialect},
 		ProductProfiles:   &ProductProfiles{DB: db, Dialect: dialect},
 		KnowledgeEntries:  &KnowledgeEntries{DB: db, Dialect: dialect},
+		QualitySessions:   &QualitySessions{DB: db, Dialect: dialect},
 		credentialLocks:   make(map[string]*credentialLockEntry),
 	}
 }

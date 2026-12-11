@@ -8,6 +8,7 @@ import (
 	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
 	productprofileapp "xianyu-go/internal/application/productprofile"
+	qualityinsightapp "xianyu-go/internal/application/qualityinsight"
 	"xianyu-go/internal/db"
 )
 
@@ -96,4 +97,12 @@ func (d *MiscDependencies) NewKnowledgeEntryRepository() knowledgeadminapp.Repos
 		return nil
 	}
 	return NewKnowledgeEntryRepository(d.store.KnowledgeEntries)
+}
+
+// NewQualityRepository 返回质量视图仓储适配器。
+func (d *MiscDependencies) NewQualityRepository() qualityinsightapp.Repository {
+	if d == nil || d.store.QualitySessions == nil {
+		return nil
+	}
+	return NewQualityRepository(d.store.QualitySessions)
 }

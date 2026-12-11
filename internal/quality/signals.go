@@ -1,10 +1,11 @@
 // Package quality 把真实会话转成可操作的客服质量信号，供运营 Agent 读取。
-// 信号是启发式初筛，进入优化动作前必须人工确认；本包不写入任何业务表。
+//
+// 本包是纯分析层：只接收已加载的消息切片，不访问数据库、不写入任何业务表。
+// 数据加载在 internal/db，投影与分页编排在 internal/application/qualityinsight。
+// 信号是启发式初筛，进入优化动作前必须人工确认。
 package quality
 
 import (
-	"context"
-	"database/sql"
 	"sort"
 	"strings"
 	"time"
@@ -42,6 +43,24 @@ var deflectionMarkers = []string{"以商品详情", "拍下后的发货消息", 
 // deliveryAskingWords 是买家询问发货渠道的常见词。
 var deliveryAskingWords = []string{"网盘", "夸克", "度盘", "百度", "怎么发", "怎么发货", "发货"}
 
+// Message 是参与信号分析的一条会话消息；与持久化模型解耦，由调用方按时间升序提供。
+type Message struct {
+	// CookieID 是账号标识。
+	CookieID string
+	// ChatID 是会话标识。
+	ChatID string
+	// Direction 是消息方向：incoming 表示买家，其它表示卖家。
+	Direction string
+	// MessageType 是消息类型；只有 text 参与语义分类。
+	MessageType string
+	// Content 是消息正文。
+	Content string
+	// Source 是回复来源（manual/ai/keyword/plugin/api/default/unknown）。
+	Source string
+	// SentAt 是消息时间。
+	SentAt time.Time
+}
+
 // Signal 是一条会话级质量信号。
 type Signal struct {
 	// CookieID 是账号标识。
@@ -64,98 +83,100 @@ type Signal struct {
 	verdicts []string
 }
 
-// CollectSignals 汇总时间窗内的会话信号，按标签优先级排序后分页返回。
-// userID 用于归属过滤；days 是时间窗天数；page 从 1 开始；pageSize 为单页条数。
-func CollectSignals(ctx context.Context, db *sql.DB, userID int64, days, page, pageSize int) ([]Signal, int, error) {
-	if db == nil || userID <= 0 {
-		return nil, 0, nil
-	}
-	if days <= 0 {
-		days = 7
-	}
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 20
-	}
-	// since 是时间窗起点，chat_messages.sent_at 为 Unix 毫秒。
-	since := time.Now().AddDate(0, 0, -days).UnixMilli()
-	// query 按账号归属过滤并保证会话内消息有序。
-	query := `SELECT m.cookie_id, m.chat_id, m.direction, m.message_type, m.content, m.sent_at, COALESCE(m.source, 'unknown')
-FROM chat_messages m
-JOIN cookies c ON c.id = m.cookie_id
-WHERE c.user_id = ? AND m.sent_at >= ?
-ORDER BY m.cookie_id, m.chat_id, m.sent_at, m.id`
-	// rows、err 是消息结果集与失败原因。
-	rows, err := db.QueryContext(ctx, query, userID, since)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
+// BuildSignals 把按时间升序的会话消息聚合成信号，按主信号优先级、再按时间倒序排序。
+// messages 必须已按账号、会话、时间升序排列；乱序输入会把同一会话拆分或错并。
+func BuildSignals(messages []Message) []Signal {
 	// signals 是按会话聚合的信号。
 	signals := make([]Signal, 0, 32)
 	// current 是正在聚合的会话信号。
 	var current *Signal
-	// allVerdicts 是该会话命中的标签集合。
-	for rows.Next() {
-		// cookieID、chatID、direction、messageType、content、sentAt、source 是当前消息字段。
-		var cookieID, chatID, direction, messageType, content, source string
-		// sentAt 是消息时间（Unix 毫秒）。
-		var sentAt int64
-		// scanErr 是当前行扫描失败原因。
-		if scanErr := rows.Scan(&cookieID, &chatID, &direction, &messageType, &content, &sentAt, &source); scanErr != nil {
-			return nil, 0, scanErr
-		}
-		if current == nil || current.CookieID != cookieID || current.ChatID != chatID {
+	// message 是当前遍历到的消息。
+	for _, message := range messages {
+		if current == nil || current.CookieID != message.CookieID || current.ChatID != message.ChatID {
 			if current != nil {
 				finalizeSignal(current)
 				signals = append(signals, *current)
 			}
-			current = &Signal{CookieID: cookieID, ChatID: chatID, SentAt: time.UnixMilli(sentAt)}
+			current = &Signal{CookieID: message.CookieID, ChatID: message.ChatID, SentAt: message.SentAt}
 		}
 		current.MessageCount++
-		current.SentAt = time.UnixMilli(sentAt)
-		if messageType != "text" {
+		current.SentAt = message.SentAt
+		if message.MessageType != "text" {
 			continue
 		}
-		if direction == "incoming" {
-			current.BuyerText = content
-			current.verdicts = append(current.verdicts, classifyBuyer(content)...)
+		if message.Direction == "incoming" {
+			current.BuyerText = message.Content
+			current.verdicts = append(current.verdicts, classifyBuyer(message.Content)...)
 			continue
 		}
-		current.SellerText = content
-		current.verdicts = append(current.verdicts, classifySeller(content, source)...)
+		current.SellerText = message.Content
+		current.verdicts = append(current.verdicts, classifySeller(message.Content, message.Source)...)
 	}
 	if current != nil {
 		finalizeSignal(current)
 		signals = append(signals, *current)
 	}
-	// err 是遍历结果集失败原因。
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
 	// 按主信号优先级、再按时间倒序排序，保证运营先看到最严重的问题。
-	sort.Slice(signals /* 按信号优先级与时间排序 */, func(i, j int) bool {
+	sort.SliceStable(signals /* 按信号优先级与时间排序 */, func(i, j int) bool {
 		pi, pj := verdictPriority[signals[i].Verdict], verdictPriority[signals[j].Verdict]
 		if pi == pj {
 			return signals[i].SentAt.After(signals[j].SentAt)
 		}
 		return pi < pj
 	})
-	// 分页。
-	total := len(signals)
+	return signals
+}
+
+// Paginate 按标签过滤后分页；空 verdict 表示不过滤。
+// 返回当前页信号与过滤后的总数，page 从 1 开始。
+func Paginate(signals []Signal, verdict string, page, pageSize int) ([]Signal, int) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	// filtered 是过滤后的信号集合。
+	filtered := signals
+	if verdict != "" {
+		filtered = make([]Signal, 0, len(signals))
+		// signal 是当前待过滤信号。
+		for _, signal := range signals {
+			if signal.Verdict == verdict {
+				filtered = append(filtered, signal)
+			}
+		}
+	}
+	// total 是过滤后的总数。
+	total := len(filtered)
 	// start 是当前页起始下标。
 	start := (page - 1) * pageSize
 	if start >= total {
-		return []Signal{}, total, nil
+		return []Signal{}, total
 	}
 	// end 是当前页结束下标。
 	end := start + pageSize
 	if end > total {
 		end = total
 	}
-	return signals[start:end], total, nil
+	return filtered[start:end], total
+}
+
+// CountByVerdict 统计各主信号的数量，用于质量指标概览。
+func CountByVerdict(signals []Signal) map[string]int {
+	// counts 是标签到数量的映射，五个标签都预置为 0。
+	counts := map[string]int{
+		VerdictAutoFailed:         0,
+		VerdictHumanCorrection:    0,
+		VerdictDeliveryDeflection: 0,
+		VerdictRepeatAsk:          0,
+		VerdictBaseline:           0,
+	}
+	// signal 是当前待统计信号。
+	for _, signal := range signals {
+		counts[signal.Verdict]++
+	}
+	return counts
 }
 
 // classifyBuyer 返回买家文本触发的信号。
