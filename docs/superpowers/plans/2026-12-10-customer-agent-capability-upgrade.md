@@ -428,3 +428,27 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 2. Task 7（pgvector）开工前**必须**就 compose 镜像变更再次取得用户确认——这是对设计阶段授权的细化确认，不是重复询问。
 3. 每 Phase 结束跑 `scripts/compose-functional.sh` 的 Web UI 冒烟，跑前用 `docker compose ls` 确认项目名不是生产项目。
 4. 生产库重新部署只在 Task 7 完成后由用户明确触发，不由实施流程自动执行。
+
+## 交付与部署记录（2026-12-11）
+
+| 项 | 状态 |
+|---|---|
+| 代码 | 已合入 main `b4f06026`，已推送 origin；tag `v1.0.64-local-20261211-1340` / `v1.0.65-local-20261211-1402` |
+| 生产 app | 已更新：`v1.0.65-local-20261211-1402`，commit `b4f06026`，build_time `2026-12-11T06:03:13Z` |
+| 生产 postgres | 未重建（容器 ID 与启动时间保持不变），迁移版本已到 **80** |
+| 新增表 | `product_profiles`、`product_item_bindings`、`knowledge_entries` 均已存在 |
+| pgvector 扩展 | **未安装**（生产 PG 镜像不含扩展） |
+| embedding 配置 | **未配置**（生产 AI 端点 `api.deepseek.com` 不提供 embeddings 接口） |
+| Web UI 冒烟 | 通过（含货品档案与知识库页面落点） |
+| 离线回归 | `evalreplay -dry-run -per-message` 与部署前一致（22 条，0/22，判定失败 13） |
+
+### 启用向量检索的三步顺序（缺一步会静默失效）
+
+1. **装 pgvector**：`.env` 设 `POSTGRES_IMAGE=pgvector/pgvector:pg17` 后重建 postgres 容器（会停机）。
+2. **配 embedding**：用户设置写 `ai_embedding_model`（模型名）与可选 `ai_embedding_dimension`（默认 1024），
+   端点复用 `ai_api_url`，密钥复用 `ai_api_key`。
+3. **重建索引**：`POST /api/v1/knowledge-entries/rebuild`，返回已向量化条数。
+
+**为什么顺序不能反**：回复链路遇到 `ErrVectorExtensionMissing` 会静默降级为关键词检索（只在 Debug 日志留痕），
+所以「配了 embedding 但没装 pgvector」表现为「一切正常但向量没生效」。
+重建接口不会假成功：扩展缺失时它直接返回错误，可用来确认第 1 步是否真的完成。
