@@ -292,3 +292,43 @@ func TestEmbedderFallsBackToChatKey(t *testing.T) {
 		t.Fatalf("应回落 chat 密钥，实际 %q", authorization)
 	}
 }
+
+// TestEndpointPrefersDedicatedKey 配置专用端点后不再回落 chat 端点，避免打到不支持 embeddings 的服务。
+func TestEndpointPrefersDedicatedKey(t *testing.T) {
+	// store、userID 是测试仓储与用户。
+	store, userID := newTestStore(t)
+	// ctx 是写入与读取上下文。
+	ctx := context.Background()
+	// key、value 是当前配置键与值。
+	for key, value := range map[string]string{
+		settingEmbeddingAPIURL: "https://embed.example.com/v1",
+		settingAPIURL:          "https://chat.example.com/v1",
+	} {
+		// err 是写入当前配置失败原因。
+		if err := store.UserSettings.SetForUser(ctx, userID, key, value); err != nil {
+			t.Fatalf("写入设置 %s: %v", key, err)
+		}
+	}
+	// endpoint、err 是解析出的端点与失败原因。
+	endpoint, err := New(store).readEndpoint(ctx, userID)
+	if err != nil || endpoint != "https://embed.example.com/v1" {
+		t.Fatalf("应优先使用专用端点: %q err=%v", endpoint, err)
+	}
+}
+
+// TestEndpointFallsBackToChatKey 未配置专用端点时回落 chat 端点，同厂商可共用。
+func TestEndpointFallsBackToChatKey(t *testing.T) {
+	// store、userID 是测试仓储与用户。
+	store, userID := newTestStore(t)
+	// ctx 是写入与读取上下文。
+	ctx := context.Background()
+	// err 是写入 chat 端点失败原因。
+	if err := store.UserSettings.SetForUser(ctx, userID, settingAPIURL, "https://chat.example.com/v1"); err != nil {
+		t.Fatalf("写入 chat 端点: %v", err)
+	}
+	// endpoint、err 是解析出的端点与失败原因。
+	endpoint, err := New(store).readEndpoint(ctx, userID)
+	if err != nil || endpoint != "https://chat.example.com/v1" {
+		t.Fatalf("应回落 chat 端点: %q err=%v", endpoint, err)
+	}
+}
