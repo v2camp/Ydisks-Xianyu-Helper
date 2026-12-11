@@ -434,11 +434,11 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 | 项 | 状态 |
 |---|---|
 | 代码 | 已合入 main `b4f06026`，已推送 origin；tag `v1.0.64-local-20261211-1340` / `v1.0.65-local-20261211-1402` |
-| 生产 app | 已更新：`v1.0.65-local-20261211-1402`，commit `b4f06026`，build_time `2026-12-11T06:03:13Z` |
+| 生产 app | 已更新：`v1.0.67-local-20261211-1437`，commit `1701dc0a`，build_time `2026-12-11T06:39:56Z` |
 | 生产 postgres | 未重建（容器 ID 与启动时间保持不变），迁移版本已到 **80** |
 | 新增表 | `product_profiles`、`product_item_bindings`、`knowledge_entries` 均已存在 |
-| pgvector 扩展 | **未安装**（生产 PG 镜像不含扩展） |
-| embedding 配置 | **未配置**（生产 AI 端点 `api.deepseek.com` 不提供 embeddings 接口） |
+| pgvector 扩展 | **已安装** `vector 1.0.0`（镜像换为 `pgvector/pgvector:pg17`，数据卷复用未丢数据） |
+| embedding 配置 | **已配置**：`BAAI/bge-m3` @ SiliconFlow，1024 维，专用端点与专用密钥 |
 | Web UI 冒烟 | 通过（含货品档案与知识库页面落点） |
 | 离线回归 | `evalreplay -dry-run -per-message` 与部署前一致（22 条，0/22，判定失败 13） |
 
@@ -448,6 +448,14 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 2. **配 embedding**：用户设置写 `ai_embedding_model`（模型名）与可选 `ai_embedding_dimension`（默认 1024），
    端点复用 `ai_api_url`，密钥复用 `ai_api_key`。
 3. **重建索引**：`POST /api/v1/knowledge-entries/rebuild`，返回已向量化条数。
+
+### 启用实测（2026-12-11 14:45）
+
+- 重建接口返回 `rebuilt: 1`，`knowledge_embeddings` 落 1 行、`vector_dims=1024`，
+  `embedding <=> embedding` 余弦距离查询可用。
+- 随后删除自检条目并重建，索引与条目均回到 0 行；生产知识库仍为空，等待运营录入语料。
+- 配置与密钥分两个键位：`ai_embedding_api_url` / `ai_embedding_api_key`，
+  与 chat 的 `ai_api_url` / `ai_api_key`（DeepSeek）互不覆盖。
 
 **为什么顺序不能反**：回复链路遇到 `ErrVectorExtensionMissing` 会静默降级为关键词检索（只在 Debug 日志留痕），
 所以「配了 embedding 但没装 pgvector」表现为「一切正常但向量没生效」。
