@@ -40,8 +40,8 @@ func TestSyncReviewedOrdersWritesBuyerReview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("补采失败: %v", err)
 	}
-	if written != 1 {
-		t.Fatalf("回写条数应为 1，得到 %d", written)
+	if len(written) != 1 || written[0] != orderID {
+		t.Fatalf("回写订单应为 %s，得到 %v", orderID, written)
 	}
 	// order 是回写后的订单事实。
 	order, err := store.Orders.Get(ctx, orderID)
@@ -87,8 +87,8 @@ func TestSyncReviewedOrdersSkipsStaleAndPreservesExisting(t *testing.T) {
 	}
 	// written 应为空：超龄跳过、已标记幂等。
 	written, err := coordinator.syncReviewedOrders(ctx, "cid", now)
-	if err != nil || written != 0 {
-		t.Fatalf("超龄与已标记订单不应回写: written=%d err=%v", written, err)
+	if err != nil || len(written) != 0 {
+		t.Fatalf("超龄与已标记订单不应回写: written=%v err=%v", written, err)
 	}
 	// after 是回写后重新读取的已标记订单。
 	after, _ := store.Orders.Get(ctx, marked)
@@ -112,8 +112,8 @@ func TestSyncReviewedOrdersHandlesClientWithoutRateCapability(t *testing.T) {
 	}
 	// written 应为空，且不应返回错误。
 	written, err := coordinator.syncReviewedOrders(ctx, "cid", time.Now())
-	if err != nil || written != 0 {
-		t.Fatalf("无补采能力客户端应安全跳过: written=%d err=%v", written, err)
+	if err != nil || len(written) != 0 {
+		t.Fatalf("无补采能力客户端应安全跳过: written=%v err=%v", written, err)
 	}
 }
 

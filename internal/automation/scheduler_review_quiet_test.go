@@ -212,6 +212,52 @@ func TestReviewRequestRuleDueHonorsMaxAge(t *testing.T) {
 	}
 }
 
+// TestSchedulerReviewSyncDispatchesGift 验证补采发现的买家评价会触发评价赠品，且重放不会重复赠送。
+func TestSchedulerReviewSyncDispatchesGift(t *testing.T) {
+	// store、cleanup 是隔离的自动化测试库及其清理责任。
+	store, cleanup := newAutomationTestStore(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// admin 是测试库内置管理员。
+	admin, _ := store.Users.GetByUsername(ctx, "admin")
+	// 只配置评价赠品规则，确认补采不再依赖求评价规则存在。
+	// err 是创建评价赠品规则的错误。
+	if _, err := store.Automation.Create(ctx, db.AutomationRuleInput{
+		UserID: admin.ID, CookieID: "cid", Name: "评价赠品", TriggerType: TriggerBuyerReviewed, Enabled: true,
+		Actions: []db.AutomationActionInput{{ActionType: ActionSendText, MessageTemplate: "谢谢评价", Enabled: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 本地订单提供赠品发送所需的会话与买家身份。
+	// err 是写入测试订单的错误。
+	if err := store.Orders.Upsert(ctx, "sync-gift-order", db.OrderUpsertOpts{
+		CookieID: "cid", ItemID: "item", BuyerID: "buyer", ChatID: "chat", OrderStatus: "completed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// client 返回一条刚发生的买家评价。
+	client := &fakeAccountTaskClient{pending: []mtop.PendingRateOrder{{
+		TradeID: "sync-gift-order", BuyerReviewedAt: beijingNow().Format("2006-01-02 15:04:05"),
+	}}}
+	// sender 记录实际发送的赠品文本。
+	sender := &testSender{}
+	// center 使用真实存储与假平台客户端。
+	center := NewWithDependencies(store, testSenderProvider{sender: sender}, nil, CenterDependencies{AccountTaskClient: client})
+	// sched 是本用例调度器。
+	sched := NewScheduler(center)
+	sched.syncReviewedOrders(ctx)
+	if len(sender.texts) != 1 || sender.texts[0] != "谢谢评价" {
+		t.Fatalf("补采评价应触发赠品，实际发送 %v", sender.texts)
+	}
+	// 清除节流后重放补采，已标记订单不得重复赠送。
+	sched.lastReviewSync = time.Time{}
+	sched.syncReviewedOrders(ctx)
+	if len(sender.texts) != 1 {
+		t.Fatalf("重复补采不应重复赠送，实际发送 %v", sender.texts)
+	}
+}
+
 // TestSchedulerSyncsReviewsBeforeReviewScan 验证补采先于求评价扫描执行，已评价订单不再被催评。
 func TestSchedulerSyncsReviewsBeforeReviewScan(t *testing.T) {
 	// store、cleanup 是隔离的自动化测试库及其清理责任。
