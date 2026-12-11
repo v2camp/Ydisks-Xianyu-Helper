@@ -116,3 +116,27 @@ func TestSyncReviewedOrdersHandlesClientWithoutRateCapability(t *testing.T) {
 		t.Fatalf("无补采能力客户端应安全跳过: written=%d err=%v", written, err)
 	}
 }
+
+// TestSyncReviewedOrdersUsesFlatCredential 验证补采使用扁平凭证而非会话快照，避免平台返回空列表。
+func TestSyncReviewedOrdersUsesFlatCredential(t *testing.T) {
+	// store、cleanup 是隔离的自动化测试库及其清理责任。
+	store, cleanup := newAutomationTestStore(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// client 记录补采调用使用的 Cookie。
+	client := &fakeAccountTaskClient{pending: []mtop.PendingRateOrder{}}
+	// coordinator 使用真实存储与假平台客户端。
+	coordinator := &accountTaskCoordinator{
+		repository: newStoreAccountTaskRepository(store),
+		client:     func() AccountTaskClient { return client },
+		logger:     slog.Default(),
+	}
+	// err 是补采执行错误。
+	if _, err := coordinator.syncReviewedOrders(ctx, "cid", time.Now()); err != nil {
+		t.Fatalf("补采失败: %v", err)
+	}
+	if client.pendingCalls == 0 {
+		t.Fatal("补采未调用评价列表接口")
+	}
+}

@@ -36,10 +36,10 @@ func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieI
 	if !ok {
 		return 0, nil
 	}
-	// session 保存账号当前凭证与平台请求上下文，复用账号任务的 Token 重试与 Cookie 收口。
-	session, err := c.openAccountTaskCredentialSession(ctx, cookieID)
+	// cookieValue 使用扁平凭证直接调用：评价列表与自动评价共用签名链路，无需单独构造快照会话。
+	cookieValue, err := c.repository.GetValue(ctx, cookieID)
 	if err != nil {
-		return 0, fmt.Errorf("打开评价补采凭证会话失败: %w", err)
+		return 0, fmt.Errorf("读取评价补采凭证失败: %w", err)
 	}
 	// written 累计本轮真实写入条数。
 	written := 0
@@ -48,7 +48,7 @@ func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieI
 	// page 是当前拉取的页码，超过上限后停止本轮补采。
 	for page := 1; page <= reviewSyncMaxPages; page++ {
 		// result 是当前页的平台评价列表。
-		result, callErr := fetcher.FetchPendingRateOrders(session.requestContext, session.cookieValue, page, reviewSyncPageSize)
+		result, callErr := fetcher.FetchPendingRateOrders(ctx, cookieValue, page, reviewSyncPageSize)
 		if callErr != nil {
 			return written, fmt.Errorf("拉取评价列表第 %d 页失败: %w", page, callErr)
 		}
