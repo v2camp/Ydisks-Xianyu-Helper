@@ -515,6 +515,9 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 	assertE2EPageRendered(t, page, errors, "/app/chat")
 	assertE2EPageRendered(t, page, errors, "/app/items")
 	assertE2EPageRendered(t, page, errors, "/app/delivery-templates")
+	// 货品档案与知识库是客服事实源的新增页，必须验证真实渲染而非只校验路由。
+	assertE2EPageRendered(t, page, errors, "/app/product-profiles")
+	assertE2EPageRendered(t, page, errors, "/app/knowledge")
 	assertE2EPageRendered(t, page, errors, "/app/ops-agent")
 	// 设置页仅管理员可进入，进入成功即证明管理员会话与路由权限均正常。
 	assertE2EPageRendered(t, page, errors, "/app/settings")
