@@ -192,3 +192,40 @@ func TestVectorHitIDsWithEmbedder(t *testing.T) {
 		t.Fatal("向量路径应返回命中")
 	}
 }
+
+// TestKnowledgeScopePriority 货品条目必须排在账号与全局条目之前。
+func TestKnowledgeScopePriority(t *testing.T) {
+	// s、cleanup 是带账号的测试 store。
+	s, cleanup := newAIStore(t)
+	defer cleanup()
+	// ctx 是本地库上下文。
+	ctx := context.Background()
+	// ownerID 是账号所有者。
+	ownerID, err := s.Cookies.GetOwnerID(ctx, "cid")
+	if err != nil {
+		t.Fatalf("GetOwnerID: %v", err)
+	}
+	// 三条同关键词、不同作用域的条目。
+	entries := []*db.KnowledgeEntry{
+		{UserID: ownerID, Scope: "global", Kind: "policy", Title: "发货", Content: "全局发货说明", Enabled: true, Source: "human"},
+		{UserID: ownerID, Scope: "account", ScopeID: "cid", Kind: "policy", Title: "发货", Content: "账号发货说明", Enabled: true, Source: "human"},
+		{UserID: ownerID, Scope: "product", ScopeID: "1", Kind: "policy", Title: "发货", Content: "货品发货说明", Enabled: true, Source: "human"},
+	}
+	// entry 是当前待写入条目。
+	for _, entry := range entries {
+		// createErr 是创建条目失败原因。
+		if createErr := s.KnowledgeEntries.Create(ctx, entry); createErr != nil {
+			t.Fatalf("创建条目: %v", createErr)
+		}
+	}
+	// a 是关键词-only 回复器。
+	a := NewAIReplier("cid", s, nil)
+	// hits 是检索结果。
+	hits := a.loadKnowledgeHits(ctx, ownerID, "cid", 1, "发货")
+	if len(hits) != 3 {
+		t.Fatalf("应命中三条: %+v", hits)
+	}
+	if hits[0].Scope != "product" || hits[1].Scope != "account" || hits[2].Scope != "global" {
+		t.Fatalf("作用域优先级不符: %s,%s,%s", hits[0].Scope, hits[1].Scope, hits[2].Scope)
+	}
+}

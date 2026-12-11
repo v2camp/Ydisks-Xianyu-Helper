@@ -120,6 +120,10 @@ func (a *AIReplierImpl) loadKnowledgeHits(ctx context.Context, userID int64, coo
 			hits = append(hits, entry)
 		}
 	}
+	// 作用域优先级高于融合得分：货品专属事实不能被全局条目挤到后面。
+	sort.SliceStable(hits /* 按作用域优先级排序 */, func(i, j int) bool {
+		return knowledgeScopeRank(hits[i].Scope) < knowledgeScopeRank(hits[j].Scope)
+	})
 	return hits
 }
 
@@ -252,6 +256,18 @@ func vectorCacheKey(id int64, content string) string {
 	// sum 是正文摘要。
 	sum := sha256.Sum256([]byte(content))
 	return int64ToString(id) + ":" + hex.EncodeToString(sum[:8])
+}
+
+// knowledgeScopeRank 返回作用域优先级；数值越小越优先。
+func knowledgeScopeRank(scope string) int {
+	switch scope {
+	case "product":
+		return 0
+	case "account":
+		return 1
+	default:
+		return 2
+	}
 }
 
 // knowledgeEntryInstruction 是知识条目注入段的指令文案。

@@ -62,8 +62,10 @@ func minimumAllowedPrice(price float64, maxDiscountPercent, maxDiscountAmount in
 	} else {
 		minimum = accountMinimumPrice(price, maxDiscountPercent, maxDiscountAmount)
 	}
-	// 负数下限没有意义，统一收敛到 0 再向上取整。
-	minimum = math.Max(0, minimum)
+	// 下限 <=0 会让守卫把「无下限」当成放行，因此 fail-closed 回落到原价（禁止降价）。
+	if minimum <= 0 {
+		return price
+	}
 	// 金额向上取整到分，避免显示或执行价格因普通四舍五入突破折扣上限。
 	return math.Ceil(minimum*100-0.0000001) / 100
 }

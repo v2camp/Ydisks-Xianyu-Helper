@@ -265,3 +265,19 @@ func TestProductPolicyAndFactText(t *testing.T) {
 		}
 	}
 }
+
+// TestMinimumAllowedPriceFailsClosed 策略算出非正下限时必须回落原价，不能变成「无下限放行」。
+func TestMinimumAllowedPriceFailsClosed(t *testing.T) {
+	// fixed=0 属非法配置，但守卫本身也必须 fail-closed。
+	policy := &productPricePolicy{Mode: "fixed", Value: 0}
+	// got 是 fixed=0 时的下限。
+	if got := minimumAllowedPrice(10, 10, 100, true, policy); got != 10 {
+		t.Fatalf("非正下限应回落原价: got=%.2f", got)
+	}
+	// amount 大于售价时下限为负，同样回落原价。
+	policy = &productPricePolicy{Mode: "amount", Value: 2000}
+	// got 是 amount 超售价时的下限。
+	if got := minimumAllowedPrice(10, 10, 100, true, policy); got != 10 {
+		t.Fatalf("负下限应回落原价: got=%.2f", got)
+	}
+}
