@@ -2,11 +2,13 @@ package automation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"xianyu-go/internal/db"
+	"xianyu-go/internal/xianyu/mtop"
 )
 
 // TestReviewQuietAtWindow 验证静默窗口的三种形态：同日窗口、跨零点窗口、关闭窗口。
@@ -207,5 +209,85 @@ func TestReviewRequestRuleDueHonorsMaxAge(t *testing.T) {
 	order.ShippedAt = now.UTC().Add(-30 * 24 * time.Hour).Format("2006-01-02 15:04:05")
 	if !reviewRequestRuleDueAt(order, unlimited, now) {
 		t.Fatal("max_age_days=0 时老单应可催")
+	}
+}
+
+// TestSchedulerSyncsReviewsBeforeReviewScan 验证补采先于求评价扫描执行，已评价订单不再被催评。
+func TestSchedulerSyncsReviewsBeforeReviewScan(t *testing.T) {
+	// store、cleanup 是隔离的自动化测试库及其清理责任。
+	store, cleanup := newAutomationTestStore(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// admin 是测试库内置管理员。
+	admin, _ := store.Users.GetByUsername(ctx, "admin")
+	// 求评价规则：发货满 1 小时即到期。
+	// err 是创建求评价规则的错误。
+	if _, err := store.Automation.Create(ctx, db.AutomationRuleInput{
+		UserID: admin.ID, CookieID: "cid", Name: "求评价", TriggerType: TriggerReviewMissingTimeout, Enabled: true,
+		ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1,"quiet_start_hour":0,"quiet_end_hour":0}`,
+		Actions:    []db.AutomationActionInput{{ActionType: ActionSendText, MessageTemplate: "求评价", Enabled: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 已发货 2 小时的订单，平台侧显示买家已评价。
+	shipped := time.Now().UTC().Add(-2 * time.Hour).Format("2006-01-02 15:04:05")
+	// err 是写入测试订单的错误。
+	if _, err := store.DB.ExecContext(ctx, `INSERT INTO orders
+		(order_id,cookie_id,buyer_id,chat_id,system_shipped,shipped_at,review_request_count,updated_at)
+		VALUES ('sync-order','cid','buyer','chat',1,?,0,?)`, shipped, shipped); err != nil {
+		t.Fatal(err)
+	}
+	// client 返回该订单的买家评价事实。
+	client := &fakeAccountTaskClient{pending: []mtop.PendingRateOrder{{
+		TradeID: "sync-order", BuyerReviewedAt: time.Now().Format("2006-01-02 15:04:05"),
+	}}}
+	// sender 记录实际发出的催评文本。
+	sender := &testSender{}
+	// center 使用真实存储与假平台客户端。
+	center := NewWithDependencies(store, testSenderProvider{sender: sender}, nil, CenterDependencies{AccountTaskClient: client})
+	// sched 是本用例调度器。
+	sched := NewScheduler(center)
+	sched.scan(ctx)
+	// order 是扫描后重新读取的订单事实。
+	order, _ := store.Orders.Get(ctx, "sync-order")
+	if order.BuyerReviewedAt == "" {
+		t.Fatal("补采未回写买家评价时间")
+	}
+	if len(sender.texts) != 0 {
+		t.Fatalf("已评价订单不应被催评，实际发送 %v", sender.texts)
+	}
+}
+
+// TestSchedulerReviewSyncThrottledAndFailureDoesNotBlockScan 验证补采节流且失败不阻断求评价扫描。
+func TestSchedulerReviewSyncThrottledAndFailureDoesNotBlockScan(t *testing.T) {
+	// store、cleanup 是隔离的自动化测试库及其清理责任。
+	store, cleanup := newAutomationTestStore(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// 补采只对启用求评价规则的账号执行，先建一条规则。
+	admin, _ := store.Users.GetByUsername(ctx, "admin")
+	// err 是创建求评价规则的错误。
+	if _, err := store.Automation.Create(ctx, db.AutomationRuleInput{
+		UserID: admin.ID, CookieID: "cid", Name: "求评价", TriggerType: TriggerReviewMissingTimeout, Enabled: true,
+		ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1}`,
+		Actions:    []db.AutomationActionInput{{ActionType: ActionSendText, MessageTemplate: "求评价", Enabled: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// client 返回错误，模拟平台不可用。
+	client := &fakeAccountTaskClient{pendingErr: errors.New("platform down")}
+	// sender 记录文本发送。
+	sender := &testSender{}
+	// center 使用真实存储与失败客户端。
+	center := NewWithDependencies(store, testSenderProvider{sender: sender}, nil, CenterDependencies{AccountTaskClient: client})
+	// sched 是本用例调度器。
+	sched := NewScheduler(center)
+	// 连续两次扫描：首次调用平台，第二次应被 5 分钟节流跳过。
+	sched.scan(ctx)
+	sched.scan(ctx)
+	if client.pendingCalls != 1 {
+		t.Fatalf("补采应被节流为每 5 分钟一次，实际调用 %d 次", client.pendingCalls)
 	}
 }

@@ -95,6 +95,10 @@ type Scheduler struct {
 	lastRetentionRun time.Time
 	// reviewScanMaxTasks 限制单轮求评价扫描实际发送的条数；零值使用生产默认值。
 	reviewScanMaxTasks int
+	// reviewSyncMu 保护 lastReviewSync，避免并发扫描重复补采。
+	reviewSyncMu sync.Mutex
+	// lastReviewSync 记录最近一次买家评价补采时间，用于按周期节流。
+	lastReviewSync time.Time
 }
 
 // NewScheduler 构造计划任务调度器。
@@ -174,6 +178,8 @@ func (s *Scheduler) WaitContext(ctx context.Context) error {
 // scan 封装scan业务协调。
 func (s *Scheduler) scan(ctx context.Context) {
 	s.center.scanAccountTasks(ctx)
+	// 补采必须先于求评价扫描，否则已评价订单会在同一轮被误催。
+	s.syncReviewedOrders(ctx)
 	if // recovered、err 用于本次流程后续判断的recovered、err
 	recovered, err := s.center.store.Automation.RecoverDefinitelyUnsentReviewRuns(ctx); err != nil {
 		s.center.logger.Warn("恢复历史求评价未发送任务失败", "err", err)
@@ -433,6 +439,50 @@ func (s *Scheduler) pendingShipScanMaxTasksValue() int {
 		return s.pendingShipScanMaxTasks
 	}
 	return defaultPendingShipScanMaxTasks
+}
+
+// reviewSyncInterval 是两次买家评价补采之间的最小间隔。
+const reviewSyncInterval = 5 * time.Minute
+
+// syncReviewedOrders 对启用求评价规则的账号补采买家评价，失败只记日志不阻断扫描。
+func (s *Scheduler) syncReviewedOrders(ctx context.Context) {
+	if s == nil || s.center == nil || s.center.store == nil || s.center.store.Automation == nil {
+		return
+	}
+	// 节流：5 分钟内已完成补采则跳过，避免每分钟打平台私有接口。
+	s.reviewSyncMu.Lock()
+	if !s.lastReviewSync.IsZero() && time.Since(s.lastReviewSync) < reviewSyncInterval {
+		s.reviewSyncMu.Unlock()
+		return
+	}
+	s.lastReviewSync = time.Now()
+	s.reviewSyncMu.Unlock()
+	// rules 读取启用中的求评价规则，按账号去重后逐账号补采。
+	rules, err := s.center.store.Automation.ListForUser(ctx, 1)
+	if err != nil {
+		s.center.logger.Warn("读取求评价规则用于补采失败", "err", err)
+		return
+	}
+	// accounts 保存需要补采的账号集合。
+	accounts := map[string]bool{}
+	// rule 遍历启用中的自动化规则，筛出求评价规则的账号。
+	for _, rule := range rules {
+		if rule.Enabled && rule.TriggerType == TriggerReviewMissingTimeout {
+			accounts[rule.CookieID] = true
+		}
+	}
+	// accountID 逐账号补采；单账号失败不影响其他账号。
+	for accountID := range accounts {
+		// written 是该账号本轮真实回写条数。
+		written, syncErr := s.center.taskRunner.syncReviewedOrders(ctx, accountID, beijingNow())
+		if syncErr != nil {
+			s.center.logger.Warn("买家评价补采失败", "account", accountID, "err", syncErr)
+			continue
+		}
+		if written > 0 {
+			s.center.logger.Info("买家评价补采完成", "account", accountID, "written", written)
+		}
+	}
 }
 
 // reviewScanMaxTasksValue 返回单轮求评价发送上限，零值回落到生产默认值。

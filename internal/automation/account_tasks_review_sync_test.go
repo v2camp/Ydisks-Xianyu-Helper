@@ -96,3 +96,23 @@ func TestSyncReviewedOrdersSkipsStaleAndPreservesExisting(t *testing.T) {
 		t.Fatalf("已标记时间被改写: before=%q after=%q", before.BuyerReviewedAt, after.BuyerReviewedAt)
 	}
 }
+
+// TestSyncReviewedOrdersHandlesClientWithoutRateCapability 验证不支持评价列表的客户端被安全跳过。
+func TestSyncReviewedOrdersHandlesClientWithoutRateCapability(t *testing.T) {
+	// store、cleanup 是隔离的自动化测试库及其清理责任。
+	store, cleanup := newAutomationTestStore(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// coordinator 使用不支持补采的最小客户端。
+	coordinator := &accountTaskCoordinator{
+		repository: newStoreAccountTaskRepository(store),
+		client:     func() AccountTaskClient { return &accountTaskFlowClient{} },
+		logger:     slog.Default(),
+	}
+	// written 应为空，且不应返回错误。
+	written, err := coordinator.syncReviewedOrders(ctx, "cid", time.Now())
+	if err != nil || written != 0 {
+		t.Fatalf("无补采能力客户端应安全跳过: written=%d err=%v", written, err)
+	}
+}
