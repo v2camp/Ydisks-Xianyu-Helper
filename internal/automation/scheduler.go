@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +15,24 @@ import (
 
 // defaultReviewRequestScanInterval 用于本次流程后续判断的defaultReview请求ScanInterval
 const defaultReviewRequestScanInterval = time.Minute
+
+// defaultReviewQuietStartHour、defaultReviewQuietEndHour 是求评价默认静默窗口的起止小时。
+// 窗口按业务时区的整点计算，含起始小时不含结束小时；买家侧夜间免打扰优先于当天送达。
+const (
+	defaultReviewQuietStartHour = 1
+	defaultReviewQuietEndHour   = 8
+)
+
+// defaultReviewScanMaxTasks 是单轮求评价扫描实际发送的最大条数。
+// 规则新建或调整会让历史未评价订单同时到期，必须限速，否则一次扫描就会向买家批量发送。
+const defaultReviewScanMaxTasks = 10
+
+// defaultReviewMaxAgeDays 是求评价允许的最长发货账龄（天）。
+// 超过该账龄的订单不再催评：老单催评转化低，且容易被买家视为骚扰。
+const defaultReviewMaxAgeDays = 7
+
+// reviewQuietLocationName 是求评价静默窗口使用的业务时区名。
+const reviewQuietLocationName = "Asia/Shanghai"
 
 // defaultDeferredTaskScanInterval 是持久化延迟动作的轮询周期，保证秒级动作不会被分钟级业务扫描额外延后。
 const defaultDeferredTaskScanInterval = time.Second
@@ -76,6 +93,8 @@ type Scheduler struct {
 	retentionMu sync.Mutex
 	// lastRetentionRun 记录最近一次保留清理的完成时间，用于按天节流。
 	lastRetentionRun time.Time
+	// reviewScanMaxTasks 限制单轮求评价扫描实际发送的条数；零值使用生产默认值。
+	reviewScanMaxTasks int
 }
 
 // NewScheduler 构造计划任务调度器。
@@ -86,6 +105,7 @@ func NewScheduler(center *Center) *Scheduler {
 		deferredInterval:    defaultDeferredTaskScanInterval,
 		done:                make(chan struct{}),
 		pendingShipCooldown: make(map[string]time.Time),
+		reviewScanMaxTasks:  defaultReviewScanMaxTasks,
 	}
 }
 
@@ -170,6 +190,9 @@ func (s *Scheduler) scan(ctx context.Context) {
 	afterOrderID := ""
 	// waitingForWS 按账号累加本轮因实时连接未就绪而跳过的求评价订单数。
 	waitingForWS := map[string]int{}
+	// sentThisScan 是本轮已实际触发的求评价任务数，达到上限后剩余到期订单留给下一轮，避免批量发送。
+	sentThisScan := 0
+scanOrders:
 	for {
 		// orders、err 用于本次流程后续判断的orders、err
 		orders, err := s.center.store.Automation.DueReviewRequestOrdersAfter(ctx, afterOrderID, 200)
@@ -179,6 +202,10 @@ func (s *Scheduler) scan(ctx context.Context) {
 		}
 		// order 表示当前遍历过程中的订单
 		for _, order := range orders {
+			// 单轮额度用尽后立即停止遍历，把积压留给下一分钟，避免同一时刻集中打扰买家。
+			if sentThisScan >= s.reviewScanMaxTasksValue() {
+				break scanOrders
+			}
 			// allowed、allowErr 用于本次流程后续判断的allowed、allowErr
 			allowed, allowErr := s.center.accountAutomationAllowed(ctx, order.CookieID)
 			if allowErr != nil {
@@ -206,6 +233,8 @@ func (s *Scheduler) scan(ctx context.Context) {
 				if !reviewRequestRuleDue(order, rule) {
 					continue
 				}
+				// 触发前计入本轮额度，保证上限统计的是真实执行的发送次数。
+				sentThisScan++
 				// task 用于本次流程后续判断的任务
 				task := Task{Source: "scheduler", AccountID: order.CookieID, TriggerType: TriggerReviewMissingTimeout,
 					ChatID: order.ChatID, OrderID: order.OrderID, ItemID: order.ItemID, BuyerID: order.BuyerID,
@@ -404,6 +433,26 @@ func (s *Scheduler) pendingShipScanMaxTasksValue() int {
 		return s.pendingShipScanMaxTasks
 	}
 	return defaultPendingShipScanMaxTasks
+}
+
+// reviewScanMaxTasksValue 返回单轮求评价发送上限，零值回落到生产默认值。
+func (s *Scheduler) reviewScanMaxTasksValue() int {
+	if s != nil && s.reviewScanMaxTasks > 0 {
+		return s.reviewScanMaxTasks
+	}
+	return defaultReviewScanMaxTasks
+}
+
+// reviewQuietLocation 是求评价静默窗口使用的业务时区；容器缺少 tzdata 时回落到进程本地时区。
+var reviewQuietLocation = loadReviewQuietLocation()
+
+// loadReviewQuietLocation 解析业务时区，加载失败时返回本地时区以保证调度循环可用。
+func loadReviewQuietLocation() *time.Location {
+	// loc、err 是业务时区及其加载错误。
+	if loc, err := time.LoadLocation(reviewQuietLocationName); err == nil {
+		return loc
+	}
+	return time.Local
 }
 
 // scanDeferredTasks 领取并重放已到期延迟动作；错误独立记录，避免影响分钟级扫描的调度节奏。
@@ -655,101 +704,4 @@ func errorString(err error) string {
 		return ""
 	}
 	return err.Error()
-}
-
-// reviewRequestRuleDue 封装review请求规则Due业务协调。
-func reviewRequestRuleDue(order db.Order, rule db.AutomationRule) bool {
-	// cfg 用于本次流程后续判断的cfg
-	cfg := parseReviewRuleConfig(rule.ConfigJSON)
-	if cfg.MaxAttempts > 0 && order.ReviewRequestCount >= cfg.MaxAttempts {
-		return false
-	}
-	// baseRaw 用于本次流程后续判断的base原始
-	baseRaw := firstNonEmpty(order.ShippedAt, order.UpdatedAt, order.CreatedAt)
-	// waitHours 用于本次流程后续判断的waitHours
-	waitHours := cfg.AfterShippedHours
-	if order.ReviewRequestCount > 0 && strings.TrimSpace(order.LastReviewRequestAt) != "" {
-		baseRaw = order.LastReviewRequestAt
-		waitHours = cfg.RepeatIntervalHours
-	}
-	// base 用于本次流程后续判断的base
-	base := parseDBTime(baseRaw)
-	if base.IsZero() {
-		return false
-	}
-	return time.Since(base) >= time.Duration(waitHours)*time.Hour
-}
-
-// reviewRuleConfig 用于本次流程后续判断的review规则配置
-type reviewRuleConfig struct {
-	AfterShippedHours   int
-	RepeatIntervalHours int
-	MaxAttempts         int
-}
-
-// parseReviewRuleConfig 封装parseReview规则配置业务协调。
-func parseReviewRuleConfig(raw string) reviewRuleConfig {
-	// cfg 用于本次流程后续判断的cfg
-	cfg := reviewRuleConfig{AfterShippedHours: 72, RepeatIntervalHours: 24, MaxAttempts: 1}
-	if strings.TrimSpace(raw) == "" {
-		return cfg
-	}
-	// m 用于本次流程后续判断的m
-	var m map[string]any
-	if json.Unmarshal([]byte(raw), &m) != nil {
-		return cfg
-	}
-	if // v 用于本次流程后续判断的v
-	v := intFromAny(m["after_shipped_hours"]); v > 0 {
-		cfg.AfterShippedHours = v
-	}
-	if // v 用于本次流程后续判断的v
-	v := intFromAny(m["first_delay_hours"]); v > 0 {
-		cfg.AfterShippedHours = v
-	}
-	if // v 用于本次流程后续判断的v
-	v := intFromAny(m["repeat_interval_hours"]); v > 0 {
-		cfg.RepeatIntervalHours = v
-	}
-	if // v 用于本次流程后续判断的v
-	v := intFromAny(m["max_attempts"]); v > 0 {
-		cfg.MaxAttempts = v
-	}
-	return cfg
-}
-
-// intFromAny 封装intFromAny业务协调。
-func intFromAny(v any) int {
-	switch // x 用于本次流程后续判断的x
-	x := v.(type) {
-	case float64:
-		return int(x)
-	case int:
-		return x
-	case string:
-		// n 用于本次流程后续判断的n
-		n, _ := strconv.Atoi(strings.TrimSpace(x))
-		return n
-	default:
-		return 0
-	}
-}
-
-// parseDBTime 封装parseDB时间业务协调。
-func parseDBTime(s string) time.Time {
-	// layout 表示当前遍历过程中的layout
-	for _, layout := range []string{
-		time.RFC3339Nano,
-		"2006-01-02 15:04:05.999999999Z07:00", // Postgres TEXT(CURRENT_TIMESTAMP)
-		"2006-01-02 15:04:05.999999999Z07",
-		"2006-01-02 15:04:05Z07:00",
-		"2006-01-02 15:04:05Z07",
-		"2006-01-02 15:04:05", // SQLite/PostgreSQL 历史值；按既有 UTC 约定解释
-	} {
-		if // t、err 用于本次流程后续判断的t、err
-		t, err := time.ParseInLocation(layout, strings.TrimSpace(s), time.UTC); err == nil {
-			return t
-		}
-	}
-	return time.Time{}
 }

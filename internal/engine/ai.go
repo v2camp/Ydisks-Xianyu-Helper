@@ -193,6 +193,8 @@ func (a *AIReplierImpl) Reply(ctx context.Context, m ChatMessage) (*ReplyResult,
 	for _, message := range history {
 		historyTurns = append(historyTurns, ConversationTurn{Role: message.Role, Content: message.Content})
 	}
+	// 按字符预算裁掉最旧轮次，防止长会话把提示词无限撑大；预算为 0 时保持原样。
+	historyTurns = trimConversationHistory(historyTurns, resolveHistoryRuneBudget())
 	// startedAt 是生成开始时刻，用于计算本次耗时。
 	startedAt := time.Now()
 	// content、err 分别是模型返回的首个候选文本及其调用失败原因。

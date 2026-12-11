@@ -221,12 +221,9 @@ func BuildRuntime(options RuntimeOptions, infrastructure RuntimeInfrastructure) 
 	if qqbotErr := addQQBotGatewayComponent(lifecycleCoordinator, infrastructure, services.TransportPorts(), databaseHealth.Ping); qqbotErr != nil {
 		return Runtime{}, qqbotErr
 	}
-	// component 是应用服务返回的 worker 生命周期组件，由协调器而非 Server 登记。
-	for _, component := range services.LifecycleComponents() {
-		// addErr 是应用 worker 组件登记失败原因。
-		if addErr := lifecycleCoordinator.Add(component); addErr != nil {
-			return Runtime{}, fmt.Errorf("登记应用 worker 生命周期组件 %q 失败: %w", component.Name, addErr)
-		}
+	// 应用 worker 与商品周期同步组件统一由协调器拥有，抽成独立函数以保持 BuildRuntime 可读。
+	if workerErr := registerApplicationWorkers(lifecycleCoordinator, services, infrastructure.Store, infrastructure.Logger); workerErr != nil {
+		return Runtime{}, workerErr
 	}
 	return Runtime{HTTPServer: httpServer, Lifecycle: lifecycleCoordinator, MCPEndpoint: mcpEndpoint}, nil
 }
@@ -309,6 +306,18 @@ func buildRuntimeLifecycleCoordinator(infrastructure RuntimeInfrastructure, runt
 			return nil, fmt.Errorf("登记 AI 启用自检失败: %w", addErr)
 		}
 	}
+	// attributionProbe 是归因表断流探针；周期为 0 时返回 nil 表示显式关闭。
+	// 它把「埋点断了但没人知道」变成周期告警：两张归因表近 7 天都无新行即报警。
+	attributionProbe := engine.NewAttributionProbe(infrastructure.Store, infrastructure.Logger)
+	if attributionProbe != nil {
+		// addErr 是归因断流探针登记失败原因。
+		if addErr := lifecycleCoordinator.Add(lifecycle.NamedComponent{Name: "attribution-probe", Component: lifecycle.FuncComponent{
+			StartFunc: func(ctx context.Context) error { go attributionProbe.Run(ctx); return nil },
+			CloseFunc: attributionProbe.WaitContext,
+		}}); addErr != nil {
+			return nil, fmt.Errorf("登记归因断流探针失败: %w", addErr)
+		}
+	}
 	// backupSource 是卡密与自动化规则的只读投影；备份服务经它读取两份业务资产。
 	backupSource := adapter.NewBackupSource(infrastructure.Store)
 	// backupService 是定时备份服务；备份目录为空白时返回 nil，表示部署方未启用。
@@ -317,6 +326,18 @@ func buildRuntimeLifecycleCoordinator(infrastructure RuntimeInfrastructure, runt
 		// addErr 是定时备份服务登记失败原因；登记失败时运行时不得继续暴露。
 		if addErr := lifecycleCoordinator.Add(lifecycle.NamedComponent{Name: "data-backup", Component: lifecycle.FuncComponent{StartFunc: func(ctx context.Context) error { go backupService.Run(ctx); return nil }, CloseFunc: backupService.WaitContext}}); addErr != nil {
 			return nil, fmt.Errorf("登记定时备份服务失败: %w", addErr)
+		}
+	}
+	// evalExportScheduler 是样本库周期导出器；周期为 0 时返回 nil 表示显式关闭。
+	// 它让离线回归线的样本库不再依赖人工执行命令，是 B4 的落地入口。
+	evalExportScheduler := newEvalExportScheduler(infrastructure.Store, infrastructure.Logger)
+	if evalExportScheduler != nil {
+		// addErr 是样本导出调度器登记失败原因；登记失败时运行时不得继续暴露。
+		if addErr := lifecycleCoordinator.Add(lifecycle.NamedComponent{Name: "evalexport-scheduler", Component: lifecycle.FuncComponent{
+			StartFunc: func(ctx context.Context) error { go evalExportScheduler.Run(ctx); return nil },
+			CloseFunc: evalExportScheduler.WaitContext,
+		}}); addErr != nil {
+			return nil, fmt.Errorf("登记样本导出调度器失败: %w", addErr)
 		}
 	}
 	// component 是按依赖顺序登记的基础后台组件，协调器负责后续取消和等待。

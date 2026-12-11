@@ -276,7 +276,10 @@ func TestParseDBTime(t *testing.T) {
 }
 
 // TestReviewRequestRuleDue 综合判定：达到时长且未超次数 → due；否则不 due。
+// 固定到业务时区下午 15 点，避免测试在默认静默窗口（01-08 点）执行时结果随运行时刻漂移。
 func TestReviewRequestRuleDue(t *testing.T) {
+	// now 是本次判定的固定业务时刻。
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, reviewQuietLocation)
 	// rule 用于本次流程后续判断的规则
 	rule := db.AutomationRule{ConfigJSON: `{"after_shipped_hours":1,"max_attempts":2}`}
 
@@ -284,59 +287,61 @@ func TestReviewRequestRuleDue(t *testing.T) {
 	order := db.Order{
 		OrderID:            "o1",
 		SystemShipped:      true,
-		ShippedAt:          time.Now().UTC().Add(-2 * time.Hour).Format("2006-01-02 15:04:05"),
+		ShippedAt:          now.UTC().Add(-2 * time.Hour).Format("2006-01-02 15:04:05"),
 		ReviewRequestCount: 0,
 	}
-	if !reviewRequestRuleDue(order, rule) {
+	if !reviewRequestRuleDueAt(order, rule, now) {
 		t.Error("发货满 2h、未请求应 due")
 	}
 
 	// 发货不到 1 小时 → 不 due。
-	order.ShippedAt = time.Now().UTC().Add(-30 * time.Minute).Format("2006-01-02 15:04:05")
-	if reviewRequestRuleDue(order, rule) {
+	order.ShippedAt = now.UTC().Add(-30 * time.Minute).Format("2006-01-02 15:04:05")
+	if reviewRequestRuleDueAt(order, rule, now) {
 		t.Error("发货仅 30min 不应 due")
 	}
 
 	// 已达最大次数 → 不 due。
-	order.ShippedAt = time.Now().UTC().Add(-2 * time.Hour).Format("2006-01-02 15:04:05")
+	order.ShippedAt = now.UTC().Add(-2 * time.Hour).Format("2006-01-02 15:04:05")
 	order.ReviewRequestCount = 2
-	if reviewRequestRuleDue(order, rule) {
+	if reviewRequestRuleDueAt(order, rule, now) {
 		t.Error("达到 max_attempts 不应 due")
 	}
 
 	// 无任何时间字段 → 不 due。
 	order2 := db.Order{OrderID: "o2", SystemShipped: true, ReviewRequestCount: 0}
-	if reviewRequestRuleDue(order2, rule) {
+	if reviewRequestRuleDueAt(order2, rule, now) {
 		t.Error("无时间基点不应 due")
 	}
 
 	// 缺 shipped_at 时回退到 updated_at。
 	order3 := db.Order{
 		OrderID:   "o3",
-		UpdatedAt: time.Now().UTC().Add(-3 * time.Hour).Format("2006-01-02 15:04:05"),
+		UpdatedAt: now.UTC().Add(-3 * time.Hour).Format("2006-01-02 15:04:05"),
 	}
-	if !reviewRequestRuleDue(order3, rule) {
+	if !reviewRequestRuleDueAt(order3, rule, now) {
 		t.Error("缺 shipped_at 应回退 updated_at 判定 due")
 	}
 }
 
 // TestReviewRequestRuleDueUsesRepeatIntervalAfterFirstAttempt 封装TestReview请求规则DueUsesRepeatIntervalAfterFirst尝试次数业务协调。
 func TestReviewRequestRuleDueUsesRepeatIntervalAfterFirstAttempt(t *testing.T) {
+	// now 是本次判定的固定业务时刻，避开默认静默窗口。
+	now := time.Date(2026, 12, 11, 15, 0, 0, 0, reviewQuietLocation)
 	// rule 用于本次流程后续判断的规则
 	rule := db.AutomationRule{ConfigJSON: `{"first_delay_hours":1,"repeat_interval_hours":24,"max_attempts":3}`}
 	// order 用于本次流程后续判断的订单
 	order := db.Order{
 		OrderID:             "repeat-review",
 		SystemShipped:       true,
-		ShippedAt:           time.Now().UTC().Add(-72 * time.Hour).Format("2006-01-02 15:04:05"),
+		ShippedAt:           now.UTC().Add(-72 * time.Hour).Format("2006-01-02 15:04:05"),
 		ReviewRequestCount:  1,
-		LastReviewRequestAt: time.Now().UTC().Add(-23 * time.Hour).Format("2006-01-02 15:04:05"),
+		LastReviewRequestAt: now.UTC().Add(-23 * time.Hour).Format("2006-01-02 15:04:05"),
 	}
-	if reviewRequestRuleDue(order, rule) {
+	if reviewRequestRuleDueAt(order, rule, now) {
 		t.Fatal("repeat request must wait from last_review_request_at, not shipped_at")
 	}
-	order.LastReviewRequestAt = time.Now().UTC().Add(-25 * time.Hour).Format("2006-01-02 15:04:05")
-	if !reviewRequestRuleDue(order, rule) {
+	order.LastReviewRequestAt = now.UTC().Add(-25 * time.Hour).Format("2006-01-02 15:04:05")
+	if !reviewRequestRuleDueAt(order, rule, now) {
 		t.Fatal("repeat request should be due after repeat_interval_hours")
 	}
 }
@@ -400,7 +405,7 @@ func TestSchedulerScanExecutesDueThenSkipsOnMaxAttempts(t *testing.T) {
 		TriggerType: TriggerReviewMissingTimeout,
 		Enabled:     true,
 		Priority:    100,
-		ConfigJSON:  `{"after_shipped_hours":1,"max_attempts":1}`,
+		ConfigJSON:  `{"after_shipped_hours":1,"max_attempts":1,"quiet_start_hour":0,"quiet_end_hour":0}`,
 		Actions: []db.AutomationActionInput{{
 			ActionType:      ActionSendText,
 			MessageTemplate: "亲，记得来评价哦",
@@ -461,7 +466,7 @@ func TestSchedulerWaitsForWebSocketBeforeCreatingRun(t *testing.T) {
 	ruleID, err := store.Automation.Create(ctx, db.AutomationRuleInput{
 		UserID: admin.ID, CookieID: "cid", ItemID: "item-ready", Name: "wait-ws",
 		TriggerType: TriggerReviewMissingTimeout, Enabled: true,
-		ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1}`,
+		ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1,"quiet_start_hour":0,"quiet_end_hour":0}`,
 		Actions:    []db.AutomationActionInput{{ActionType: ActionSendText, MessageTemplate: "review", Enabled: true}},
 	})
 	if err != nil {
@@ -508,7 +513,7 @@ func TestSchedulerScansMoreThanOneReviewPage(t *testing.T) {
 	if // err 用于本次流程后续判断的err
 	_, err := store.Automation.Create(ctx, db.AutomationRuleInput{
 		UserID: admin.ID, CookieID: "cid", Name: "review-all", TriggerType: TriggerReviewMissingTimeout, Enabled: true,
-		ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1}`,
+		ConfigJSON: `{"after_shipped_hours":1,"max_attempts":1,"quiet_start_hour":0,"quiet_end_hour":0}`,
 		Actions:    []db.AutomationActionInput{{ActionType: ActionSendText, MessageTemplate: "review", Enabled: true}},
 	}); err != nil {
 		t.Fatal(err)
@@ -526,7 +531,10 @@ func TestSchedulerScansMoreThanOneReviewPage(t *testing.T) {
 	}
 	// sender 用于本次流程后续判断的sender
 	sender := &testSender{}
-	NewScheduler(New(store, testSenderProvider{sender: sender}, nil)).scan(ctx)
+	// sched 用于验证跨页扫描；本用例关注分页，显式抬高单轮上限以覆盖全部 205 条。
+	sched := NewScheduler(New(store, testSenderProvider{sender: sender}, nil))
+	sched.reviewScanMaxTasks = 500
+	sched.scan(ctx)
 	if len(sender.texts) != 205 {
 		t.Fatalf("sent=%d want 205", len(sender.texts))
 	}
