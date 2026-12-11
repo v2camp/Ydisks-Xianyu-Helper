@@ -1,5 +1,5 @@
 // security_regression_test.go 是禁能力面与敏感数据端到端回归：
-//   - 工具注册表与 FR-13 十个域逐条对照（缺失/越界可定位）；
+//   - 工具注册表与 FR-13 十二个域逐条对照（缺失/越界可定位）；
 //   - FR-15 禁能力字符串与语义扫描（工具名、说明、入参名全量）；
 //   - 破坏性工具 confirm 入参与 destructivHint、只读工具 readOnlyHint 全量对照；
 //   - 在四类敏感设置 + 明文卡密 + 渠道密钥夹具下遍历全部工具、资源与提示，
@@ -24,7 +24,7 @@ import (
 	orderapp "xianyu-go/internal/application/orders"
 )
 
-// fr13Inventory 是 FR-13 十个域与工具名的权威对照表。
+// fr13Inventory 是 FR-13 十二个域与工具名的权威对照表。
 // 每个工具都必须出现在注册表中，注册表也不得出现此表之外的名称。
 var fr13Inventory = map[string][]string{
 	// 1. 服务自检。
@@ -87,6 +87,13 @@ var fr13Inventory = map[string][]string{
 		"admin_stats", "admin_user_list", "admin_user_delete",
 		"admin_background_tasks", "mcp_audit_list",
 	},
+	// 11. 客服质量与事实源只读视图。
+	"quality": {
+		"list_conversation_signals", "get_ai_quality_metrics", "get_conversation_detail",
+		"list_product_profiles", "get_product_profile", "list_knowledge_entries", "search_knowledge",
+	},
+	// 12. 维护提议写入。
+	"proposal": {"propose_knowledge_entry", "propose_product_profile_update"},
 }
 
 // forbiddenCapabilityPatterns 是 FR-15 禁止出现在工具名、说明与入参名中的能力关键词。
@@ -165,6 +172,10 @@ func newFullDomainEndpoint(t *testing.T, fixture secretFixture) (*Endpoint, *fak
 	endpoint.RegisterSettingsTools(newSecretSettingsPorts(fixture))
 	endpoint.RegisterAITools(newSecretSettingsPorts(fixture))
 	endpoint.RegisterAdminTools(&fakeAdminPorts{})
+	// 质量与事实源只读工具：端口用内存替身，覆盖注册表与标注表的对照。
+	endpoint.RegisterQualityTools(newFakeQualityServices())
+	// 维护提议工具：用内存服务避免触达真实存储。
+	endpoint.RegisterProposalTools(newFakeProposalService())
 	endpoint.RegisterResources(newSecretResourcePorts(fixture))
 	endpoint.RegisterPrompts()
 	// ctx 是携带固定管理员身份的调用上下文。
@@ -196,7 +207,7 @@ func newSecretResourcePorts(fixture secretFixture) *fakeResourcePorts {
 	return ports
 }
 
-// TestFR13RegistryMatchesInventory 对照 FR-13 十个域校验工具注册表（TR-14.1）。
+// TestFR13RegistryMatchesInventory 对照 FR-13 十二个域校验工具注册表（TR-14.1）。
 func TestFR13RegistryMatchesInventory(t *testing.T) {
 	// endpoint、_、_ 是全域端点。
 	endpoint, _, _ := newFullDomainEndpoint(t, newSecretFixture())

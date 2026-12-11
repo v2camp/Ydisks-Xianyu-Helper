@@ -6,18 +6,18 @@ import (
 	"testing"
 )
 
-// TestPlatformToolTiersCoverage 验证档位表覆盖 130 个工具、分档数量正确、名称唯一。
+// TestPlatformToolTiersCoverage 验证档位表覆盖 139 个工具、分档数量正确、名称唯一。
 func TestPlatformToolTiersCoverage(t *testing.T) {
 	// table、err 是平台档位表及其构造错误。
 	table, err := PlatformToolTiers()
 	if err != nil {
 		t.Fatalf("构造平台档位表失败: %v", err)
 	}
-	if table.Len() != 130 {
-		t.Fatalf("档位表应覆盖 130 个工具，实际 %d", table.Len())
+	if table.Len() != 139 {
+		t.Fatalf("档位表应覆盖 139 个工具，实际 %d", table.Len())
 	}
 	// expected 是各档位的预期数量，与 tool-trimming 清单一致：发布族 8 个工具独立成档。
-	expected := map[ToolTier]int{TierCore: 66, TierPublish: 8, TierOptional: 25, TierRestricted: 31}
+	expected := map[ToolTier]int{TierCore: 73, TierPublish: 8, TierOptional: 27, TierRestricted: 31}
 	// counts 是实际分档计数。
 	counts := map[ToolTier]int{}
 	// risks、risksErr 是危险等级表，用于名称双向对照。

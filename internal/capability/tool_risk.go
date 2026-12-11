@@ -111,13 +111,44 @@ func (t *ToolRiskTable) Len() int {
 //
 // 定级只描述语义，不改变任何既有行为：MCP 工具是否需要同步 confirm 仍由
 // ToolDef.Destructive 决定，本表加入前后那 39 个工具与名称保持不变。
+// PlatformToolRisks 返回平台全部对外工具的只读危险等级标注表。
+// 按业务域拆分为多个声明函数，避免单函数过长；合并后一次性构建。
 func PlatformToolRisks() (*ToolRiskTable, error) {
-	return NewToolRiskTable(
+	// specs 是全部域的声明合并结果，容量按当前工具数预留。
+	specs := make([]ToolRiskSpec, 0, 139)
+	specs = append(specs, selfQualityProposalRiskSpecs()...)
+	specs = append(specs, accountRiskSpecs()...)
+	specs = append(specs, orderAndItemRiskSpecs()...)
+	specs = append(specs, cardAndAutomationRiskSpecs()...)
+	specs = append(specs, chatNotificationSettingsRiskSpecs()...)
+	specs = append(specs, adminRiskSpecs()...)
+	return NewToolRiskTable(specs...)
+}
+
+// selfQualityProposalRiskSpecs 返回自检、客服质量与维护提议的风险声明。
+func selfQualityProposalRiskSpecs() []ToolRiskSpec {
+	return []ToolRiskSpec{
 		// 服务自检。
 		ToolRiskSpec{Name: "system_ping", Risk: RiskRead},
 		ToolRiskSpec{Name: "system_version", Risk: RiskRead},
 		ToolRiskSpec{Name: "auth_whoami", Risk: RiskRead},
+		// 客服质量与事实源：只读视图，供运营 Agent 定位问题会话与核对口径。
+		ToolRiskSpec{Name: "list_conversation_signals", Risk: RiskRead},
+		ToolRiskSpec{Name: "get_ai_quality_metrics", Risk: RiskRead},
+		ToolRiskSpec{Name: "get_conversation_detail", Risk: RiskRead},
+		ToolRiskSpec{Name: "list_product_profiles", Risk: RiskRead},
+		ToolRiskSpec{Name: "get_product_profile", Risk: RiskRead},
+		ToolRiskSpec{Name: "list_knowledge_entries", Risk: RiskRead},
+		ToolRiskSpec{Name: "search_knowledge", Risk: RiskRead},
+		// 维护提议：写入草稿或回写档案口径，属可逆但会改变线上回答的写操作。
+		ToolRiskSpec{Name: "propose_knowledge_entry", Risk: RiskWrite},
+		ToolRiskSpec{Name: "propose_product_profile_update", Risk: RiskWrite},
+	}
+}
 
+// accountRiskSpecs 返回账号域的风险声明。
+func accountRiskSpecs() []ToolRiskSpec {
+	return []ToolRiskSpec{
 		// 账号域：摘要与查询。
 		ToolRiskSpec{Name: "account_list_all", Risk: RiskRead},
 		ToolRiskSpec{Name: "account_list", Risk: RiskRead},
@@ -142,7 +173,12 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "account_refresh_profile", Risk: RiskAccount},
 		ToolRiskSpec{Name: "account_delete", Risk: RiskAccount},
 		ToolRiskSpec{Name: "account_task_run", Risk: RiskAccount},
+	}
+}
 
+// orderAndItemRiskSpecs 返回订单与商品域的风险声明。
+func orderAndItemRiskSpecs() []ToolRiskSpec {
+	return []ToolRiskSpec{
 		// 订单与履约：查询与分析。
 		ToolRiskSpec{Name: "order_list", Risk: RiskRead},
 		ToolRiskSpec{Name: "order_get", Risk: RiskRead},
@@ -159,7 +195,6 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "order_refresh_job_cancel", Risk: RiskWrite},
 		ToolRiskSpec{Name: "issue_resolve_run", Risk: RiskWrite},
 		ToolRiskSpec{Name: "issue_resolve_deferred", Risk: RiskWrite},
-
 		// 商品：货架查询与预检。
 		ToolRiskSpec{Name: "item_list", Risk: RiskRead},
 		ToolRiskSpec{Name: "item_get", Risk: RiskRead},
@@ -183,7 +218,12 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		// 商品：删除货架条目与整批记录。
 		ToolRiskSpec{Name: "item_delete", Risk: RiskDestructive},
 		ToolRiskSpec{Name: "item_batch_delete", Risk: RiskDestructive},
+	}
+}
 
+// cardAndAutomationRiskSpecs 返回卡券库存与自动化配置域的风险声明。
+func cardAndAutomationRiskSpecs() []ToolRiskSpec {
+	return []ToolRiskSpec{
 		// 卡券库存：查询。
 		ToolRiskSpec{Name: "card_list", Risk: RiskRead},
 		ToolRiskSpec{Name: "card_get", Risk: RiskRead},
@@ -194,7 +234,6 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "card_test_api", Risk: RiskWrite},
 		// 卡券库存：删除整组会连带丢失库存正文。
 		ToolRiskSpec{Name: "card_delete", Risk: RiskDestructive},
-
 		// 自动化配置：规则、模板、默认回复、关键词与指定商品回复的查询。
 		ToolRiskSpec{Name: "rule_list", Risk: RiskRead},
 		ToolRiskSpec{Name: "rule_list_all", Risk: RiskRead},
@@ -226,7 +265,12 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "item_reply_delete", Risk: RiskDestructive},
 		// 整表替换会丢掉被覆盖的旧条目，旧值不可再取回，因此比逐条删除更高一档。
 		ToolRiskSpec{Name: "keyword_replace", Risk: RiskDestructive},
+	}
+}
 
+// chatNotificationSettingsRiskSpecs 返回聊天、通知与系统设置域的风险声明。
+func chatNotificationSettingsRiskSpecs() []ToolRiskSpec {
+	return []ToolRiskSpec{
 		// 聊天：本地已落库内容的查询。
 		ToolRiskSpec{Name: "chat_session_list", Risk: RiskRead},
 		ToolRiskSpec{Name: "chat_message_list", Risk: RiskRead},
@@ -244,7 +288,6 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		// 聊天：隐藏会话会连带清空其展示消息。
 		ToolRiskSpec{Name: "chat_session_delete", Risk: RiskDestructive},
 		ToolRiskSpec{Name: "chat_quick_reply_delete", Risk: RiskDestructive},
-
 		// 通知：渠道、绑定与不确定通知的查询。
 		ToolRiskSpec{Name: "notification_channel_list", Risk: RiskRead},
 		ToolRiskSpec{Name: "notification_channel_get", Risk: RiskRead},
@@ -256,7 +299,6 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "notification_channel_test", Risk: RiskWrite},
 		// 通知：删除渠道。
 		ToolRiskSpec{Name: "notification_channel_delete", Risk: RiskDestructive},
-
 		// 系统设置与 AI：查询。
 		ToolRiskSpec{Name: "settings_get_system", Risk: RiskRead},
 		ToolRiskSpec{Name: "settings_user_list", Risk: RiskRead},
@@ -272,7 +314,12 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "ai_reply_set", Risk: RiskWrite},
 		// 连通性测试会带已存密钥发起一次真实对话，消耗额度。
 		ToolRiskSpec{Name: "ai_test_connection", Risk: RiskWrite},
+	}
+}
 
+// adminRiskSpecs 返回管理员域的风险声明。
+func adminRiskSpecs() []ToolRiskSpec {
+	return []ToolRiskSpec{
 		// 管理员域：全局只读视图。
 		ToolRiskSpec{Name: "admin_stats", Risk: RiskRead},
 		ToolRiskSpec{Name: "admin_user_list", Risk: RiskRead},
@@ -280,5 +327,5 @@ func PlatformToolRisks() (*ToolRiskTable, error) {
 		ToolRiskSpec{Name: "mcp_audit_list", Risk: RiskRead},
 		// 管理员域：删除用户。
 		ToolRiskSpec{Name: "admin_user_delete", Risk: RiskDestructive},
-	)
+	}
 }
