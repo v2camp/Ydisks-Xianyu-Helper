@@ -9151,6 +9151,7 @@ components:
       properties:
         success: {type: boolean}
         id: {type: integer}
+        rebuilt: {type: integer, description: 重建索引时已向量化的条目数}
     ProductProfileRequest:
       type: object
       required: [name]

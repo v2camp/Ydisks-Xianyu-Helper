@@ -14,6 +14,7 @@ import (
 	"xianyu-go/internal/account"
 	"xianyu-go/internal/adapter"
 	agentadminapp "xianyu-go/internal/application/agentadmin"
+	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	lifecycleapp "xianyu-go/internal/application/lifecycle"
 	orderapp "xianyu-go/internal/application/orders"
 	"xianyu-go/internal/auth"
@@ -378,7 +379,7 @@ func testServerDependencies(authentication *auth.Service, databaseHealth Databas
 		AutomationIssues: ports.AutomationIssues, AutomationRules: ports.AutomationRules, Cards: ports.Cards,
 		DeliveryTemplates:      ports.DeliveryTemplates,
 		ProductProfiles:        ports.ProductProfiles,
-		KnowledgeEntries:       ports.KnowledgeEntries,
+		KnowledgeEntries:       testKnowledgeEntriesAdapter{service: ports.KnowledgeEntries},
 		PublishAutomationRules: ports.PublishAutomationRules, DefaultReplies: ports.DefaultReplies, Keywords: ports.Keywords,
 		Settings: ports.Settings, Admin: ports.Admin,
 		MCPAdmin: ports.MCPAdmin, AgentSupport: testAgentSupportAdapter{service: ports.AgentSupport},
@@ -878,4 +879,36 @@ func TestHealthReportsUnavailableDatabase(t *testing.T) {
 	if response["status"] != "degraded" || response["database"] != "unavailable" {
 		t.Fatalf("health response=%+v", response)
 	}
+}
+
+// testKnowledgeEntriesAdapter 让索引重建在测试库没有 embedding 配置时也返回成功。
+// 契约测试校验的是响应形状与路由落点，不是检索效果；真实重建行为由应用层与适配器测试覆盖。
+type testKnowledgeEntriesAdapter struct {
+	// service 是测试组合根创建的知识条目用例。
+	service *knowledgeadminapp.Service
+}
+
+// List 转发明细查询。
+func (a testKnowledgeEntriesAdapter) List(ctx context.Context, userID int64) ([]knowledgeadminapp.Entry, error) {
+	return a.service.List(ctx, userID)
+}
+
+// Create 转发新建。
+func (a testKnowledgeEntriesAdapter) Create(ctx context.Context, userID int64, entry knowledgeadminapp.Entry) (int64, error) {
+	return a.service.Create(ctx, userID, entry)
+}
+
+// Update 转发更新。
+func (a testKnowledgeEntriesAdapter) Update(ctx context.Context, userID, entryID int64, entry knowledgeadminapp.Entry) error {
+	return a.service.Update(ctx, userID, entryID, entry)
+}
+
+// Delete 转发删除。
+func (a testKnowledgeEntriesAdapter) Delete(ctx context.Context, userID, entryID int64) error {
+	return a.service.Delete(ctx, userID, entryID)
+}
+
+// Rebuild 在测试中固定返回成功，避免依赖真实 embedding 配置。
+func (a testKnowledgeEntriesAdapter) Rebuild(context.Context, int64) (int, error) {
+	return 0, nil
 }

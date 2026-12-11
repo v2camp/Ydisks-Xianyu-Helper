@@ -2609,6 +2609,8 @@ export interface components {
         KnowledgeEntryMutationResponse: {
             success: boolean;
             id?: number;
+            /** @description 重建索引时已向量化的条目数 */
+            rebuilt?: number;
         };
         ProductProfileRequest: {
             code?: string;

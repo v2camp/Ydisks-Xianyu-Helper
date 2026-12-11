@@ -48,6 +48,8 @@ type knowledgeEntryMutationResponse struct {
 	Success bool `json:"success"`
 	// ID 是受影响条目主键。
 	ID int64 `json:"id"`
+	// Rebuilt 是重建索引时已向量化的条目数；其它动作返回 0。
+	Rebuilt int `json:"rebuilt,omitempty"`
 }
 
 // knowledgeEntryRequest 是创建与更新请求体。
@@ -144,9 +146,18 @@ func (s *Server) deleteKnowledgeEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, knowledgeEntryMutationResponse{Success: true, ID: entryID})
 }
 
-// rebuildKnowledgeIndex 占位：向量索引是派生缓存，重建动作由后续接入 embedding 配置时实现。
+// rebuildKnowledgeIndex 全量重建向量索引；未配置 embedding 时返回可读的 400。
+// 索引是派生缓存：重建只影响检索效果，不改动知识条目事实源。
 func (s *Server) rebuildKnowledgeIndex(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, knowledgeEntryMutationResponse{Success: true})
+	// sess 是当前登录会话，用于确定索引归属用户。
+	sess := auth.SessionFromContext(r.Context())
+	// rebuilt、err 是已向量化的条目数与失败原因。
+	rebuilt, err := s.knowledgeEntriesApplication().Rebuild(r.Context(), sess.UserID)
+	if err != nil {
+		writeKnowledgeEntryError(w, err, "重建知识索引失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, knowledgeEntryMutationResponse{Success: true, Rebuilt: rebuilt})
 }
 
 // parseKnowledgeEntryID 解析路径里的条目主键；非法时写入 400。
@@ -182,6 +193,8 @@ func writeKnowledgeEntryError(w http.ResponseWriter, err error, fallback string)
 		writeErr(w, http.StatusBadRequest, "知识条目参数无效")
 	case errors.Is(err, knowledgeadminapp.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "知识条目不存在")
+	case errors.Is(err, knowledgeadminapp.ErrIndexDisabled):
+		writeErr(w, http.StatusBadRequest, "向量检索未启用：请先在共享凭据中配置 ai_embedding_model")
 	default:
 		writeErr(w, http.StatusInternalServerError, fallback)
 	}

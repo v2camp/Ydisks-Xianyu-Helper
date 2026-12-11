@@ -296,6 +296,8 @@ func buildKnowledgeEntryContext(entries []*db.KnowledgeEntry) string {
 // knowledgeEntryPrompt 读取并拼装知识条目注入段；无命中或依赖缺失时返回空串。
 // 单独成方法是为了让 Reply 保持在复杂度门禁内，并让注入逻辑可独立测试。
 func (a *AIReplierImpl) knowledgeEntryPrompt(ctx context.Context, m ChatMessage) string {
+	// 首条消息时按账号配置装配向量能力；未配置或失败时保持关键词-only。
+	a.ensureKnowledgeVector(ctx)
 	// ownerID、ownerErr 是账号所有者与读取失败原因。
 	ownerID, ownerErr := a.store.Cookies.GetOwnerID(ctx, a.cookieID)
 	if ownerErr != nil {

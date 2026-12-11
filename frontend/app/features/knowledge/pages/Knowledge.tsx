@@ -76,15 +76,16 @@ const Knowledge: React.FC = () => {
     }
   };
 
-  // rebuild 触发索引重建。
+  // rebuild 全量重建向量索引：先清空派生索引，再按当前 embedding 配置重新向量化全部启用条目。
   const rebuild = async () => {
-    if (!window.confirm('确认重建知识索引？当前实现只做占位确认，不会丢失条目。')) return;
+    if (!window.confirm('确认重建知识索引？会清空并重新向量化全部启用条目，知识条目本身不受影响。')) return;
     try {
-      await rebuildKnowledgeIndex();
-      setMessage('已触发重建');
+      /** rebuilt 是本次已向量化的条目数。 */
+      const rebuilt = await rebuildKnowledgeIndex();
+      setMessage(`索引重建完成，已向量化 ${rebuilt} 条。`);
     } catch (rebuildError /* 重建失败原因 */) {
       console.error('重建知识索引失败:', rebuildError);
-      setMessage('重建失败，请重试。');
+      setMessage('重建失败：请先配置 embedding 模型（ai_embedding_model）后重试。');
     }
   };
 
