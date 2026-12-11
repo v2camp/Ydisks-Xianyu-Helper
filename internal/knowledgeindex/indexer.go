@@ -19,6 +19,9 @@ const (
 	settingEmbeddingModel = "ai_embedding_model"
 	// settingEmbeddingDimension 是向量维度；缺省按 defaultDimension 处理。
 	settingEmbeddingDimension = "ai_embedding_dimension"
+	// settingEmbeddingAPIURL 是 embedding 专用端点；未配置时回落 chat 端点。
+	// 独立键位的意义：chat 与 embedding 常来自不同厂商，复用 chat 端点会把请求打到不支持 embeddings 的服务上。
+	settingEmbeddingAPIURL = "ai_embedding_api_url"
 	// settingAPIURL 是 OpenAI 兼容端点的主地址。
 	settingAPIURL = "ai_api_url"
 	// settingBaseURL 是端点主地址的兼容键。
@@ -191,8 +194,17 @@ func indexEntries(ctx context.Context, store knowledge.VectorStore, embedder kno
 	return indexed, nil
 }
 
-// readEndpoint 读取 OpenAI 兼容端点，优先 ai_api_url，其次兼容键 ai_base_url。
+// readEndpoint 读取 OpenAI 兼容端点：优先 embedding 专用键，其次 chat 主地址与兼容键。
 func (i *Indexer) readEndpoint(ctx context.Context, userID int64) (string, error) {
+	// dedicated 是 embedding 专用端点；配置了就不再回落，避免悄悄打到 chat 端点。
+	dedicated, err := i.userSetting(ctx, userID, settingEmbeddingAPIURL)
+	if err != nil {
+		return "", err
+	}
+	dedicated = strings.TrimRight(strings.TrimSpace(dedicated), "/")
+	if dedicated != "" {
+		return dedicated, nil
+	}
 	// value 是主地址值。
 	value, err := i.userSetting(ctx, userID, settingAPIURL)
 	if err != nil {

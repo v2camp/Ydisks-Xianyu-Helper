@@ -16,6 +16,7 @@ var userIntegrationSettingKeys = map[string]struct{}{
 	"ai_api_key":               {},
 	"ai_embedding_api_key":     {},
 	"ai_embedding_model":       {},
+	"ai_embedding_api_url":     {},
 	"ai_embedding_dimension":   {},
 	"smtp_server":              {},
 	"smtp_port":                {},
