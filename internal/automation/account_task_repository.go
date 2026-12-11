@@ -24,6 +24,10 @@ type AccountTaskRepository interface {
 	Enabled(ctx context.Context) ([]db.AccountTaskSettings, error)
 	// DueAutoRateOrderIDs 返回由本地买家确认收货事件确认、可消费的订单号。
 	DueAutoRateOrderIDs(ctx context.Context, cookieID string, limit int) ([]string, error)
+	// GetOrder 返回订单事实，用于判断买家评价是否已标记。
+	GetOrder(ctx context.Context, orderID string) (*db.Order, error)
+	// MarkOrderEventTime 在订单事件时间字段为空时写入，已有值保持不变。
+	MarkOrderEventTime(ctx context.Context, orderID, field string) error
 	// ClaimRun 抢占可重复执行的任务运行记录。
 	ClaimRun(ctx context.Context, run db.AccountTaskRun, now int64) (bool, error)
 	// ClaimRunImmediately 抢占人工立即执行的任务运行记录。
@@ -48,6 +52,16 @@ type accountTaskCredentialLocker interface {
 type storeAccountTaskRepository struct {
 	// store 保存数据库聚合入口，仅在适配器内部使用。
 	store *db.Store
+}
+
+// GetOrder 委托订单仓储读取订单事实。
+func (r storeAccountTaskRepository) GetOrder(ctx context.Context, orderID string) (*db.Order, error) {
+	return r.store.Orders.Get(ctx, orderID)
+}
+
+// MarkOrderEventTime 委托订单仓储幂等写入事件时间。
+func (r storeAccountTaskRepository) MarkOrderEventTime(ctx context.Context, orderID, field string) error {
+	return r.store.Automation.MarkOrderEventTime(ctx, orderID, field)
 }
 
 // LockAccountCredentials 委托账号凭证临界区锁，供任务合并最新 Cookie 快照时避免覆盖并发续期。

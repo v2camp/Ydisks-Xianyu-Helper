@@ -51,10 +51,15 @@ func (c *cancelingAccountTaskClient) RateBuyer(_ context.Context, cookiesStr, tr
 }
 
 // FetchPendingRateOrders 封装FetchPendingRate订单列表业务协调。
-func (f *fakeAccountTaskClient) FetchPendingRateOrders(context.Context, string, int, int) (*mtop.PendingRateResult, error) {
+// FetchPendingRateOrders 返回测试预置的评价列表，并按页隔离已返回结果。
+func (f *fakeAccountTaskClient) FetchPendingRateOrders(_ context.Context, _ string, page, _ int) (*mtop.PendingRateResult, error) {
 	f.pendingCalls++
 	if f.pendingErr != nil {
 		return nil, f.pendingErr
+	}
+	// 第一页返回全部预置订单，后续页返回空，模拟平台翻页终止。
+	if page > 1 {
+		return &mtop.PendingRateResult{Orders: []mtop.PendingRateOrder{}}, nil
 	}
 	return &mtop.PendingRateResult{Orders: f.pending}, nil
 }
