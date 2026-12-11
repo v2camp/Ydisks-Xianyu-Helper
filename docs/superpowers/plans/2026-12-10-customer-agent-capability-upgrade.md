@@ -419,8 +419,8 @@ git commit -m "feat(engine): FAQ 与向量检索融合注入"
 
 - [x] **Step 1: 回归**：Run `evalreplay -dry-run -per-message`，Expected: 无新增失败用例；通过率不视为分数。
 - [x] **Step 2: 生产只读核查**：用 `db.OpenReadOnly` 查 `ai_generation_log` 的 `answer_source`/`grounding_source` 分布、`ai_decision_log` 的 `reason`，确认货品档案来源的回复被正确归因。
-- [ ] **Step 3: Web UI 冒烟**：Run `docker compose ls` 确认项目名 → `sh scripts/compose-functional.sh build seed-sqlite` → `build webui-e2e-test` → `run --rm webui-e2e-test`。
-- [ ] **Step 4: 提交**：`test(e2e): 同步新增页面落点断言`；`build(webui): 重建前端嵌入产物`（若前序任务未含）。
+- [x] **Step 3: Web UI 冒烟**：Run `docker compose ls` 确认项目名 → `sh scripts/compose-functional.sh build seed-sqlite` → `build webui-e2e-test` → `run --rm webui-e2e-test`。
+- [x] **Step 4: 提交**：`test(e2e): 同步新增页面落点断言`；`build(webui): 重建前端嵌入产物`（若前序任务未含）。
 
 ## 执行顺序与门
 
