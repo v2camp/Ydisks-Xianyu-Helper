@@ -47,15 +47,48 @@ type Repository interface {
 	Delete(ctx context.Context, userID, entryID int64) error
 }
 
+// IndexRebuilder 是全量重建向量索引的能力；由基础设施适配器实现。
+// 索引是派生缓存：重建失败不影响条目事实源，调用方据此提示运营重试。
+type IndexRebuilder interface {
+	// Rebuild 重建指定用户的知识索引，返回已向量化的条目数。
+	Rebuild(ctx context.Context, userID int64) (int, error)
+}
+
 // Service 编排知识条目用例。
 type Service struct {
 	// repository 提供条目持久化能力。
 	repository Repository
+	// indexer 是向量索引重建能力；nil 表示向量检索未启用。
+	indexer IndexRebuilder
 }
 
 // NewService 构造知识条目应用服务。
 func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
+}
+
+// WithIndexRebuilder 注入向量索引重建能力；未注入时 Rebuild 返回 ErrIndexDisabled。
+// 链式返回便于装配期保持既有构造签名不变。
+func (s *Service) WithIndexRebuilder(indexer IndexRebuilder) *Service {
+	if s != nil {
+		s.indexer = indexer
+	}
+	return s
+}
+
+// ErrIndexDisabled 表示未配置 embedding，向量索引无法重建。
+var ErrIndexDisabled = errors.New("向量检索未启用，请先配置 embedding 模型")
+
+// Rebuild 全量重建当前用户的向量索引，返回已向量化的条目数。
+// 未注入索引能力时返回 ErrIndexDisabled，由 HTTP 层映射为 400 与可读提示。
+func (s *Service) Rebuild(ctx context.Context, userID int64) (int, error) {
+	if s == nil || userID <= 0 {
+		return 0, ErrInvalidInput
+	}
+	if s.indexer == nil {
+		return 0, ErrIndexDisabled
+	}
+	return s.indexer.Rebuild(ctx, userID)
 }
 
 // List 列出当前用户的全部条目。

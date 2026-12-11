@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"xianyu-go/internal/db"
@@ -42,6 +43,12 @@ type AIReplierImpl struct {
 	knowledgeEmbedder knowledge.Embedder
 	// knowledgeVectors 是知识条目向量索引；nil 时知识检索只走关键词。
 	knowledgeVectors knowledge.VectorStore
+	// knowledgeMu 保护 knowledgeTried 与 knowledgeEpoch，避免并发首条消息重复装配。
+	knowledgeMu sync.Mutex
+	// knowledgeTried 表示本实例已尝试解析 embedding 配置。
+	knowledgeTried bool
+	// knowledgeEpoch 是上次尝试装配时的索引代数。
+	knowledgeEpoch int64
 	// keyProvider 是模型密钥的带 TTL 缓存；nil 时回落到进程级共享实例。
 	// 它只缓存密钥字符串，不改变闸门判定，也不影响审计的 fail-closed 语义。
 	keyProvider *AIKeyProvider

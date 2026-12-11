@@ -54,7 +54,10 @@ export const deleteKnowledgeEntry = async (id: number): Promise<void> => {
   await runContractRequest(/* signal 控制删除请求的取消。 */ signal => contractClient.DELETE('/api/v1/knowledge-entries/{entry_id}', { params: { path: { entry_id: id } }, signal }));
 };
 
-// rebuildKnowledgeIndex 触发索引重建；当前为服务端占位能力。
-export const rebuildKnowledgeIndex = async (): Promise<void> => {
-  await runContractRequest(/* signal 控制重建请求的取消。 */ signal => contractClient.POST('/api/v1/knowledge-entries/rebuild', { signal }));
+// rebuildKnowledgeIndex 全量重建向量索引，返回已向量化的条目数。
+// 未配置 embedding 时服务端返回 400，调用方据此提示运营先配置模型。
+export const rebuildKnowledgeIndex = async (): Promise<number> => {
+  /** res 是重建响应体，rebuilt 为已向量化条数。 */
+  const res = await runContractRequest(/* signal 控制重建请求的取消。 */ signal => contractClient.POST('/api/v1/knowledge-entries/rebuild', { signal }));
+  return Number((res as { /** rebuilt 是已向量化条数。 */ rebuilt?: number }).rebuilt ?? 0);
 };

@@ -135,7 +135,7 @@ func NewTransportApplicationServices(options TransportApplicationServiceOptions)
 		MCPAdmin:               mcpadminapp.NewService(options.AdminSettingsDependencies.NewMCPAdminRepository(), options.MCPInvalidator),
 		AgentSupport:           agentadminapp.NewService(options.AdminSettingsDependencies.NewAgentSupportRepository()),
 		ProductProfiles:        productprofileapp.NewService(options.MiscDependencies.NewProductProfileRepository()),
-		KnowledgeEntries:       knowledgeadminapp.NewService(options.MiscDependencies.NewKnowledgeEntryRepository()),
+		KnowledgeEntries:       knowledgeadminapp.NewService(options.MiscDependencies.NewKnowledgeEntryRepository()).WithIndexRebuilder(NewKnowledgeIndexRebuilder(options.MiscDependencies.store)),
 		QualityInsight:         qualityinsightapp.NewService(options.MiscDependencies.NewQualityRepository()),
 	}
 	// 提议服务复用已构造的知识条目与货品档案用例，避免同一仓储出现两个实例。

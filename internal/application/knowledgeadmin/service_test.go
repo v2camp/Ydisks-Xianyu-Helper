@@ -107,3 +107,46 @@ func TestServiceInvalidInput(t *testing.T) {
 		t.Fatalf("非法主键应拒绝: %v", err)
 	}
 }
+
+// stubIndexer 是索引重建替身，记录收到的用户并返回预设结果。
+type stubIndexer struct {
+	// rebuilt 是返回的条目数。
+	rebuilt int
+	// err 是强制返回的错误。
+	err error
+	// userID 记录最近一次重建的用户。
+	userID int64
+}
+
+// Rebuild 记录用户并返回预设结果。
+func (s *stubIndexer) Rebuild(_ context.Context, userID int64) (int, error) {
+	s.userID = userID
+	return s.rebuilt, s.err
+}
+
+// TestRebuildRequiresIndexer 未注入索引能力时返回 ErrIndexDisabled，提示先配置模型。
+func TestRebuildRequiresIndexer(t *testing.T) {
+	// svc 是未注入索引能力的学习用例。
+	svc := NewService(&fakeRepository{entries: map[int64]Entry{}})
+	// err 是返回错误，期望 ErrIndexDisabled。
+	if _, err := svc.Rebuild(context.Background(), 7); !errors.Is(err, ErrIndexDisabled) {
+		t.Fatalf("未注入索引应返回 ErrIndexDisabled: %v", err)
+	}
+}
+
+// TestRebuildDelegatesToIndexer 注入后透传用户并返回条目数。
+func TestRebuildDelegatesToIndexer(t *testing.T) {
+	// indexer 是记录调用的替身。
+	indexer := &stubIndexer{rebuilt: 5}
+	// svc 是注入索引能力的用例服务。
+	svc := NewService(&fakeRepository{entries: map[int64]Entry{}}).WithIndexRebuilder(indexer)
+	// rebuilt、err 是重建结果与失败原因。
+	rebuilt, err := svc.Rebuild(context.Background(), 7)
+	if err != nil || rebuilt != 5 || indexer.userID != 7 {
+		t.Fatalf("重建透传不符: rebuilt=%d userID=%d err=%v", rebuilt, indexer.userID, err)
+	}
+	// 非法用户必须拒绝，且不调用索引能力。
+	if _, err := svc.Rebuild(context.Background(), 0); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("非法用户应拒绝: %v", err)
+	}
+}

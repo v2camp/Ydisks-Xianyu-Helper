@@ -12,6 +12,8 @@ type KnowledgeEntriesPort interface {
 	Create(context.Context, int64, knowledgeadminapp.Entry) (int64, error)
 	Update(context.Context, int64, int64, knowledgeadminapp.Entry) error
 	Delete(context.Context, int64, int64) error
+	// Rebuild 全量重建向量索引，返回已向量化的条目数。
+	Rebuild(context.Context, int64) (int, error)
 }
 
 // knowledgeEntriesApplication 返回知识库条目管理用例。
