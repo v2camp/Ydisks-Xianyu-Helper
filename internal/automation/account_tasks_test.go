@@ -20,8 +20,10 @@ type fakeAccountTaskClient struct {
 	polishCalls  int
 	pending      []mtop.PendingRateOrder
 	pendingErr   error
-	rateErr      error
-	items        []mtop.ItemListItem
+	// pendingFailPage 指定评价列表在哪一页返回错误，0 表示不模拟分页失败。
+	pendingFailPage int
+	rateErr         error
+	items           []mtop.ItemListItem
 	// fetchItemsCalls 记录商品列表查询次数，用于确认空列表成功不会触发下一轮调度重试。
 	fetchItemsCalls int
 	fetchItemsErr   error
@@ -56,6 +58,10 @@ func (f *fakeAccountTaskClient) FetchPendingRateOrders(_ context.Context, _ stri
 	f.pendingCalls++
 	if f.pendingErr != nil {
 		return nil, f.pendingErr
+	}
+	// 指定页模拟平台分页请求失败，用于验证已回写订单不会被补采错误连带丢弃。
+	if f.pendingFailPage > 0 && page == f.pendingFailPage {
+		return nil, errors.New("平台评价列表分页请求失败")
 	}
 	// 第一页返回全部预置订单，后续页返回空，模拟平台翻页终止。
 	if page > 1 {

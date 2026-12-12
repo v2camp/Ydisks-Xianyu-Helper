@@ -475,21 +475,15 @@ func (s *Scheduler) syncReviewedOrders(ctx context.Context) {
 	for accountID := range accounts {
 		// written 是该账号本轮真实回写的订单号。
 		written, syncErr := s.center.taskRunner.syncReviewedOrders(ctx, accountID, beijingNow())
+		// 必须先派发再处理错误：分页中途失败时 written 已含回写订单，
+		// 这些订单的买家评价标记不会撤销，跳过派发即永久漏发赠品。
+		s.dispatchReviewGiftTasks(ctx, accountID, written)
 		if syncErr != nil {
 			s.center.logger.Warn("买家评价补采失败", "account", accountID, "err", syncErr)
 			continue
 		}
 		if len(written) > 0 {
 			s.center.logger.Info("买家评价补采完成", "account", accountID, "written", len(written))
-		}
-		// orderID 触发评价赠品规则；补采是离线评价的唯一入口，不派发就永远漏发。
-		for _, orderID := range written {
-			// task 复用统一任务入口，由运行防重键保证与实时评价事件不重复发送。
-			task := Task{Source: "review-sync", AccountID: accountID, TriggerType: TriggerBuyerReviewed, OrderID: orderID}
-			// taskErr 保存单笔赠品任务的派发错误，失败只记日志不阻断其他订单。
-			if taskErr := s.center.HandleTask(ctx, task); taskErr != nil {
-				s.center.logger.Warn("补采评价赠品任务失败", "account", accountID, "order_id", orderID, "err", taskErr)
-			}
 		}
 	}
 }
