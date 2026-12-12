@@ -56,7 +56,9 @@ func listingKey(listing Listing) string {
 
 // Upsert 按业务键写入或更新商品。
 func (f *fakeListings) Upsert(_ context.Context, listing Listing) (int64, bool, error) {
+	// key 是该商品的去重业务键。
 	key := listingKey(listing)
+	// existing、ok 是已存在的同键商品与是否命中。
 	if existing, ok := f.items[key]; ok {
 		listing.ID = existing.ID
 		listing.FirstSeenAt = existing.FirstSeenAt
@@ -71,12 +73,14 @@ func (f *fakeListings) Upsert(_ context.Context, listing Listing) (int64, bool, 
 
 // GetByItem 按业务键读取商品。
 func (f *fakeListings) GetByItem(_ context.Context, _ int64, sourceCookieID, itemID string) (Listing, bool, error) {
+	// listing、ok 是命中的商品与是否存在的标志。
 	listing, ok := f.items[sourceCookieID+"|"+itemID]
 	return listing, ok, nil
 }
 
 // GetByID 按主键读取商品。
 func (f *fakeListings) GetByID(_ context.Context, _ int64, id int64) (Listing, bool, error) {
+	// listing 是当前遍历到的商品条目。
 	for _, listing := range f.items {
 		if listing.ID == id {
 			return listing, true, nil
@@ -87,7 +91,9 @@ func (f *fakeListings) GetByID(_ context.Context, _ int64, id int64) (Listing, b
 
 // ListActive 返回全部在售商品。
 func (f *fakeListings) ListActive(context.Context, int64, int) ([]Listing, error) {
+	// listings 是待返回的在售商品快照。
 	listings := make([]Listing, 0, len(f.items))
+	// listing 是当前遍历到的商品条目。
 	for _, listing := range f.items {
 		listings = append(listings, listing)
 	}
@@ -114,6 +120,7 @@ func newFakeCandidates() *fakeCandidates {
 
 // Upsert 按商品主键写入或重算候选，保留人工状态与备注。
 func (f *fakeCandidates) Upsert(_ context.Context, candidate Candidate) (int64, error) {
+	// existing、ok 是同一商品已存在的候选与是否命中。
 	if existing, ok := f.items[candidate.ListingID]; ok {
 		candidate.ID = existing.ID
 		candidate.Status = existing.Status
@@ -132,7 +139,9 @@ func (f *fakeCandidates) Upsert(_ context.Context, candidate Candidate) (int64, 
 
 // List 返回全部候选。
 func (f *fakeCandidates) List(context.Context, int64, CandidateFilter) (CandidatePage, error) {
+	// items 是待返回的候选快照。
 	items := make([]Candidate, 0, len(f.items))
+	// candidate 是当前遍历到的候选条目。
 	for _, candidate := range f.items {
 		items = append(items, candidate)
 	}
@@ -141,6 +150,7 @@ func (f *fakeCandidates) List(context.Context, int64, CandidateFilter) (Candidat
 
 // Get 按主键读取候选。
 func (f *fakeCandidates) Get(_ context.Context, _ int64, id int64) (Candidate, error) {
+	// candidate 是当前遍历到的候选条目。
 	for _, candidate := range f.items {
 		if candidate.ID == id {
 			return candidate, nil
@@ -151,6 +161,7 @@ func (f *fakeCandidates) Get(_ context.Context, _ int64, id int64) (Candidate, e
 
 // UpdateStatus 更新候选状态并统计写入次数。
 func (f *fakeCandidates) UpdateStatus(_ context.Context, _ int64, id int64, status, note string) error {
+	// key、candidate 是当前候选的存储键与候选条目。
 	for key, candidate := range f.items {
 		if candidate.ID == id {
 			candidate.Status = status
@@ -165,7 +176,9 @@ func (f *fakeCandidates) UpdateStatus(_ context.Context, _ int64, id int64, stat
 
 // ListByCluster 按簇键读取候选。
 func (f *fakeCandidates) ListByCluster(_ context.Context, _ int64, clusterKey string) ([]Candidate, error) {
+	// items 是与给定簇键匹配的候选。
 	items := make([]Candidate, 0, len(f.items))
+	// candidate 是当前遍历到的候选条目。
 	for _, candidate := range f.items {
 		if candidate.ClusterKey == clusterKey {
 			items = append(items, candidate)
@@ -212,6 +225,7 @@ func (f *fakeDetails) FetchDetail(_ context.Context, _, itemID string) (DetailFa
 	if f.failItems[itemID] {
 		return DetailFacts{}, errors.New("平台详情失败")
 	}
+	// facts、ok 是命中的详情事实与是否存在标志。
 	facts, ok := f.items[itemID]
 	if !ok {
 		return DetailFacts{}, errors.New("详情不存在")
@@ -240,16 +254,22 @@ func newImportFixture() (*ImportService, *fakeSettings, *fakeListings, *fakeCand
 		value: Settings{SourceCookieID: "acc1", DailyRequestBudget: 200},
 		found: true, incOK: true,
 	}
+	// listings 是待写入商品的商品仓储替身。
 	listings := newFakeListings()
+	// candidates 是承接重算候选的候选仓储替身。
 	candidates := newFakeCandidates()
+	// runs 是记录扫描运行生命周期的替身。
 	runs := &fakeRuns{}
+	// details 是预置一条商品详情事实的详情端口替身。
 	details := &fakeDetails{
 		items: map[string]DetailFacts{
 			"123456": {ItemID: "123456", Title: "某课程资料", PriceCents: 1000, CategoryID: "cat-1", Description: "完整课程资料，含更新与售后说明"},
 		},
 		failItems: make(map[string]bool),
 	}
+	// credentials 是归属校验通过的凭证端口替身。
 	credentials := &fakeCredentials{value: "cookie-value", owned: true}
+	// service、err 是被测导入服务与构造失败原因。
 	service, err := NewImportService(settings, listings, candidates, runs, details, credentials)
 	if err != nil {
 		panic(err)
@@ -259,6 +279,7 @@ func newImportFixture() (*ImportService, *fakeSettings, *fakeListings, *fakeCand
 
 // TestImportLinksRequiresSourceAccount 验证未绑定采集账号时拒绝且不触达平台。
 func TestImportLinksRequiresSourceAccount(t *testing.T) {
+	// service、settings、details 是被测导入服务、可置为未绑定的设置替身与统计调用的详情替身。
 	service, settings, _, _, _, details, _ := newImportFixture()
 	settings.found = false
 	// _, err 是导入结果与错误。
@@ -273,6 +294,7 @@ func TestImportLinksRequiresSourceAccount(t *testing.T) {
 
 // TestImportLinksRejectsUnownedAccount 验证采集账号不属于当前用户时拒绝。
 func TestImportLinksRejectsUnownedAccount(t *testing.T) {
+	// service、details、credentials 是被测导入服务、详情端口替身与可置为非归属的凭证替身。
 	service, _, _, _, _, details, credentials := newImportFixture()
 	credentials.owned = false
 	// _, err 是导入结果与错误。
@@ -287,6 +309,7 @@ func TestImportLinksRejectsUnownedAccount(t *testing.T) {
 
 // TestImportLinksContinuesAfterSingleFailure 验证单条详情失败不影响其余链接。
 func TestImportLinksContinuesAfterSingleFailure(t *testing.T) {
+	// service、details 是被测导入服务与用于注入单条详情失败的替身。
 	service, _, _, _, _, details, _ := newImportFixture()
 	details.items["111111"] = DetailFacts{ItemID: "111111", Title: "第一课程", PriceCents: 950, CategoryID: "cat-1"}
 	details.items["222222"] = DetailFacts{ItemID: "222222", Title: "另一课程", PriceCents: 900, CategoryID: "cat-1"}
@@ -300,7 +323,9 @@ func TestImportLinksContinuesAfterSingleFailure(t *testing.T) {
 	if len(result.Results) != 3 {
 		t.Fatalf("应返回 3 条结果，实际 %d", len(result.Results))
 	}
+	// wantStatus 是按输入顺序期望的逐条结果状态。
 	wantStatus := []string{"imported", "failed", "imported"}
+	// i、want 是当前结果的下标与期望状态。
 	for i, want := range wantStatus {
 		if result.Results[i].Status != want {
 			t.Fatalf("第 %d 条状态=%q，期望 %q（全部：%+v）", i, result.Results[i].Status, want, result.Results)
@@ -313,6 +338,7 @@ func TestImportLinksContinuesAfterSingleFailure(t *testing.T) {
 
 // TestImportLinksExtractsIDFromURLWithQuery 验证带追踪参数的链接仍能提取正确商品标识。
 func TestImportLinksExtractsIDFromURLWithQuery(t *testing.T) {
+	// service、listings 是被测导入服务与用于校验落库结果的商品替身。
 	service, _, listings, _, _, _, _ := newImportFixture()
 	// result、err 是导入结果与错误。
 	result, err := service.ImportLinks(context.Background(), 1, []string{"https://www.goofish.com/item?id=123456&spm=a1"})
@@ -322,6 +348,7 @@ func TestImportLinksExtractsIDFromURLWithQuery(t *testing.T) {
 	if result.Results[0].ItemID != "123456" || result.Results[0].Status != "imported" {
 		t.Fatalf("链接解析不符: %+v", result.Results[0])
 	}
+	// ok 指示解析出的商品标识是否已按业务键落库。
 	if _, ok := listings.items["acc1|123456"]; !ok {
 		t.Fatalf("应按解析出的商品标识落库，实际 %+v", listings.items)
 	}
@@ -329,6 +356,7 @@ func TestImportLinksExtractsIDFromURLWithQuery(t *testing.T) {
 
 // TestImportLinksRejectsInvalidLink 验证非法链接逐条报错且不触达平台。
 func TestImportLinksRejectsInvalidLink(t *testing.T) {
+	// service、listings、details 是被测导入服务、商品替身与用于断言不触达的详情替身。
 	service, _, listings, _, _, details, _ := newImportFixture()
 	// result、err 是导入结果与错误。
 	result, err := service.ImportLinks(context.Background(), 1, []string{"not-a-link"})
@@ -345,6 +373,7 @@ func TestImportLinksRejectsInvalidLink(t *testing.T) {
 
 // TestImportLinksMarksExistingAsUpdated 验证重复导入更新同一商品并追加快照。
 func TestImportLinksMarksExistingAsUpdated(t *testing.T) {
+	// service、listings、candidates 是被测导入服务、商品替身与候选取数替身。
 	service, _, listings, candidates, _, _, _ := newImportFixture()
 	if // _, err 是首次导入结果与错误。
 	_, err := service.ImportLinks(context.Background(), 1, []string{"123456"}); err != nil {
@@ -368,6 +397,7 @@ func TestImportLinksMarksExistingAsUpdated(t *testing.T) {
 
 // TestImportLinksRecomputesInsufficientCluster 验证单条样本时价差记 0 且备注样本不足。
 func TestImportLinksRecomputesInsufficientCluster(t *testing.T) {
+	// service、candidates 是被测导入服务与用于读取重算结果的候选替身。
 	service, _, _, candidates, _, _, _ := newImportFixture()
 	if // _, err 是导入结果与错误。
 	_, err := service.ImportLinks(context.Background(), 1, []string{"123456"}); err != nil {
@@ -378,11 +408,13 @@ func TestImportLinksRecomputesInsufficientCluster(t *testing.T) {
 	}
 	// candidate 是唯一候选。
 	var candidate Candidate
+	// item 是当前遍历到的候选条目，本用例只有一条。
 	for _, item := range candidates.items {
 		candidate = item
 	}
 	// breakdown 是解析后的评分拆解。
 	var breakdown ScoreBreakdown
+	// err 是候选评分拆解 JSON 的解析失败原因。
 	if err := json.Unmarshal([]byte(candidate.ScoreBreakdownJSON), &breakdown); err != nil {
 		t.Fatalf("评分拆解不是合法 JSON: %v", err)
 	}

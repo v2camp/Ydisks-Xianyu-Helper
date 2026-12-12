@@ -94,6 +94,7 @@ status, note, created_at, updated_at`
 func scanMarketCandidate(row interface{ Scan(...any) error }) (MarketCandidate, error) {
 	// candidate 是当前行的扫描结果。
 	var candidate MarketCandidate
+	// err 是当前行扫描失败的原因。
 	err := row.Scan(
 		&candidate.ID, &candidate.UserID, &candidate.ListingID, &candidate.ClusterKey,
 		&candidate.ClusterMedianCents, &candidate.ClusterSize, &candidate.Score,
@@ -118,6 +119,7 @@ func (s *MarketCandidateStore) Upsert(ctx context.Context, candidate MarketCandi
 	if status == "" {
 		status = "new"
 	}
+	// breakdown 是评分拆解 JSON，空值时落库为 {}。
 	breakdown := candidate.ScoreBreakdownJSON
 	if breakdown == "" {
 		breakdown = "{}"
@@ -165,6 +167,7 @@ func (s *MarketCandidateStore) List(ctx context.Context, userID int64, filter Ma
 	if page < 1 {
 		page = 1
 	}
+	// pageSize 是归一化后的每页条数，默认 20 且上限 200。
 	pageSize := filter.PageSize
 	if pageSize <= 0 {
 		pageSize = 20
@@ -174,6 +177,7 @@ func (s *MarketCandidateStore) List(ctx context.Context, userID int64, filter Ma
 	}
 	// conditions 与 args 是动态过滤条件及其参数。
 	conditions := []string{"user_id = ?"}
+	// args 是与 conditions 一一对应的查询参数。
 	args := []any{userID}
 	if filter.Status != "" {
 		conditions = append(conditions, "status = ?")
@@ -195,7 +199,9 @@ func (s *MarketCandidateStore) List(ctx context.Context, userID int64, filter Ma
 	// query 是当前页查询；按分数倒序后以主键稳定排序。
 	query := `SELECT ` + marketCandidateColumns + ` FROM market_candidates WHERE ` + where +
 		` ORDER BY score DESC, id ASC LIMIT ? OFFSET ?`
+	// pageArgs 是过滤参数加上分页偏移后的完整参数列表。
 	pageArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
+	// rows、err 是当前页结果集与查询失败原因。
 	rows, err := s.DB.QueryContext(ctx, query, pageArgs...)
 	if err != nil {
 		return MarketCandidatePage{}, err
@@ -211,6 +217,7 @@ func (s *MarketCandidateStore) List(ctx context.Context, userID int64, filter Ma
 		}
 		items = append(items, candidate)
 	}
+	// err 是结果集遍历结束后的累计错误。
 	if err := rows.Err(); err != nil {
 		return MarketCandidatePage{}, err
 	}
@@ -221,6 +228,7 @@ func (s *MarketCandidateStore) List(ctx context.Context, userID int64, filter Ma
 func (s *MarketCandidateStore) Get(ctx context.Context, userID, id int64) (MarketCandidate, error) {
 	// query 是按用户与主键读取候选的参数化语句。
 	query := `SELECT ` + marketCandidateColumns + ` FROM market_candidates WHERE id = ? AND user_id = ?`
+	// candidate、err 是扫描出的候选与扫描失败原因。
 	candidate, err := scanMarketCandidate(s.DB.QueryRowContext(ctx, query, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return MarketCandidate{}, ErrMarketCandidateNotFound
@@ -235,6 +243,7 @@ func (s *MarketCandidateStore) Get(ctx context.Context, userID, id int64) (Marke
 func (s *MarketCandidateStore) UpdateStatus(ctx context.Context, userID, id int64, status, note string) error {
 	// query 按用户与主键更新，避免越权修改他人候选。
 	query := `UPDATE market_candidates SET status = ?, note = ?, updated_at = ? WHERE id = ? AND user_id = ?`
+	// res、err 是更新结果与执行失败原因。
 	res, err := s.DB.ExecContext(ctx, query, status, note, time.Now().UnixMilli(), id, userID)
 	if err != nil {
 		return err
@@ -255,6 +264,7 @@ func (s *MarketCandidateStore) ListByCluster(ctx context.Context, userID int64, 
 	// query 读取同簇候选。
 	query := `SELECT ` + marketCandidateColumns + ` FROM market_candidates
 WHERE user_id = ? AND cluster_key = ? ORDER BY score DESC, id ASC`
+	// rows、err 是同簇候选结果集与查询失败原因。
 	rows, err := s.DB.QueryContext(ctx, query, userID, clusterKey)
 	if err != nil {
 		return nil, err

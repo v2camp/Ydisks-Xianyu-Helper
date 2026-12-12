@@ -438,6 +438,7 @@ func (c *Cookies) GetValue(ctx context.Context, cookieID string) (string, error)
 func (c *Cookies) Owns(ctx context.Context, cookieID string, userID int64) (bool, error) {
 	// one 是命中标记；查询只返回常量 1，避免把敏感列带入内存。
 	var one int
+	// err 是归属查询的失败原因；无行表示账号不属于该用户。
 	err := c.DB.QueryRowContext(ctx, `SELECT 1 FROM cookies WHERE id = ? AND user_id = ? LIMIT 1`, cookieID, userID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil

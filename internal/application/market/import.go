@@ -85,6 +85,7 @@ func (s *ImportService) ImportLinks(ctx context.Context, userID int64, links []s
 	parsed := make([]parsedLink, len(links))
 	// validCount 是可用于平台请求的链接数。
 	validCount := 0
+	// i、link 是当前链接在输入中的下标与原始文本。
 	for i, link := range links {
 		parsed[i] = parseMarketLink(link)
 		if parsed[i].valid {
@@ -94,6 +95,7 @@ func (s *ImportService) ImportLinks(ctx context.Context, userID int64, links []s
 	// result 是按输入顺序填充的结果。
 	result := ImportResult{Results: make([]ImportItemResult, 0, len(links))}
 	if validCount == 0 {
+		// item 是当前遍历到的无效链接解析结果。
 		for _, item := range parsed {
 			result.Results = append(result.Results, item.failureResult())
 		}
@@ -114,6 +116,7 @@ func (s *ImportService) ImportLinks(ctx context.Context, userID int64, links []s
 	}
 	// newCount 是新增商品数；successCount 是成功处理数。
 	newCount, successCount := 0, 0
+	// item 是当前待拉取详情并落库的链接解析结果。
 	for _, item := range parsed {
 		if !item.valid {
 			result.Results = append(result.Results, item.failureResult())
@@ -130,6 +133,7 @@ func (s *ImportService) ImportLinks(ctx context.Context, userID int64, links []s
 			return result, err
 		}
 	}
+	// err 是收口扫描运行记录失败的原因。
 	if err := s.runs.Finish(ctx, runID, "succeeded", "", "", validCount, newCount, candidateCount); err != nil {
 		return result, err
 	}
@@ -188,6 +192,7 @@ func (s *ImportService) importOne(ctx context.Context, userID int64, cookieID, c
 			ErrorCode: "internal", Message: "商品保存失败",
 		}
 	}
+	// snapshotErr 是价格快照写入失败的原因。
 	if snapshotErr := s.listings.InsertSnapshot(ctx, listingID, now.UnixMilli(), facts.PriceCents, 0, "active"); snapshotErr != nil {
 		return ImportItemResult{
 			Link: item.link, ItemID: item.itemID, Status: "failed",
@@ -229,6 +234,7 @@ func isNumericItemID(value string) bool {
 	if len(value) < 6 {
 		return false
 	}
+	// r 是当前遍历到的商品标识字符，必须落在 0 到 9 之间。
 	for _, r := range value {
 		if r < '0' || r > '9' {
 			return false
@@ -265,6 +271,7 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 	}
 	// items 是聚类输入。
 	items := make([]ClusterItem, 0, len(rows))
+	// row 是当前遍历到的在售商品行。
 	for _, row := range rows {
 		items = append(items, ClusterItem{
 			ItemID: row.ItemID, CategoryID: row.CategoryID, Title: row.Title, PriceCents: row.PriceCents,
@@ -274,7 +281,9 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 	clusters := ClusterListings(items)
 	// clusterByItem 保存商品到簇的映射。
 	clusterByItem := make(map[string]Cluster, len(rows))
+	// cluster 是当前遍历到的同款簇。
 	for _, cluster := range clusters {
+		// itemID 是该簇内的一个商品标识。
 		for _, itemID := range cluster.ItemIDs {
 			clusterByItem[itemID] = cluster
 		}
@@ -283,6 +292,7 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 	params := profitParamsFromSettings(settings)
 	// count 是写入的候选数。
 	count := 0
+	// row 是当前待重算候选的在售商品行。
 	for _, row := range rows {
 		// cluster 是当前商品所属簇；缺失时跳过。
 		cluster, ok := clusterByItem[row.ItemID]
@@ -366,6 +376,7 @@ func decodeRiskFlags(raw string) []RiskFlag {
 	}
 	// flags 是解析结果。
 	var flags []RiskFlag
+	// err 是风险标记 JSON 的解析失败原因，非法内容按无风险处理。
 	if err := json.Unmarshal([]byte(raw), &flags); err != nil {
 		return nil
 	}

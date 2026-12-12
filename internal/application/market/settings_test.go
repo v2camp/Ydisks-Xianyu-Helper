@@ -43,6 +43,7 @@ func TestSettingsGetReturnsDefaultsWhenMissing(t *testing.T) {
 
 // TestSettingsUpdateValidatesRanges 验证越界参数被拒绝。
 func TestSettingsUpdateValidatesRanges(t *testing.T) {
+	// service、err 是被测设置服务与构造失败原因。
 	service, err := NewSettingsService(&fakeSettings{found: true}, &fakeOwnership{owns: true})
 	if err != nil {
 		t.Fatalf("构建设置服务失败: %v", err)
@@ -53,9 +54,11 @@ func TestSettingsUpdateValidatesRanges(t *testing.T) {
 		{TargetDiscountBP: 4000},
 		{DailyRequestBudget: 0},
 	}
+	// i、input 是当前越界输入的下标与内容。
 	for i, input := range cases {
 		if // updateErr 是当前越界输入的更新错误。
 		updateErr := func() error {
+			// updateErr 是本次越界更新的错误，用于闭包外断言。
 			_, updateErr := service.Update(context.Background(), 1, input)
 			return updateErr
 		}(); updateErr == nil {
@@ -66,8 +69,11 @@ func TestSettingsUpdateValidatesRanges(t *testing.T) {
 
 // TestSettingsUpdateRejectsUnownedSourceAccount 验证非归属采集账号被拒绝且不写入设置。
 func TestSettingsUpdateRejectsUnownedSourceAccount(t *testing.T) {
+	// settings 是已存在设置行的设置仓储替身。
 	settings := &fakeSettings{found: true}
+	// ownership 是判定账号不归属当前用户的归属端口替身。
 	ownership := &fakeOwnership{owns: false}
+	// service、err 是被测设置服务与构造失败原因。
 	service, err := NewSettingsService(settings, ownership)
 	if err != nil {
 		t.Fatalf("构建设置服务失败: %v", err)
@@ -87,11 +93,14 @@ func TestSettingsUpdateRejectsUnownedSourceAccount(t *testing.T) {
 
 // TestSettingsUpdateKeepsExistingWhenFieldsEmpty 验证留空字段保留旧值。
 func TestSettingsUpdateKeepsExistingWhenFieldsEmpty(t *testing.T) {
+	// settings 是带有旧账号与旧费率的设置仓储替身。
 	settings := &fakeSettings{
 		found: true,
 		value: Settings{UserID: 1, SourceCookieID: "acc1", SourceSellerID: "seller-1", FeeRateBP: 160},
 	}
+	// ownership 是判定账号归属当前用户的归属端口替身。
 	ownership := &fakeOwnership{owns: true}
+	// service、err 是被测设置服务与构造失败原因。
 	service, err := NewSettingsService(settings, ownership)
 	if err != nil {
 		t.Fatalf("构建设置服务失败: %v", err)

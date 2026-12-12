@@ -83,6 +83,7 @@ func (s *RefreshService) RefreshStale(ctx context.Context, userID int64, limit i
 	}
 	// stale 是需要刷新的商品，按输入顺序最多 limit 条。
 	stale := make([]Listing, 0, limit)
+	// row 是当前遍历到的在售商品，超出新鲜期才纳入刷新。
 	for _, row := range rows {
 		if now.UnixMilli()-row.LastSeenAt < refreshStaleAfter.Milliseconds() && row.LastSeenAt > 0 {
 			continue
@@ -110,6 +111,7 @@ func (s *RefreshService) RefreshStale(ctx context.Context, userID int64, limit i
 	if err != nil {
 		return RefreshResult{}, err
 	}
+	// row 是当前待刷新详情的商品。
 	for _, row := range stale {
 		if // refreshed 是单条刷新结果。
 		refreshed := refreshOne(ctx, s.details, s.listings, cookieValue, row, now); refreshed {
@@ -124,6 +126,7 @@ func (s *RefreshService) RefreshStale(ctx context.Context, userID int64, limit i
 		_ = s.runs.Finish(ctx, runID, "failed", "recompute_failed", "internal", len(stale), 0, 0)
 		return result, err
 	}
+	// err 是收口扫描运行记录失败的原因。
 	if err := s.runs.Finish(ctx, runID, "succeeded", "", "", len(stale), 0, candidateCount); err != nil {
 		return result, err
 	}
@@ -153,6 +156,7 @@ func refreshOne(ctx context.Context, details DetailSource, listings ListingRepos
 	if upsertErr != nil {
 		return false
 	}
+	// snapshotErr 是价格快照写入失败的原因。
 	if snapshotErr := listings.InsertSnapshot(ctx, listingID, now.UnixMilli(), facts.PriceCents, 0, "active"); snapshotErr != nil {
 		return false
 	}

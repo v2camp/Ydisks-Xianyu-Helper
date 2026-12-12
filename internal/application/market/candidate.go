@@ -112,6 +112,7 @@ func (s *CandidateService) List(ctx context.Context, userID int64, filter Candid
 	}
 	// items 是映射后的视图。
 	items := make([]CandidateView, 0, len(page.Items))
+	// candidate 是当前遍历到的候选记录。
 	for _, candidate := range page.Items {
 		// view、viewErr 是单条视图与映射错误。
 		view, viewErr := s.toView(ctx, userID, candidate)
@@ -143,6 +144,7 @@ func (s *CandidateService) Get(ctx context.Context, userID, id int64) (Candidate
 	}
 	// peerViews 是排除自身后的同簇视图。
 	peerViews := make([]CandidateView, 0, len(peers))
+	// peer 是当前遍历到的同簇候选记录。
 	for _, peer := range peers {
 		if peer.ID == candidate.ID {
 			continue
@@ -170,6 +172,7 @@ func (s *CandidateService) UpdateStatus(ctx context.Context, userID, id int64, s
 func (s *CandidateService) toView(ctx context.Context, userID int64, candidate Candidate) (CandidateView, error) {
 	// breakdown 是解析后的评分拆解；损坏数据必须报错而不是静默归零。
 	var breakdown ScoreBreakdown
+	// err 是评分拆解 JSON 的解析失败原因。
 	if err := json.Unmarshal([]byte(candidate.ScoreBreakdownJSON), &breakdown); err != nil {
 		return CandidateView{}, fmt.Errorf("候选评分拆解损坏: %w", err)
 	}

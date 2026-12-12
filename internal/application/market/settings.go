@@ -60,6 +60,7 @@ func (s *SettingsService) Update(ctx context.Context, userID int64, input Settin
 	}
 	// 归属校验先于范围校验，保证越权账号得到明确错误。
 	if strings.TrimSpace(input.SourceCookieID) != "" {
+		// owned、ownErr 是采集账号的归属判断结果与查询失败原因。
 		owned, ownErr := s.ownership.OwnsAccount(ctx, userID, input.SourceCookieID)
 		if ownErr != nil {
 			return Settings{}, ownErr
@@ -101,6 +102,7 @@ func (s *SettingsService) Update(ctx context.Context, userID int64, input Settin
 	validateErr := validateSettings(merged); validateErr != nil {
 		return Settings{}, validateErr
 	}
+	// err 是保存合并后设置失败的原因。
 	if err := s.settings.Upsert(ctx, merged); err != nil {
 		return Settings{}, err
 	}

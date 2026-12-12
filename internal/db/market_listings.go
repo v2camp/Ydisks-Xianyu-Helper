@@ -75,6 +75,7 @@ status, fingerprint, risk_flags_json, detail_json`
 func scanMarketListing(row interface{ Scan(...any) error }) (MarketListing, error) {
 	// listing 是当前行的扫描结果。
 	var listing MarketListing
+	// err 是当前行扫描失败的原因。
 	err := row.Scan(
 		&listing.ID, &listing.UserID, &listing.SourceCookieID, &listing.ItemID, &listing.Title,
 		&listing.PriceCents, &listing.CategoryID, &listing.Region, &listing.SellerID, &listing.SellerNick,
@@ -94,6 +95,7 @@ func (s *MarketListingStore) Upsert(ctx context.Context, listing MarketListing) 
 	if firstSeen <= 0 {
 		firstSeen = now
 	}
+	// lastSeen 是写入使用的最近观测时间，缺失时回落到首次观测时间。
 	lastSeen := listing.LastSeenAt
 	if lastSeen <= 0 {
 		lastSeen = firstSeen
@@ -103,10 +105,12 @@ func (s *MarketListingStore) Upsert(ctx context.Context, listing MarketListing) 
 	if status == "" {
 		status = "active"
 	}
+	// sellerKind 是卖家类型，空值按未知处理。
 	sellerKind := listing.SellerKind
 	if sellerKind == "" {
 		sellerKind = "unknown"
 	}
+	// riskFlags 是风险标记 JSON，空值落库为空数组。
 	riskFlags := listing.RiskFlagsJSON
 	if riskFlags == "" {
 		riskFlags = "[]"
@@ -117,6 +121,7 @@ func (s *MarketListingStore) Upsert(ctx context.Context, listing MarketListing) 
 seller_kind, want_count, published_at, first_seen_at, last_seen_at, status, fingerprint, risk_flags_json, detail_json)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)` +
 		dialectInsertIgnore(s.Dialect, []string{"user_id", "source_cookie_id", "item_id"})
+	// res、err 是插入结果与执行失败原因。
 	res, err := s.DB.ExecContext(ctx, insertQuery,
 		listing.UserID, listing.SourceCookieID, listing.ItemID, listing.Title, listing.PriceCents,
 		listing.CategoryID, listing.Region, listing.SellerID, listing.SellerNick, sellerKind,
@@ -165,6 +170,7 @@ func (s *MarketListingStore) GetByItem(ctx context.Context, userID int64, source
 	// query 是按唯一键读取商品的参数化语句。
 	query := `SELECT ` + marketListingColumns + ` FROM market_listings
 WHERE user_id = ? AND source_cookie_id = ? AND item_id = ?`
+	// listing、err 是扫描出的商品与扫描失败原因。
 	listing, err := scanMarketListing(s.DB.QueryRowContext(ctx, query, userID, sourceCookieID, itemID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return MarketListing{}, false, nil
@@ -179,6 +185,7 @@ WHERE user_id = ? AND source_cookie_id = ? AND item_id = ?`
 func (s *MarketListingStore) GetByID(ctx context.Context, userID, id int64) (MarketListing, bool, error) {
 	// query 是按主键读取商品的参数化语句。
 	query := `SELECT ` + marketListingColumns + ` FROM market_listings WHERE id = ? AND user_id = ?`
+	// listing、err 是扫描出的商品与扫描失败原因。
 	listing, err := scanMarketListing(s.DB.QueryRowContext(ctx, query, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return MarketListing{}, false, nil
@@ -197,6 +204,7 @@ func (s *MarketListingStore) ListActive(ctx context.Context, userID int64, limit
 	// query 按最近观测时间倒序取在售商品。
 	query := `SELECT ` + marketListingColumns + ` FROM market_listings
 WHERE user_id = ? AND status = 'active' ORDER BY last_seen_at DESC, id DESC LIMIT ?`
+	// rows、err 是在售商品结果集与查询失败原因。
 	rows, err := s.DB.QueryContext(ctx, query, userID, limit)
 	if err != nil {
 		return nil, err
@@ -223,6 +231,7 @@ func (s *MarketListingStore) InsertSnapshot(ctx context.Context, listingID, obse
 	// query 是快照插入语句。
 	query := `INSERT INTO market_listing_snapshots (listing_id, observed_at, price_cents, want_count, status)
 VALUES (?, ?, ?, ?, ?)`
+	// err 是快照插入失败的原因。
 	_, err := s.DB.ExecContext(ctx, query, listingID, observedAt, priceCents, wantCount, status)
 	return err
 }

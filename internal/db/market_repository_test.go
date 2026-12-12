@@ -25,6 +25,7 @@ func seedMarketUser(t *testing.T, store *Store, username string) int64 {
 
 // TestMarketListingUpsertCreatesThenUpdates 验证商品首次写入与后续更新语义。
 func TestMarketListingUpsertCreatesThenUpdates(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -72,6 +73,7 @@ func TestMarketListingUpsertCreatesThenUpdates(t *testing.T) {
 
 // TestMarketListingGetByItemIsUserScoped 验证跨用户查询同一商品不可见。
 func TestMarketListingGetByItemIsUserScoped(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -79,6 +81,7 @@ func TestMarketListingGetByItemIsUserScoped(t *testing.T) {
 			ctx := context.Background()
 			// ownerID 是商品归属用户；otherID 是另一个用户。
 			ownerID, _ := seedAccount(t, target.store)
+			// otherID 是与该商品无关的另一个用户主键。
 			otherID := seedMarketUser(t, target.store, "market-other")
 			// store 是当前方言下的商品仓储。
 			store := NewMarketListingStore(target.store.DB, target.dialect)
@@ -102,6 +105,7 @@ func TestMarketListingGetByItemIsUserScoped(t *testing.T) {
 
 // TestMarketListingGetByIDIsUserScoped 验证按主键读取商品同样受用户隔离。
 func TestMarketListingGetByIDIsUserScoped(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -109,6 +113,7 @@ func TestMarketListingGetByIDIsUserScoped(t *testing.T) {
 			ctx := context.Background()
 			// ownerID 是商品归属用户；otherID 是另一个用户。
 			ownerID, _ := seedAccount(t, target.store)
+			// otherID 是与该商品无关的另一个用户主键。
 			otherID := seedMarketUser(t, target.store, "market-other")
 			// store 是当前方言下的商品仓储。
 			store := NewMarketListingStore(target.store.DB, target.dialect)
@@ -138,6 +143,7 @@ func TestMarketListingGetByIDIsUserScoped(t *testing.T) {
 
 // TestMarketListingInsertSnapshotAppendsRows 验证快照按观测追加而非覆盖。
 func TestMarketListingInsertSnapshotAppendsRows(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -154,14 +160,17 @@ func TestMarketListingInsertSnapshotAppendsRows(t *testing.T) {
 			if err != nil {
 				t.Fatalf("写入商品失败: %v", err)
 			}
+			// err 是写入首条快照失败的原因。
 			if err := store.InsertSnapshot(ctx, id, 1001, 1000, 1, "active"); err != nil {
 				t.Fatalf("写入首条快照失败: %v", err)
 			}
+			// err 是写入第二条快照失败的原因。
 			if err := store.InsertSnapshot(ctx, id, 1002, 900, 2, "active"); err != nil {
 				t.Fatalf("写入第二条快照失败: %v", err)
 			}
 			// count 是快照行数。
 			var count int
+			// err 是统计快照行数失败的原因。
 			if err := target.store.DB.QueryRowContext(ctx,
 				`SELECT COUNT(*) FROM market_listing_snapshots WHERE listing_id = ?`, id).Scan(&count); err != nil {
 				t.Fatalf("统计快照失败: %v", err)
@@ -175,6 +184,7 @@ func TestMarketListingInsertSnapshotAppendsRows(t *testing.T) {
 
 // TestMarketCandidateUpsertIsUniquePerListing 验证同一商品只保留一条候选，且人工状态不被重算覆盖。
 func TestMarketCandidateUpsertIsUniquePerListing(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -184,6 +194,7 @@ func TestMarketCandidateUpsertIsUniquePerListing(t *testing.T) {
 			userID, _ := seedAccount(t, target.store)
 			// listingStore 与 candidateStore 是当前方言下的两个仓储。
 			listingStore := NewMarketListingStore(target.store.DB, target.dialect)
+			// candidateStore 是当前方言下的候选仓储。
 			candidateStore := NewMarketCandidateStore(target.store.DB, target.dialect)
 			// listingID 是候选关联的商品主键。
 			listingID, _, err := listingStore.Upsert(ctx, MarketListing{
@@ -225,6 +236,7 @@ func TestMarketCandidateUpsertIsUniquePerListing(t *testing.T) {
 			}
 			// count 是候选行数。
 			var count int
+			// err 是统计候选行数失败的原因。
 			if err := target.store.DB.QueryRowContext(ctx,
 				`SELECT COUNT(*) FROM market_candidates WHERE listing_id = ?`, listingID).Scan(&count); err != nil {
 				t.Fatalf("统计候选失败: %v", err)
@@ -238,6 +250,7 @@ func TestMarketCandidateUpsertIsUniquePerListing(t *testing.T) {
 
 // TestMarketCandidateListFiltersAndPaginates 验证候选按状态与最低分过滤并正确分页。
 func TestMarketCandidateListFiltersAndPaginates(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -247,6 +260,7 @@ func TestMarketCandidateListFiltersAndPaginates(t *testing.T) {
 			userID, _ := seedAccount(t, target.store)
 			// listingStore 与 candidateStore 是当前方言下的两个仓储。
 			listingStore := NewMarketListingStore(target.store.DB, target.dialect)
+			// candidateStore 是当前方言下的候选仓储。
 			candidateStore := NewMarketCandidateStore(target.store.DB, target.dialect)
 			// cases 依次是三条候选的商品键、分数与状态。
 			cases := []struct {
@@ -258,6 +272,7 @@ func TestMarketCandidateListFiltersAndPaginates(t *testing.T) {
 				{itemID: "item-b", score: 50, status: "starred"},
 				{itemID: "item-c", score: 90, status: "new"},
 			}
+			// item 是当前待写入的三条候选之一。
 			for _, item := range cases {
 				// listingID 是当前候选关联商品主键。
 				listingID, _, err := listingStore.Upsert(ctx, MarketListing{
@@ -300,6 +315,7 @@ func TestMarketCandidateListFiltersAndPaginates(t *testing.T) {
 
 // TestMarketCandidateUpdateStatusRejectsOtherUser 验证跨用户更新候选返回具名错误。
 func TestMarketCandidateUpdateStatusRejectsOtherUser(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -307,9 +323,11 @@ func TestMarketCandidateUpdateStatusRejectsOtherUser(t *testing.T) {
 			ctx := context.Background()
 			// ownerID 是候选归属用户；otherID 是另一个用户。
 			ownerID, _ := seedAccount(t, target.store)
+			// otherID 是与该候选无关的另一个用户主键。
 			otherID := seedMarketUser(t, target.store, "market-other")
 			// listingStore 与 candidateStore 是当前方言下的两个仓储。
 			listingStore := NewMarketListingStore(target.store.DB, target.dialect)
+			// candidateStore 是当前方言下的候选仓储。
 			candidateStore := NewMarketCandidateStore(target.store.DB, target.dialect)
 			// listingID 是候选关联商品主键。
 			listingID, _, err := listingStore.Upsert(ctx, MarketListing{
@@ -344,6 +362,7 @@ func TestMarketCandidateUpdateStatusRejectsOtherUser(t *testing.T) {
 
 // TestMarketScanRunStartFinishAndList 验证扫描运行从开始到收口可按用户读回。
 func TestMarketScanRunStartFinishAndList(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -361,6 +380,7 @@ func TestMarketScanRunStartFinishAndList(t *testing.T) {
 			if err != nil || id <= 0 {
 				t.Fatalf("创建运行失败: id=%d err=%v", id, err)
 			}
+			// err 是收口运行记录失败的原因。
 			if err := store.Finish(ctx, id, "succeeded", "", "", 3, 2, 1); err != nil {
 				t.Fatalf("收口运行失败: %v", err)
 			}

@@ -66,7 +66,9 @@ fee_rate_bp, refund_rate_bp, bargain_rate_bp, target_discount_bp, created_at, up
 FROM market_settings WHERE user_id = ?`
 	// settings 是扫描目标；enabled 先按整数列读取以兼容双方言。
 	var settings MarketSettings
+	// enabled 是启用标志的整数存储形式，用于兼容 SQLite 与 PostgreSQL。
 	var enabled int
+	// err 是设置读取失败的原因；无记录时按未找到处理。
 	err := s.DB.QueryRowContext(ctx, query, userID).Scan(
 		&settings.UserID, &settings.SourceCookieID, &settings.SourceSellerID, &enabled,
 		&settings.DailyRequestDate, &settings.DailyRequestCount, &settings.DailyRequestBudget,
@@ -114,6 +116,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)` + dialectUpsert(s.Diale
 		"target_discount_bp":   "EXCLUDED.target_discount_bp",
 		"updated_at":           "EXCLUDED.updated_at",
 	})
+	// err 是设置写入失败的原因。
 	_, err := s.DB.ExecContext(ctx, query,
 		settings.UserID, settings.SourceCookieID, settings.SourceSellerID, boolToInt(settings.Enabled),
 		settings.DailyRequestDate, settings.DailyRequestCount, settings.DailyRequestBudget,
@@ -137,6 +140,7 @@ SET daily_request_count = CASE WHEN daily_request_date = ? THEN daily_request_co
     daily_request_date = ?,
     updated_at = ?
 WHERE user_id = ? AND (daily_request_date <> ? OR daily_request_count + ? <= ?)`
+	// res、err 是条件更新结果与执行失败原因。
 	res, err := s.DB.ExecContext(ctx, query, today, delta, delta, today, time.Now().UnixMilli(), userID, today, delta, budget)
 	if err != nil {
 		return 0, false, err
@@ -148,6 +152,7 @@ WHERE user_id = ? AND (daily_request_date <> ? OR daily_request_count + ? <= ?)`
 	}
 	// used 是更新后的当日计数，用于调用方展示剩余额度。
 	var used int
+	// readErr 是回读当日计数的失败原因；无记录说明用户没有设置行。
 	readErr := s.DB.QueryRowContext(ctx, `SELECT daily_request_count FROM market_settings WHERE user_id = ?`, userID).Scan(&used)
 	if errors.Is(readErr, sql.ErrNoRows) {
 		return 0, false, nil

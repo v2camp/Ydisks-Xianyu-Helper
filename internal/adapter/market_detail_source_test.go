@@ -23,10 +23,12 @@ func (f *fakeItemDetailClient) FetchItemDetailSnapshot(context.Context, string, 
 
 // TestMarketDetailSourceMapsSnapshotToFacts 验证平台快照被映射为应用层公开事实。
 func TestMarketDetailSourceMapsSnapshotToFacts(t *testing.T) {
+	// client 是返回固定商品详情快照的测试替身。
 	client := &fakeItemDetailClient{snapshot: mtop.ItemDetailSnapshot{
 		ItemID: "snapshot-id", Title: "某课程资料", Description: "完整课程与售后说明",
 		CategoryID: "cat-1", SellerID: "seller-1", Price: "19.90",
 	}}
+	// source 是被测的详情来源，客户端由注入函数惰性提供。
 	source := NewMarketDetailSource(func() any { return client })
 	// facts、err 是映射后的公开事实。
 	facts, err := source.FetchDetail(context.Background(), "cookie-value", "123456")
@@ -47,8 +49,11 @@ func TestMarketDetailSourceMapsSnapshotToFacts(t *testing.T) {
 
 // TestMarketDetailSourceRejectsInvalidPrice 验证价格非法时不返回部分事实。
 func TestMarketDetailSourceRejectsInvalidPrice(t *testing.T) {
+	// price 是当前待验证的平台价格文本，含空值与非法数字两种场景。
 	for _, price := range []string{"", "abc"} {
+		// client 是回显该价格文本的详情客户端替身。
 		client := &fakeItemDetailClient{snapshot: mtop.ItemDetailSnapshot{ItemID: "1", Price: price}}
+		// source 是被测的详情来源，用于验证非法价格不产出事实。
 		source := NewMarketDetailSource(func() any { return client })
 		// _, err 是非法价格的映射错误。
 		if _, err := source.FetchDetail(context.Background(), "cookie", "123456"); err == nil {
@@ -59,7 +64,9 @@ func TestMarketDetailSourceRejectsInvalidPrice(t *testing.T) {
 
 // TestMarketDetailSourcePropagatesPlatformError 验证平台错误原样返回且不返回事实。
 func TestMarketDetailSourcePropagatesPlatformError(t *testing.T) {
+	// platformErr 是平台详情接口返回的原始错误，应被原样透传。
 	platformErr := errors.New("平台详情失败")
+	// source 是被测的详情来源，其客户端始终返回该平台错误。
 	source := NewMarketDetailSource(func() any { return &fakeItemDetailClient{err: platformErr} })
 	// facts、err 是失败时的返回。
 	facts, err := source.FetchDetail(context.Background(), "cookie", "123456")

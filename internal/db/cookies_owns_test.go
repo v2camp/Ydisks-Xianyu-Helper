@@ -7,6 +7,7 @@ import (
 
 // TestCookiesOwnsIsUserScoped 验证归属查询只按账号与用户判断，不读取凭证值。
 func TestCookiesOwnsIsUserScoped(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -14,6 +15,7 @@ func TestCookiesOwnsIsUserScoped(t *testing.T) {
 			ctx := context.Background()
 			// ownerID 是账号归属用户；otherID 是另一个用户。
 			ownerID, cookieID := seedAccount(t, target.store)
+			// otherID 是与该账号无关的另一个用户主键。
 			otherID := seedMarketUser(t, target.store, "owns-other")
 			// owns、err 是归属用户视角的查询结果。
 			owns, err := target.store.Cookies.Owns(ctx, cookieID, ownerID)

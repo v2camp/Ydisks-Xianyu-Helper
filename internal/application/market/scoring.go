@@ -110,6 +110,7 @@ func ScoreOpportunity(facts ListingFacts, cluster ClusterFacts, now time.Time) S
 	}
 	// hasTitle、hasDesc 是内容完整度的两个条件。
 	hasTitle := utf8.RuneCountInString(strings.TrimSpace(facts.Title)) >= 10
+	// hasDesc 是描述是否达到完整度阈值的判断结果。
 	hasDesc := facts.DescriptionLength >= 50
 	switch {
 	case hasTitle && hasDesc:
@@ -122,6 +123,7 @@ func ScoreOpportunity(facts ListingFacts, cluster ClusterFacts, now time.Time) S
 	}
 	// penalty 是风险标记累计扣分。
 	penalty := 0
+	// flag 是当前参与扣分的风险标记。
 	for _, flag := range facts.RiskFlags {
 		penalty += riskPenaltyOf(flag)
 	}

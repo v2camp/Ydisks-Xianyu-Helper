@@ -84,6 +84,7 @@ func (r *MarketListingRepository) ListActive(ctx context.Context, userID int64, 
 	}
 	// listings 是转换后的应用模型。
 	listings := make([]marketapp.Listing, 0, len(rows))
+	// row 是当前遍历到的持久化商品行。
 	for _, row := range rows {
 		listings = append(listings, listingFromDB(row))
 	}
@@ -122,6 +123,7 @@ func (r *MarketCandidateRepository) List(ctx context.Context, userID int64, filt
 	}
 	// items 是转换后的候选。
 	items := make([]marketapp.Candidate, 0, len(page.Items))
+	// item 是当前遍历到的持久化候选行。
 	for _, item := range page.Items {
 		items = append(items, candidateFromDB(item))
 	}
@@ -143,6 +145,7 @@ func (r *MarketCandidateRepository) Get(ctx context.Context, userID, id int64) (
 
 // UpdateStatus 更新人工状态与备注。
 func (r *MarketCandidateRepository) UpdateStatus(ctx context.Context, userID, id int64, status, note string) error {
+	// err 是更新候选人工状态的失败原因。
 	err := r.store.UpdateStatus(ctx, userID, id, status, note)
 	if errors.Is(err, db.ErrMarketCandidateNotFound) {
 		return marketapp.ErrCandidateNotFound
@@ -159,6 +162,7 @@ func (r *MarketCandidateRepository) ListByCluster(ctx context.Context, userID in
 	}
 	// items 是转换后的候选。
 	items := make([]marketapp.Candidate, 0, len(rows))
+	// row 是当前遍历到的同簇持久化候选行。
 	for _, row := range rows {
 		items = append(items, candidateFromDB(row))
 	}
@@ -195,6 +199,7 @@ func (r *MarketRunRepository) List(ctx context.Context, userID int64, limit int)
 	}
 	// runs 是转换后的运行记录。
 	runs := make([]marketapp.ScanRun, 0, len(rows))
+	// row 是当前遍历到的持久化运行记录行。
 	for _, row := range rows {
 		runs = append(runs, runFromDB(row))
 	}

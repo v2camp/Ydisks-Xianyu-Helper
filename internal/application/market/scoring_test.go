@@ -113,9 +113,11 @@ func TestDetectRiskFlags(t *testing.T) {
 	flags := DetectRiskFlags("影视课程破解版", "加微信领取，永久会员", 500)
 	// seen 用于断言同一风险只出现一次。
 	seen := make(map[RiskFlag]int, len(flags))
+	// flag 是当前遍历到的命中风险标记。
 	for _, flag := range flags {
 		seen[flag]++
 	}
+	// want 是当前断言应出现的风险标记。
 	for _, want := range []RiskFlag{RiskCopyrightSuspected, RiskOffsiteContact, RiskLowPriceBait, RiskMissingDescription} {
 		if seen[want] != 1 {
 			t.Fatalf("风险 %s 应恰好出现一次，实际 %d（全部：%v）", want, seen[want], flags)

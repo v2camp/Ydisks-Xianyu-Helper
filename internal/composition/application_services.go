@@ -502,14 +502,20 @@ func New(dependencies Dependencies) (*Services, error) {
 	}
 	// marketImport、marketRefresh、marketCandidates、marketSettings 是市场情报四个用例；未提供市场仓储时保持 nil。
 	var marketImport *marketapp.ImportService
+	// marketRefresh 是市场商品刷新用例，未装配市场仓储时为 nil。
 	var marketRefresh *marketapp.RefreshService
+	// marketCandidates 是市场候选查询与人工标注用例，未装配市场仓储时为 nil。
 	var marketCandidates *marketapp.CandidateService
+	// marketSettings 是市场设置用例，未装配市场仓储时为 nil。
 	var marketSettings *marketapp.SettingsService
 	if dependencies.MarketStores != nil {
 		// 四个窄适配器分别实现设置、商品、候选与运行端口，避免同名方法冲突。
 		marketSettingsRepo := adapter.NewMarketSettingsRepository(dependencies.MarketStores.Settings)
+		// marketListingRepo 是商品端口的数据库适配器。
 		marketListingRepo := adapter.NewMarketListingRepository(dependencies.MarketStores.Listings)
+		// marketCandidateRepo 是候选端口的数据库适配器。
 		marketCandidateRepo := adapter.NewMarketCandidateRepository(dependencies.MarketStores.Candidates)
+		// marketRunRepo 是扫描运行端口的数据库适配器。
 		marketRunRepo := adapter.NewMarketRunRepository(dependencies.MarketStores.Runs)
 		// marketServiceErr 保存市场用例装配失败原因。
 		var marketServiceErr error

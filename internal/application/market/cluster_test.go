@@ -15,6 +15,7 @@ func TestNormalizeTitleRemovesNoiseAndPunctuation(t *testing.T) {
 func TestTitleFingerprintStableAcrossNoise(t *testing.T) {
 	// first、second 是仅噪音不同的两条归一化标题。
 	first := NormalizeTitle("【秒发】全新 某课程 包更新！")
+	// second 是另一条仅噪音不同的归一化标题。
 	second := NormalizeTitle("某课程 现货 特价")
 	if TitleFingerprint(first) != TitleFingerprint(second) {
 		t.Fatalf("噪音不应改变指纹: %q vs %q", TitleFingerprint(first), TitleFingerprint(second))
@@ -26,9 +27,11 @@ func TestTitleFingerprintStableAcrossNoise(t *testing.T) {
 
 // TestTokenSimilarityIdenticalIsOne 验证相同标题相似度为 1、无关标题为 0。
 func TestTokenSimilarityIdenticalIsOne(t *testing.T) {
+	// got 是相同标题的字符集合相似度，应为 1。
 	if got := TokenSimilarity("考研数学资料", "考研数学资料"); got != 1 {
 		t.Fatalf("相同标题相似度应为 1，实际 %v", got)
 	}
+	// got 是无关标题的字符集合相似度，应为 0。
 	if got := TokenSimilarity("苹果手机", "考研资料"); got != 0 {
 		t.Fatalf("无关标题相似度应为 0，实际 %v", got)
 	}
@@ -52,7 +55,9 @@ func TestClusterListingsMergesSimilarTitlesWithinCategory(t *testing.T) {
 	}
 	// fpA、fpB 是两条标题各自的指纹；簇键应取二者字典序较小者。
 	fpA := TitleFingerprint(NormalizeTitle("2025考研数学全程班课程资料"))
+	// fpB 是第二条标题的指纹。
 	fpB := TitleFingerprint(NormalizeTitle("2025考研数学全程班网课资料"))
+	// wantKey 是按字典序较小指纹推算出的期望簇键。
 	wantKey := "cat-1:" + fpA
 	if fpB < fpA {
 		wantKey = "cat-1:" + fpB

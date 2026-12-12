@@ -9,6 +9,7 @@ import (
 // TestMarketSettingsStoreRoundTrip 验证市场设置可写入并按用户读回全部字段。
 // 关键断言：CreatedAt 由仓储写入、布尔列以整数存储后仍能读回 true。
 func TestMarketSettingsStoreRoundTrip(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -35,6 +36,7 @@ func TestMarketSettingsStoreRoundTrip(t *testing.T) {
 				BargainRateBP:      800,
 				TargetDiscountBP:   9500,
 			}
+			// err 是写入设置失败的原因。
 			if err := store.Upsert(ctx, settings); err != nil {
 				t.Fatalf("写入设置失败: %v", err)
 			}
@@ -64,6 +66,7 @@ func TestMarketSettingsStoreRoundTrip(t *testing.T) {
 
 // TestMarketSettingsStoreUpsertKeepsCreatedAt 验证二次写入只更新可变字段与 UpdatedAt。
 func TestMarketSettingsStoreUpsertKeepsCreatedAt(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -73,6 +76,7 @@ func TestMarketSettingsStoreUpsertKeepsCreatedAt(t *testing.T) {
 			userID, _ := seedAccount(t, target.store)
 			// store 是当前方言下的市场设置仓储。
 			store := NewMarketSettingsStore(target.store.DB, target.dialect)
+			// err 是首次写入失败的原因。
 			if err := store.Upsert(ctx, MarketSettings{UserID: userID, FeeRateBP: 160}); err != nil {
 				t.Fatalf("首次写入失败: %v", err)
 			}
@@ -83,6 +87,7 @@ func TestMarketSettingsStoreUpsertKeepsCreatedAt(t *testing.T) {
 			}
 			// 等待一毫秒以上，保证 UpdatedAt 可观测地变大。
 			time.Sleep(2 * time.Millisecond)
+			// err 是二次写入失败的原因。
 			if err := store.Upsert(ctx, MarketSettings{UserID: userID, FeeRateBP: 300}); err != nil {
 				t.Fatalf("二次写入失败: %v", err)
 			}
@@ -106,6 +111,7 @@ func TestMarketSettingsStoreUpsertKeepsCreatedAt(t *testing.T) {
 
 // TestMarketSettingsStoreIncrementDailyRequestsResetsOnNewDate 验证跨天计数重置。
 func TestMarketSettingsStoreIncrementDailyRequestsResetsOnNewDate(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -115,6 +121,7 @@ func TestMarketSettingsStoreIncrementDailyRequestsResetsOnNewDate(t *testing.T) 
 			userID, _ := seedAccount(t, target.store)
 			// store 是当前方言下的市场设置仓储。
 			store := NewMarketSettingsStore(target.store.DB, target.dialect)
+			// err 是预置设置失败的原因。
 			if err := store.Upsert(ctx, MarketSettings{
 				UserID: userID, DailyRequestDate: "2026-12-11", DailyRequestCount: 199, DailyRequestBudget: 200,
 			}); err != nil {
@@ -131,6 +138,7 @@ func TestMarketSettingsStoreIncrementDailyRequestsResetsOnNewDate(t *testing.T) 
 
 // TestMarketSettingsStoreIncrementDailyRequestsRejectsOverBudget 验证超出日预算时不自增。
 func TestMarketSettingsStoreIncrementDailyRequestsRejectsOverBudget(t *testing.T) {
+	// target 是当前遍历到的数据库方言测试目标。
 	for _, target := range allTestTargets(t) {
 		t.Run(target.name, func(t *testing.T) {
 			defer target.cleanup()
@@ -140,6 +148,7 @@ func TestMarketSettingsStoreIncrementDailyRequestsRejectsOverBudget(t *testing.T
 			userID, _ := seedAccount(t, target.store)
 			// store 是当前方言下的市场设置仓储。
 			store := NewMarketSettingsStore(target.store.DB, target.dialect)
+			// err 是预置已用满当日额度的设置失败的原因。
 			if err := store.Upsert(ctx, MarketSettings{
 				UserID: userID, DailyRequestDate: "2026-12-12", DailyRequestCount: 200, DailyRequestBudget: 200,
 			}); err != nil {

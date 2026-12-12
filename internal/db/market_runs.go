@@ -77,6 +77,7 @@ func (s *MarketScanRunStore) Finish(ctx context.Context, id int64, status, stopR
 	// query 是运行收口更新语句。
 	query := `UPDATE market_scan_runs SET status = ?, stop_reason = ?, error_kind = ?,
 scanned_count = ?, new_count = ?, candidate_count = ?, finished_at = ? WHERE id = ?`
+	// err 是更新运行记录失败的原因。
 	_, err := s.DB.ExecContext(ctx, query, status, stopReason, errorKind,
 		scannedCount, newCount, candidateCount, time.Now().UnixMilli(), id)
 	return err
@@ -91,6 +92,7 @@ func (s *MarketScanRunStore) List(ctx context.Context, userID int64, limit int) 
 	query := `SELECT id, user_id, source_cookie_id, kind, target, status, scanned_count, new_count,
 candidate_count, stop_reason, error_kind, started_at, finished_at
 FROM market_scan_runs WHERE user_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`
+	// rows、err 是运行记录结果集与查询失败原因。
 	rows, err := s.DB.QueryContext(ctx, query, userID, limit)
 	if err != nil {
 		return nil, err

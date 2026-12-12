@@ -15,27 +15,33 @@ func newMarketRepositoryFixture(t *testing.T) (*MarketSettingsRepository, *Marke
 	t.Helper()
 	// ctx 用于打开数据库与种子写入。
 	ctx := context.Background()
+	// database、dialect、openErr 是临时数据库实例、数据库方言与打开失败原因。
 	database, dialect, openErr := db.Open(ctx, filepath.Join(t.TempDir(), "market.db"))
 	if openErr != nil {
 		t.Fatalf("打开数据库失败: %v", openErr)
 	}
 	t.Cleanup(func() { database.Close() })
+	// store 是测试数据库上的仓储聚合，用于写入种子用户。
 	store := db.NewStore(database, dialect)
 	if // ok、err 是用户创建结果。
 	ok, err := store.Users.Create(ctx, "market-owner", "market@example.com", "pw"); err != nil || !ok {
 		t.Fatalf("创建用户失败: ok=%v err=%v", ok, err)
 	}
+	// user、err 是种子用户的读取结果与读取失败原因。
 	user, err := store.Users.GetByUsername(ctx, "market-owner")
 	if err != nil || user == nil {
 		t.Fatalf("读取用户失败: %v", err)
 	}
+	// settingsRepository 是被测的市场设置适配器。
 	settingsRepository := NewMarketSettingsRepository(db.NewMarketSettingsStore(database, dialect))
+	// candidateRepository 是被测的市场候选适配器。
 	candidateRepository := NewMarketCandidateRepository(db.NewMarketCandidateStore(database, dialect))
 	return settingsRepository, candidateRepository, user.ID
 }
 
 // TestMarketRepositoryConvertsSettingsRoundTrip 验证应用模型与持久化模型互转不丢字段。
 func TestMarketRepositoryConvertsSettingsRoundTrip(t *testing.T) {
+	// repository、userID 是设置适配器与该用户主键；商品侧返回值本用例不用。
 	repository, _, userID := newMarketRepositoryFixture(t)
 	// ctx 只用于当前测试的仓储调用。
 	ctx := context.Background()
@@ -47,6 +53,7 @@ func TestMarketRepositoryConvertsSettingsRoundTrip(t *testing.T) {
 		DigestTime: "09:30", FeeRateBP: 160, RefundRateBP: 500,
 		BargainRateBP: 800, TargetDiscountBP: 9500,
 	}
+	// err 是写入设置失败的原因。
 	if err := repository.Upsert(ctx, settings); err != nil {
 		t.Fatalf("写入设置失败: %v", err)
 	}
@@ -73,6 +80,7 @@ func TestMarketRepositoryConvertsSettingsRoundTrip(t *testing.T) {
 
 // TestMarketRepositoryMapsNotFound 验证持久化未找到被映射为应用层具名错误。
 func TestMarketRepositoryMapsNotFound(t *testing.T) {
+	// repository、userID 是候选适配器与该用户主键；设置侧返回值本用例不用。
 	_, repository, userID := newMarketRepositoryFixture(t)
 	// _, err 是读取不存在候选的错误。
 	_, err := repository.Get(context.Background(), userID, 999)

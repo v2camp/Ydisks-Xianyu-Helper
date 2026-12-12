@@ -68,6 +68,7 @@ func DetectRiskFlags(title, description string, priceCents int64) []RiskFlag {
 
 // containsAnyKeyword 判断文本是否包含任一关键词。
 func containsAnyKeyword(text string, keywords []string) bool {
+	// keyword 是当前参与匹配的风险关键词。
 	for _, keyword := range keywords {
 		if strings.Contains(text, keyword) {
 			return true

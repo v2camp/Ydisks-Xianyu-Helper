@@ -42,11 +42,13 @@ type Cluster struct {
 func NormalizeTitle(raw string) string {
 	// lower 是转小写后的标题。
 	lower := strings.ToLower(raw)
+	// word 是当前待剔除的营销噪音词。
 	for _, word := range titleNoiseWords {
 		lower = strings.ReplaceAll(lower, word, " ")
 	}
 	// builder 收集保留字符；其余字符统一变成空格便于分词。
 	var builder strings.Builder
+	// r 是当前遍历到的标题字符。
 	for _, r := range lower {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			builder.WriteRune(r)
@@ -69,13 +71,16 @@ func TitleFingerprint(normalized string) string {
 func TokenSimilarity(a, b string) float64 {
 	// setA、setB 是两个标题的字符集合，忽略空格。
 	setA := titleRuneSet(a)
+	// setB 是第二个标题的字符集合，忽略空格。
 	setB := titleRuneSet(b)
 	if len(setA) == 0 || len(setB) == 0 {
 		return 0
 	}
 	// intersection 是两个集合的交集大小。
 	intersection := 0
+	// r 是第一个集合中的当前字符。
 	for r := range setA {
+		// ok 指示该字符是否同时出现在第二个集合中。
 		if _, ok := setB[r]; ok {
 			intersection++
 		}
@@ -89,6 +94,7 @@ func TokenSimilarity(a, b string) float64 {
 func titleRuneSet(text string) map[rune]struct{} {
 	// set 是字符集合。
 	set := make(map[rune]struct{}, len(text))
+	// r 是当前遍历到的文本字符，空白字符不进入集合。
 	for _, r := range text {
 		if unicode.IsSpace(r) {
 			continue
@@ -119,6 +125,7 @@ func ClusterListings(items []ClusterItem) []Cluster {
 	groups := make([]*clusterGroup, 0, len(items))
 	// index 保存类目、指纹到组下标的映射。
 	index := make(map[string]int, len(items))
+	// item 是当前遍历到的待聚类商品。
 	for _, item := range items {
 		// normalized 是当前商品的归一化标题。
 		normalized := NormalizeTitle(item.Title)
@@ -129,6 +136,7 @@ func ClusterListings(items []ClusterItem) []Cluster {
 		}
 		// key 是初始组键。
 		key := item.CategoryID + "\x00" + fingerprint
+		// position、ok 是命中组的下标与该组是否已存在。
 		if position, ok := index[key]; ok {
 			groups[position].items = append(groups[position].items, item)
 			continue
@@ -141,6 +149,7 @@ func ClusterListings(items []ClusterItem) []Cluster {
 	}
 	// parent 是并查集父指针，用于合并相似组。
 	parent := make([]int, len(groups))
+	// i 是当前待初始化父指针的组下标，初始时每组自成一类。
 	for i := range parent {
 		parent[i] = i
 	}
@@ -154,12 +163,15 @@ func ClusterListings(items []ClusterItem) []Cluster {
 	}
 	// union 合并两个下标所在集合。
 	union := func(a, b int) {
+		// rootA、rootB 是两个下标所在集合的根，根不同才需要合并。
 		rootA, rootB := find(a), find(b)
 		if rootA != rootB {
 			parent[rootB] = rootA
 		}
 	}
+	// i 是当前参与相似度比较的组下标。
 	for i := 0; i < len(groups); i++ {
+		// j 是位于 i 之后、与 i 比较相似度的组下标。
 		for j := i + 1; j < len(groups); j++ {
 			if groups[i].categoryID != groups[j].categoryID {
 				continue
@@ -174,12 +186,15 @@ func ClusterListings(items []ClusterItem) []Cluster {
 	}
 	// merged 是按根归并的簇成员。
 	merged := make(map[int][]int, len(groups))
+	// i 是当前待归并到根所在簇的组下标。
 	for i := range groups {
+		// root 是当前组经并查集压缩后的根下标。
 		root := find(i)
 		merged[root] = append(merged[root], i)
 	}
 	// clusters 是最终结果。
 	clusters := make([]Cluster, 0, len(merged))
+	// members 是一簇内全部初始组的下标。
 	for _, members := range merged {
 		// categoryID 是簇所属类目。
 		categoryID := groups[members[0]].categoryID
@@ -187,6 +202,7 @@ func ClusterListings(items []ClusterItem) []Cluster {
 		minFingerprint := groups[members[0]].fingerprint
 		// clusterItems 是簇内全部商品。
 		clusterItems := make([]ClusterItem, 0, len(members))
+		// member 是簇内当前遍历到的初始组下标。
 		for _, member := range members {
 			clusterItems = append(clusterItems, groups[member].items...)
 			if groups[member].fingerprint < minFingerprint {
@@ -197,6 +213,7 @@ func ClusterListings(items []ClusterItem) []Cluster {
 		prices := make([]int64, 0, len(clusterItems))
 		// itemIDs 是簇内商品标识。
 		itemIDs := make([]string, 0, len(clusterItems))
+		// item 是簇内当前商品，用于收集价格与商品标识。
 		for _, item := range clusterItems {
 			prices = append(prices, item.PriceCents)
 			itemIDs = append(itemIDs, item.ItemID)
@@ -218,6 +235,7 @@ func medianCents(sortedPrices []int64) int64 {
 	if len(sortedPrices) == 0 {
 		return 0
 	}
+	// middle 是有序价格的中点下标，偶数个时取中间两值。
 	middle := len(sortedPrices) / 2
 	if len(sortedPrices)%2 == 1 {
 		return sortedPrices[middle]
