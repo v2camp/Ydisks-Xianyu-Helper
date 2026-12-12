@@ -26,6 +26,9 @@
 | 前端测试 | vitest + tsc | 否 |
 | 真实平台测试 | 真实闲鱼页面 + 真实账号 | **是（显式 opt-in）** |
 
+日常执行入口：Web UI 冒烟用 `make e2e-local`（本机 Chromium + 本地编译 server，零镜像零残留）；
+发布前用 `make e2e-webui` 验证基镜像内的服务端与界面。两者断言相同，差别只在被测对象。
+
 关键证据：
 - `cmd/dbseed/main.go` 注释明确「不会复制真实 Cookie、买家 ID 或卡密内容」，功能测试栈全链路用脱敏数据。
 - 真实平台调用是显式 opt-in：`TEST_XIANYU_LIVE=1` 才运行，见 `internal/xianyu/mtop/account_tasks_live_integration_test.go`。

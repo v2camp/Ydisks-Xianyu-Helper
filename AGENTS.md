@@ -27,7 +27,10 @@ go test ./internal/<包> -run TestName -v -count=1
 - 合并到 main 以本机门禁为准。
 
 ```bash
-# 容器门禁：确需 Chromium 或镜像验证时使用，必须在 worktree 内执行
+# 日常 Web UI 冒烟：本机 Chromium + 本地编译 server，零镜像零残留
+make e2e-local
+
+# 容器门禁：仅发布前或需验证镜像时用，必须在 worktree 内执行
 sh scripts/compose-functional.sh build seed-sqlite
 sh scripts/compose-functional.sh build webui-e2e-test
 sh scripts/compose-functional.sh run --rm webui-e2e-test
@@ -60,7 +63,7 @@ Go 1.26 · golangci-lint v2.12.2（与 ci.yml 一致）· React + Vite · SQLite
 
 ### 0.1 构建环境
 
-- 磁盘余量低于 10Gi 时禁止启动 compose。
+- 磁盘余量低于 10Gi 时禁止启动 compose；先用 make docker-gc 回收。
 - 部署镜像必须走 Dockerfile.debian13 的容器构建，本机 macOS 产物不进镜像。
 - 需要 PostgreSQL 实测时用本机已运行实例加 TEST_POSTGRES_URL。
 - 禁止为门禁启动数据库容器。
@@ -289,11 +292,13 @@ go test -count=1 -covermode=set -coverprofile=/tmp/cover-core.out \
 
 ### 2.5 UI 动线门禁
 
-- 真实 Chromium 打开 Web UI 的冒烟由 webui-e2e-test 门禁兜底。
-- e2e 断言 React 挂载、路由停留且无控制台错误，不能只校验 HTTP 状态。
-- 涉及前端路由、页面渲染或触发类型删改时，必须跑该门禁。
-- 跑之前必须重建基镜像，否则得到假绿。
-- 被测服务端与界面都烘焙在基镜像里，不取当前工作树。
+- 断言 React 挂载、路由停留且无控制台错误，不能只校验 HTTP 状态。
+- 涉及前端路由、页面渲染或触发类型删改时必须跑，按场景二选一。
+- 日常用 make e2e-local：本机 Chromium 加本地编译 server，零镜像零残留。
+- 发布前用 make e2e-webui：验证基镜像内的服务端与界面。
+- e2e-local 复用仓库产物，REBUILD=1 才重建；两者断言完全相同。
+- 只有 e2e-webui 覆盖「镜像可构建」与「镜像内二进制」，它必须重建基镜像。
+- 容器镜像用 make docker-gc 回收，rollback 只留最近 2 个。
 
 ### 2.6 Docker 项目名安全
 

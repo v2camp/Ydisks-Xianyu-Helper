@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# 用途：本机开发/测试环境防护检查（只读），防止误触达真实主号数据。
+# 用途：本机开发/测试环境防护检查（只读），防止误触达真实主号数据、防止磁盘打满。
 # 检查项：1) TEST_XIANYU_LIVE 未被意外开启为 "1"；
 #         2) DATABASE_URL 未误指向 data/ 目录下的真实主号 SQLite 数据文件；
-#         3) data/ 与 browser_data/ 目录未残留真实凭证特征文件（Cookie/登录数据库、含 token 的日志）。
-#         4) 部署工作区根目录的 Docker 项目名陷阱提示（只读提示，不调用 docker）。
+#         3) data/ 与 browser_data/ 目录未残留真实凭证特征文件（Cookie/登录数据库、含 token 的日志）；
+#         4) 磁盘余量不低于 10Gi（AGENTS.md §0.1），不足时提示用 make docker-gc 回收；
+#         5) 部署工作区根目录的 Docker 项目名陷阱提示（只读提示，不调用 docker）。
 # 行为：全部通过返回 0；任一违反打印告警并返回非零。全程只读，不写文件、不调用 docker。
 # 约定：不打印任何 Cookie/Token 明文，凭证相关内容只报「存在/不存在」。
 # 用法：bash scripts/guard-local-dev-env.sh
@@ -124,6 +125,31 @@ if [ -d "$browser_dir" ]; then
 else
     printf '[OK] browser_data/ 目录不存在\n'
 fi
+
+# ---- 检查四：磁盘余量门禁 ----
+# 依据 AGENTS.md §0.1：磁盘余量低于 10Gi 时禁止启动 compose。
+# 磁盘打满会同时让迁移、镜像构建与测试随机失败，事后极难定位，因此提前拦截。
+# 检查的是数据卷所在分区（macOS 上 Docker 镜像与构建缓存都记在这里），
+# 而不是只读的系统卷，否则永远显示充足。
+min_avail_kb=10485760
+# 数据卷挂载点：macOS 为 /System/Volumes/Data，其他平台直接看仓库所在分区。
+data_mount="/System/Volumes/Data"
+[ -d "$data_mount" ] || data_mount="$REPO_ROOT"
+# available 是目标分区的可用空间（KB）；df 失败时保持空值走「无法判定」分支。
+available="$(df -k "$data_mount" 2>/dev/null | tail -1 | awk '{print $4}')"
+case "$available" in
+    ''|*[!0-9]*)
+        printf '[WARN] 无法读取磁盘余量，跳过该项\n'
+        ;;
+    *)
+        available_gi=$((available / 1024 / 1024))
+        if [ "$available" -lt "$min_avail_kb" ]; then
+            report_violation "磁盘余量仅 ${available_gi}Gi，低于 10Gi 门禁：先执行 make docker-gc 回收（仅跑单测可忽略此项）"
+        else
+            printf '[OK] 磁盘余量 %sGi\n' "$available_gi"
+        fi
+        ;;
+esac
 
 # ---- Docker 项目名护栏（只读、不调用 docker）----
 # 背景：部署根目录的 .env 设置 COMPOSE_PROJECT_NAME=ydisks-xianyu-helper，而 Compose 的项目名
