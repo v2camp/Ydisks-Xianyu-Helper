@@ -182,11 +182,33 @@ func (a *AIReplierImpl) ExportPromptSnapshot(ctx context.Context, m ChatMessage)
 	if err != nil {
 		snap.Warnings = append(snap.Warnings, "读取语料配置失败: "+err.Error())
 	}
+	// 知识段与生产同源：命中知识条目时只用条目，未命中才回落旧 FAQ，清单段独立追加。
+	// 快照必须复刻这一选择，否则会显示一条生产已不再走的路，误导排查与评测。
+	// knowledgeSections 是与 Reply 一致的分段候选。
+	var knowledgeSections []string
 	if knowledge != nil {
-		snap.KnowledgeContext = knowledge.buildKnowledgeContext(m.Text, live)
+		knowledgeSections = append(knowledgeSections, knowledge.buildFactContext(live))
 	}
-	if snap.KnowledgeContext != "" {
-		systemPrompt += "\n\n" + snap.KnowledgeContext
+	// entryCtx、entryHit 是知识条目注入段与是否命中；命中即视为唯一知识源。
+	entryCtx, entryHit := a.knowledgeEntryPromptWithHit(ctx, m)
+	if entryHit {
+		knowledgeSections = append(knowledgeSections, strings.TrimPrefix(entryCtx, "\n\n"))
+	} else if knowledge != nil {
+		knowledgeSections = append(knowledgeSections, knowledge.buildFAQContext(m.Text))
+	}
+	if knowledge != nil {
+		knowledgeSections = append(knowledgeSections, knowledge.buildCatalogContext(live))
+	}
+	// section 是当前待追加的知识段；拼接结果同时写入快照供评测比对。
+	for _, section := range knowledgeSections {
+		if strings.TrimSpace(section) == "" {
+			continue
+		}
+		if snap.KnowledgeContext != "" {
+			snap.KnowledgeContext += "\n\n"
+		}
+		snap.KnowledgeContext += section
+		systemPrompt += "\n\n" + section
 	}
 	// 发货方式回答约束始终注入，与生产一致，防止模型声称全店统一渠道。
 	systemPrompt += "\n\n" + deliveryAnswerConstraint

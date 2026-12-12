@@ -399,7 +399,24 @@ func (k *aiKnowledgeConfig) matchedFAQ(text string, limit int) []aiFAQItem {
 // 段落顺序上发货推断固定置于最前：它是该商品的确定结论，必须早于并压过知识库里的
 // 通用发货话术，否则模型会复述「以商品详情为准」的回避回答。
 func (k *aiKnowledgeConfig) buildKnowledgeContext(text string, live liveKnowledge) string {
-	// parts 是知识上下文的段落列表。
+	// 段序与拆分前完全一致：确定事实 → 旧 FAQ → 在售清单 → 库存摘要。
+	// 该组合保留给快照与测试复用；生产注入走 buildFactContext/FAQContext 的分段拼装。
+	sections := []string{k.buildFactContext(live), k.buildFAQContext(text), k.buildCatalogContext(live)}
+	// parts 是非空段落列表。
+	parts := make([]string, 0, len(sections))
+	// section 是当前分段文本。
+	for _, section := range sections {
+		if strings.TrimSpace(section) != "" {
+			parts = append(parts, section)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// buildFactContext 拼装该商品的确定事实段（发货推断、货品档案、规格、运费、订单履约）。
+// 这些是商品级结论，必须早于并压过知识库里的通用话术；不随知识来源切换而变化。
+func (k *aiKnowledgeConfig) buildFactContext(live liveKnowledge) string {
+	// parts 是确定事实段列表。
 	var parts []string
 	// 发货推断仅在有线索时注入，且固定排在所有知识段之前。
 	if live.DeliveryHint != "" {
@@ -421,18 +438,31 @@ func (k *aiKnowledgeConfig) buildKnowledgeContext(text string, live liveKnowledg
 	if live.OrderFact != "" {
 		parts = append(parts, orderFactInstruction+"：\n"+live.OrderFact)
 	}
+	return strings.Join(parts, "\n\n")
+}
+
+// buildFAQContext 把命中的旧语料 FAQ 拼成注入段；兼容期专用。
+// 生产仅在知识条目未命中任何条目时调用它，保证同一问题不会出现两段互相覆盖的答案。
+func (k *aiKnowledgeConfig) buildFAQContext(text string) string {
 	// faqHits 是当前文本命中的 FAQ 条目。
 	faqHits := k.matchedFAQ(text, 3)
-	if len(faqHits) > 0 {
-		// lines 是 FAQ 知识的逐行格式。
-		lines := make([]string, 0, len(faqHits))
-		// item 表示当前遍历到的 FAQ 条目。
-		for _, item := range faqHits {
-			lines = append(lines, "- "+strings.TrimSpace(item.Answer))
-		}
-		parts = append(parts, "店铺知识（回答买家问题时必须以此为据）：\n"+strings.Join(lines, "\n"))
+	if len(faqHits) == 0 {
+		return ""
 	}
-	// 动态在售列表优先；为空时回落手工 catalog 兼容历史配置。
+	// lines 是 FAQ 知识的逐行格式。
+	lines := make([]string, 0, len(faqHits))
+	// item 表示当前遍历到的 FAQ 条目。
+	for _, item := range faqHits {
+		lines = append(lines, "- "+strings.TrimSpace(item.Answer))
+	}
+	return "店铺知识（回答买家问题时必须以此为据）：\n" + strings.Join(lines, "\n")
+}
+
+// buildCatalogContext 拼装在售清单与库存摘要。
+// 动态在售列表优先；为空时回落手工 catalog 兼容历史配置。
+func (k *aiKnowledgeConfig) buildCatalogContext(live liveKnowledge) string {
+	// parts 是在售与库存段列表。
+	var parts []string
 	if len(live.CatalogLines) > 0 {
 		parts = append(parts, liveCatalogInstruction+"：\n"+strings.Join(live.CatalogLines, "\n"))
 	} else if len(k.Catalog) > 0 {
