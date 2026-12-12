@@ -299,6 +299,7 @@ go test -count=1 -covermode=set -coverprofile=/tmp/cover-core.out \
 - e2e-local 复用仓库产物，REBUILD=1 才重建；两者断言完全相同。
 - 只有 e2e-webui 覆盖「镜像可构建」与「镜像内二进制」，它必须重建基镜像。
 - 容器镜像用 make docker-gc 回收，rollback 只留最近 2 个。
+- Chromium 缓存在用户级目录，用 make browser-cache 查看；已装时安装幂等跳过。
 
 ### 2.6 Docker 项目名安全
 

@@ -2,8 +2,12 @@
 
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
+# BROWSER_CACHE 是 Playwright Chromium 与 driver 的缓存目录。
+# 固定在用户级缓存：跨 worktree 共享、不进仓库、不被 git clean 波及。
+# 可用 make ... BROWSER_CACHE=/path 覆盖；但禁止指向仓库内部，见 browser-cache 的校验。
+BROWSER_CACHE ?= $(HOME)/Library/Caches/ms-playwright
 
-.PHONY: build build-int build-browser-install build-tray test test-server test-server-race test-multidb test-int vet lint architecture api-generate api-check cover cover-browser cover-frontend tidy frontend frontend-build fmt comments e2e-local e2e-webui docker-gc check
+.PHONY: build build-int build-browser-install build-tray test test-server test-server-race test-multidb test-int vet lint architecture api-generate api-check cover cover-browser cover-frontend tidy frontend frontend-build fmt comments browser-cache e2e-local e2e-webui docker-gc check
 
 ## build: 编译 server（默认，跳过 integration build tag）
 build:
@@ -110,6 +114,19 @@ e2e-webui:
 	sh scripts/compose-functional.sh run --rm webui-e2e-test
 	@echo "[提示] 本次已占用约 5.5GB 镜像与缓存；回收请执行 make docker-gc"
 
+## browser-cache: 显示 Chromium 缓存位置、体积与就绪状态；缓存缺失时提示预装
+## 缓存固定在用户级目录，跨 worktree 共享。Playwright 安装是幂等的：已就绪时约 2 秒返回。
+## 会触发重新下载的三种情况：升级 playwright-go 版本、清空该缓存目录、改 BROWSER_CACHE 指向。
+browser-cache:
+	@case "$(BROWSER_CACHE)" in "$(CURDIR)"|"$(CURDIR)"/*) echo "[FAIL] BROWSER_CACHE 指向仓库内部：会污染工作区并导致重复下载"; exit 1;; esac
+	@printf '缓存目录: %s\n' "$(BROWSER_CACHE)"
+	@if [ -d "$(BROWSER_CACHE)" ]; then \
+		printf '已用体积: %s\n' "$$(du -sh "$(BROWSER_CACHE)" 2>/dev/null | cut -f1)"; \
+		printf '已装内容: %s\n' "$$(ls "$(BROWSER_CACHE)" 2>/dev/null | tr '\n' ' ')"; \
+	else \
+		printf '状态: 未安装，首次执行 make e2e-local 会下载约 171MiB\n'; \
+	fi
+
 ## e2e-local: 日常开发默认用：本机 Chromium + 本地编译 server，零镜像、零残留
 ## 断言与 e2e-webui 完全相同（登录、12 个路由、抽屉流转、权限门禁、控制台错误）。
 ## 唯一不覆盖的是「镜像可构建」与「镜像内二进制」，那两项归 e2e-webui 与 CI。
@@ -118,13 +135,14 @@ e2e-webui:
 ## 首次运行会下载 Playwright driver 与 Chromium（约 300MB）；已装则幂等跳过。
 ## 安装必须前置：测试内初始化预算仅 45 秒，容纳不下首次下载。
 e2e-local:
+	@case "$(BROWSER_CACHE)" in "$(CURDIR)"|"$(CURDIR)"/*) echo "[FAIL] BROWSER_CACHE 指向仓库内部：会污染工作区并导致重复下载"; exit 1;; esac
 	@if [ "$(REBUILD)" != "1" ]; then \
 		git diff --quiet -- frontend/ || { echo "[FAIL] frontend/ 有未提交改动：产物可能过期，先提交或改用 REBUILD=1"; exit 1; }; \
 	fi
 	@if [ "$(REBUILD)" = "1" ]; then npm --prefix frontend run build; fi
-	$(GO) run ./cmd/browser-install
+	PLAYWRIGHT_BROWSERS_PATH="$(BROWSER_CACHE)" $(GO) run ./cmd/browser-install
 	$(GO) build -o /tmp/xianyu-server-e2e ./cmd/server
-	RUN_WEBUI_E2E=1 E2E_SERVER_BIN=/tmp/xianyu-server-e2e $(GO) test ./internal/browser -run TestWebUISmokeAdminFlow -v -count=1
+	RUN_WEBUI_E2E=1 E2E_SERVER_BIN=/tmp/xianyu-server-e2e PLAYWRIGHT_BROWSERS_PATH="$(BROWSER_CACHE)" $(GO) test ./internal/browser -run TestWebUISmokeAdminFlow -v -count=1
 
 ## docker-gc: 回收本机 Docker 磁盘；只动 rollback 镜像与构建缓存，不碰运行中容器与生产镜像
 ## 默认保留最近 2 个 rollback 镜像；KEEP=N 调整保留数，DRY_RUN=1 只打印不删除。
