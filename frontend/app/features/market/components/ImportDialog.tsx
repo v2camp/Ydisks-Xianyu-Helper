@@ -1,5 +1,5 @@
 import { Upload, X } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { MarketImportItem } from '../models';
 
 // ImportDialogProps 描述链接导入弹窗所需的状态与动作。
@@ -28,6 +28,9 @@ const parseLinks = (text: string): string[] => text
 const ImportDialog: React.FC<ImportDialogProps> = ({ open, importing, results, error, onSubmit, onClose }) => {
   // text 是用户粘贴的多行链接。
   const [text, setText] = useState('');
+  useEffect(/* 每次打开弹窗时清空上一次输入的链接。 */ () => {
+    if (open) setText('');
+  }, [open]);
   if (!open) return null;
   // links 是待提交的链接列表。
   const links = parseLinks(text);
@@ -67,7 +70,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, importing, results, e
         {error && <p className="mt-3 rounded-2xl bg-danger-50 px-4 py-3 text-sm text-danger-700">{error}</p>}
 
         {results.length > 0 && (
-          <div className="mt-4 max-h-56 overflow-y-auto rounded-2xl border border-slate-200">
+          <div className="mt-4 max-h-56 overflow-y-auto rounded-2xl border border-slate-200" aria-live="polite">
             {results.map(/* 单条导入结果 */ (item, index) => (
               <div key={`${item.link}-${index}`} className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-2 text-sm last:border-b-0">
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-500">{item.link}</span>

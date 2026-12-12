@@ -21,8 +21,8 @@ export interface MarketCandidatesState {
   actionError: string;
   // reload 按当前过滤条件刷新列表，并丢弃过期响应。
   reload: () => Promise<void>;
-  // updateStatus 更新单条候选状态，成功后只改本地行。
-  updateStatus: (candidate: MarketCandidate, status: MarketCandidateStatus) => Promise<void>;
+  // updateStatus 更新单条候选状态，成功后只改本地行；返回是否成功。
+  updateStatus: (candidate: MarketCandidate, status: MarketCandidateStatus) => Promise<boolean>;
 }
 
 // useMarketCandidates 管理候选列表的首次加载、过滤刷新与人工状态更新。
@@ -78,16 +78,18 @@ export const useMarketCandidates = (status: MarketCandidateStatus | '', minScore
   }, [reload]);
 
   // updateStatus 更新单条候选的人工状态。
-  const updateStatus = useCallback(/* 状态更新回调只改本地对应行。 */ async (candidate: MarketCandidate, nextStatus: MarketCandidateStatus) => {
+  const updateStatus = useCallback(/* 状态更新回调只改本地对应行。 */ async (candidate: MarketCandidate, nextStatus: MarketCandidateStatus): Promise<boolean> => {
     setActionError('');
     try {
       await updateMarketCandidate(candidate.id, nextStatus, candidate.note);
       setCandidates(previous /* previous 是更新前的候选列表。 */ => previous.map(/* 单条候选更新 */ row => (
         row.id === candidate.id ? { ...row, status: nextStatus } : row
       )));
+      return true;
     } catch (updateError /* 状态更新错误 */) {
       console.error('更新选品候选失败:', updateError);
       setActionError(marketErrorText(updateError));
+      return false;
     }
   }, []);
 

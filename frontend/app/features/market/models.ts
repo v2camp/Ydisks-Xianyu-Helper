@@ -38,6 +38,8 @@ export interface MarketCandidate {
   priceCents: number;
   // marketMedianCents 是同款市场中位价，单位分；0 表示样本不足。
   marketMedianCents: number;
+  // clusterSize 是同款簇内商品数，小于 3 表示样本不足。
+  clusterSize: number;
   // score 是机会分。
   score: number;
   // breakdown 是机会分拆解。
@@ -200,8 +202,9 @@ export const formatMarketCents = (cents: number): string => `¥${(cents / 100).t
 // formatMarketBp 把基点格式化为百分比文本，用于费率与 ROI。
 export const formatMarketBp = (bp: number): string => `${(bp / 100).toFixed(2)}%`;
 
-// isSampleInsufficient 判断候选是否缺少有效市场价参考。
-export const isSampleInsufficient = (candidate: MarketCandidate): boolean => candidate.marketMedianCents <= 0;
+// isSampleInsufficient 判断候选是否缺少有效市场价参考：簇规模小于 3 即样本不足。
+// 后端在样本不足时已把价差得分与利润测算置 0，界面据此统一显示不可用而不是 0 元。
+export const isSampleInsufficient = (candidate: MarketCandidate): boolean => candidate.clusterSize < 3;
 
 // marketErrorMessage 把服务端稳定错误码映射为可读中文提示。
 export const marketErrorMessage = (code: string): string => {
@@ -210,10 +213,17 @@ export const marketErrorMessage = (code: string): string => {
     case 'market_source_account_not_owned': return '采集账号不属于当前用户，请重新绑定。';
     case 'market_credential_unavailable': return '采集账号凭证不可用，请重新登录该账号。';
     case 'market_daily_budget_exceeded': return '今日采集请求预算已用尽，请明天再试或调高预算。';
+    case 'market_disabled': return '市场采集总开关已关闭，请先在市场设置中启用。';
+    case 'market_blocked': return '市场采集处于熔断冷却期，请稍后再试。';
     case 'market_import_limit': return '单次最多导入 20 条链接。';
     case 'invalid_link': return '链接格式无效，请粘贴商品链接或纯数字商品 ID。';
+    case 'session_expired': return '采集账号会话已失效，请重新登录该账号。';
+    case 'risk_verification': return '平台要求风控验证，请先完成验证再导入。';
     case 'market_settings_invalid': return '设置参数超出允许范围，请检查费率与日预算。';
     case 'market_candidate_not_found': return '候选不存在或已被清理。';
+    case 'market_query_invalid': return '筛选参数无效，请检查状态与最低分。';
+    case 'market_candidate_id_invalid': return '候选标识无效。';
+    case 'market_request_invalid': return '请求格式无效，请刷新页面后重试。';
     default: return '请求失败，请稍后重试。';
   }
 };

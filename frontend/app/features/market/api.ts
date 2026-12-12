@@ -57,6 +57,7 @@ const normalizeCandidate = (raw: any): MarketCandidate => ({
   title: String(raw?.title ?? ''),
   priceCents: Number(raw?.price_cents) || 0,
   marketMedianCents: Number(raw?.market_median_cents) || 0,
+  clusterSize: Number(raw?.cluster_size) || 0,
   score: Number(raw?.score) || 0,
   breakdown: normalizeBreakdown(raw?.score_breakdown),
   estRevenueCents: Number(raw?.est_revenue_cents) || 0,
@@ -118,14 +119,14 @@ export const listMarketCandidates = async (
   const res = await runContractRequest(/* signal 控制候选列表请求的取消。 */ signal => contractClient.GET('/api/v1/market/candidates', {
     params: {
       query: {
-        status: (query.status || undefined) as never,
+        status: query.status || undefined,
         min_score: query.minScore || undefined,
         page: query.page || undefined,
         page_size: query.pageSize || undefined,
       },
     },
     signal,
-  }), options) as any;
+  }), options);
   // candidates 是归一后的候选列表。
   const candidates = Array.isArray(res?.candidates)
     ? res.candidates.map(/* 单条候选响应 */ (item: unknown) => normalizeCandidate(item))
@@ -144,7 +145,7 @@ export const getMarketCandidate = async (id: number, options?: RequestControlOpt
   const res = await runContractRequest(/* signal 控制候选详情请求的取消。 */ signal => contractClient.GET('/api/v1/market/candidates/{candidate_id}', {
     params: { path: { candidate_id: id } },
     signal,
-  }), options) as any;
+  }), options);
   // peers 是同簇候选列表。
   const peers = Array.isArray(res?.peers) ? res.peers.map(/* 单条同簇候选 */ (item: unknown) => normalizeCandidate(item)) : [];
   return { candidate: normalizeCandidate(res?.candidate), peers };
@@ -196,20 +197,20 @@ export const importMarketLinks = async (links: string[], options?: RequestContro
   const res = await runContractRequest(/* signal 控制导入请求的取消。 */ signal => contractClient.POST('/api/v1/market/import', {
     body: { links },
     signal,
-  }), options) as any;
+  }), options);
   return Array.isArray(res?.results) ? res.results.map(/* 单条导入结果 */ (item: unknown) => normalizeImportItem(item)) : [];
 };
 
 // scanMarket 刷新已导入商品的过期详情并返回计数。
 export const scanMarket = async (options?: RequestControlOptions): Promise<MarketScanResult> => {
   // res 是刷新结果原始响应。
-  const res = await runContractRequest(/* signal 控制刷新请求的取消。 */ signal => contractClient.POST('/api/v1/market/scan', { signal }), options) as any;
+  const res = await runContractRequest(/* signal 控制刷新请求的取消。 */ signal => contractClient.POST('/api/v1/market/scan', { signal }), options);
   return { refreshed: Number(res?.refreshed) || 0, failed: Number(res?.failed) || 0 };
 };
 
 // listMarketScanRuns 读取最近的采集运行记录。
 export const listMarketScanRuns = async (options?: RequestControlOptions): Promise<MarketScanRun[]> => {
   // res 是运行记录原始响应。
-  const res = await runContractRequest(/* signal 控制运行记录请求的取消。 */ signal => contractClient.GET('/api/v1/market/scan-runs', { signal }), options) as any;
+  const res = await runContractRequest(/* signal 控制运行记录请求的取消。 */ signal => contractClient.GET('/api/v1/market/scan-runs', { signal }), options);
   return Array.isArray(res?.runs) ? res.runs.map(/* 单条运行记录 */ (item: unknown) => normalizeScanRun(item)) : [];
 };

@@ -63,8 +63,14 @@ const CandidateTable: React.FC<CandidateTableProps> = ({ candidates, onOpen, onU
                 <p className="text-lg font-black text-slate-900">{candidate.score}</p>
               </td>
               <td className="px-4 py-4">
-                <p className="font-mono text-slate-900">{formatMarketCents(candidate.estMarginCents)}</p>
-                <p className="mt-1 text-xs text-slate-500">ROI {formatMarketBp(candidate.estRoiBp)}</p>
+                {isSampleInsufficient(candidate) ? (
+                  <p className="text-xs text-slate-500">样本不足</p>
+                ) : (
+                  <>
+                    <p className="font-mono text-slate-900">{formatMarketCents(candidate.estMarginCents)}</p>
+                    <p className="mt-1 text-xs text-slate-500">ROI {formatMarketBp(candidate.estRoiBp)}</p>
+                  </>
+                )}
               </td>
               <td className="px-4 py-4">
                 {candidate.riskFlags.length === 0 ? (

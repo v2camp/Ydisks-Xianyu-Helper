@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Market from './Market';
 import type { MarketCandidate } from '../models';
+import { getMarketCandidate, scanMarket } from '../api';
 
 // candidateFixture 是页面渲染使用的候选对象。
 const candidateFixture: MarketCandidate = {
   id: 1, listingId: 2, itemId: '123456', title: '课程资料合集', priceCents: 9900,
-  marketMedianCents: 12000, score: 42,
+  marketMedianCents: 12000, clusterSize: 3, score: 42,
   breakdown: {
     priceGap: 8, velocity: 0, freshness: 0, sellerQuality: 4,
     contentQuality: 3, crowdingPenalty: 1, riskPenalty: 0, total: 42,
@@ -27,7 +28,7 @@ const submitImportMock = vi.fn();
 
 vi.mock('../hooks', /* marketHooksMockFactory 提供页面所需的固定 Hook 状态。 */ () => ({
   useMarketCandidates: /* 候选 Hook 替身返回两条固定候选 */ () => ({
-    candidates: [candidateFixture, { ...candidateFixture, id: 3, itemId: '654321', title: '样本不足商品', marketMedianCents: 0 }],
+    candidates: [candidateFixture, { ...candidateFixture, id: 3, itemId: '654321', title: '样本不足商品', marketMedianCents: 0, clusterSize: 1 }],
     total: 2, loading: false, error: '', actionError: '',
     reload: reloadMock,
     updateStatus: updateStatusMock,
@@ -74,7 +75,7 @@ describe('Market 页面', /* 当前测试组验证选品页渲染与关键交互
     expect(screen.getByText(/热度为代理指标，不等于成交/)).toBeTruthy();
     expect(screen.getByText('课程资料合集')).toBeTruthy();
     expect(screen.getByText('市场 ¥120.00')).toBeTruthy();
-    expect(screen.getByText('样本不足')).toBeTruthy();
+    expect(screen.getAllByText('样本不足').length).toBeGreaterThan(0);
     expect(screen.getByText(/共 2 条/)).toBeTruthy();
   });
 
@@ -97,5 +98,29 @@ describe('Market 页面', /* 当前测试组验证选品页渲染与关键交互
     fireEvent.click(screen.getByText('市场设置'));
     expect(screen.getByRole('dialog', { name: '市场设置' })).toBeTruthy();
     await waitFor(/* 等待设置草稿同步 */ () => expect((screen.getByLabelText('采集账号标识') as HTMLInputElement).value).toBe('acc1'));
+  });
+
+  test('打开候选详情并加载同簇数据', /* 当前回调验证详情动线。 */ async () => {
+    render(<Market />);
+    fireEvent.click(screen.getAllByText('详情')[0]);
+    await waitFor(/* 等待详情抽屉出现 */ () => expect(screen.getByRole('dialog', { name: '候选详情' })).toBeTruthy());
+    expect(vi.mocked(getMarketCandidate)).toHaveBeenCalledWith(1, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(screen.getByText('原文链接')).toBeTruthy();
+  });
+
+  test('刷新失败时展示可读错误', /* 当前回调验证刷新失败提示。 */ async () => {
+    vi.mocked(scanMarket).mockRejectedValueOnce(new Error('平台不可用'));
+    render(<Market />);
+    fireEvent.click(screen.getByText('刷新过期商品'));
+    await waitFor(/* 等待失败提示 */ () => expect(screen.getByText('请求失败，请稍后重试。')).toBeTruthy());
+  });
+
+  test('保存设置成功后关闭抽屉', /* 当前回调验证设置保存成功动线。 */ async () => {
+    saveSettingsMock.mockResolvedValueOnce(true);
+    render(<Market />);
+    fireEvent.click(screen.getByText('市场设置'));
+    fireEvent.click(screen.getByText('保存设置'));
+    await waitFor(/* 等待抽屉关闭 */ () => expect(screen.queryByRole('dialog', { name: '市场设置' })).toBeNull());
+    expect(saveSettingsMock).toHaveBeenCalled();
   });
 });

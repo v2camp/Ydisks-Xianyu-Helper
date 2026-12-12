@@ -38,7 +38,7 @@ const importLinksMock = vi.mocked(importMarketLinks);
 // candidateFixture 是候选 Hook 的完整测试对象。
 const candidateFixture: MarketCandidate = {
   id: 1, listingId: 2, itemId: '123456', title: '课程资料', priceCents: 9900,
-  marketMedianCents: 12000, score: 42,
+  marketMedianCents: 12000, clusterSize: 3, score: 42,
   breakdown: {
     priceGap: 8, velocity: 0, freshness: 0, sellerQuality: 4,
     contentQuality: 3, crowdingPenalty: 1, riskPenalty: 0, total: 42,

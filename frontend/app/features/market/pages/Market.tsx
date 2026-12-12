@@ -65,6 +65,7 @@ const Market: React.FC = () => {
     }
     // controller 允许切换候选时取消上一次详情请求。
     const controller = new AbortController();
+    setDetail(null);
     setDetailLoading(true);
     setDetailError('');
     getMarketCandidate(selectedId, { signal: controller.signal })
@@ -109,9 +110,11 @@ const Market: React.FC = () => {
     }
   };
 
-  // handleUpdateStatus 更新候选状态，并同步详情抽屉里的同一条候选。
+  // handleUpdateStatus 更新候选状态；只有成功时才同步详情抽屉里的同一条候选。
   const handleUpdateStatus = async (candidate: MarketCandidate, nextStatus: MarketCandidateStatus) => {
-    await updateStatus(candidate, nextStatus);
+    // updated 表示服务端是否已确认状态变更。
+    const updated = await updateStatus(candidate, nextStatus);
+    if (!updated) return;
     setDetail(/* previous 是更新前的详情。 */ previous => (
       previous && previous.candidate.id === candidate.id
         ? { ...previous, candidate: { ...previous.candidate, status: nextStatus } }
@@ -178,7 +181,7 @@ const Market: React.FC = () => {
             max={100}
             className="w-24 rounded-xl border border-slate-200 px-3 py-2"
             value={minScore}
-            onChange={/* 处理最低分变更 */ event => setMinScore(Math.max(0, Number(event.target.value) || 0))}
+            onChange={/* 处理最低分变更 */ event => setMinScore(Math.min(100, Math.max(0, Number(event.target.value) || 0)))}
           />
         </label>
         <button type="button" onClick={/* 手动刷新列表 */ () => void reload()} className="ml-auto rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-200">刷新列表</button>

@@ -67,14 +67,25 @@ const CandidateDetailDrawer: React.FC<CandidateDetailDrawerProps> = ({ open, det
           <div className="mt-6 space-y-6">
             <section>
               <h4 className="text-sm font-bold text-slate-900">{detail.candidate.title || '未命名商品'}</h4>
-              <p className="mt-1 font-mono text-xs text-slate-400">{detail.candidate.itemId}</p>
+              <p className="mt-1 font-mono text-xs text-slate-400">
+                {detail.candidate.itemId}
+                {' · '}
+                <a
+                  className="text-brand-600 underline"
+                  href={`https://www.goofish.com/item?id=${detail.candidate.itemId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  原文链接
+                </a>
+              </p>
               <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
                 <p className="rounded-2xl bg-slate-50 px-3 py-2">标价 <span className="font-mono font-bold">{formatMarketCents(detail.candidate.priceCents)}</span></p>
                 <p className="rounded-2xl bg-slate-50 px-3 py-2">
                   市场价 <span className="font-mono font-bold">{isSampleInsufficient(detail.candidate) ? '样本不足' : formatMarketCents(detail.candidate.marketMedianCents)}</span>
                 </p>
-                <p className="rounded-2xl bg-slate-50 px-3 py-2">预估毛利 <span className="font-mono font-bold">{formatMarketCents(detail.candidate.estMarginCents)}</span></p>
-                <p className="rounded-2xl bg-slate-50 px-3 py-2">预估 ROI <span className="font-mono font-bold">{formatMarketBp(detail.candidate.estRoiBp)}</span></p>
+                <p className="rounded-2xl bg-slate-50 px-3 py-2">预估毛利 <span className="font-mono font-bold">{isSampleInsufficient(detail.candidate) ? '样本不足' : formatMarketCents(detail.candidate.estMarginCents)}</span></p>
+                <p className="rounded-2xl bg-slate-50 px-3 py-2">预估 ROI <span className="font-mono font-bold">{isSampleInsufficient(detail.candidate) ? '样本不足' : formatMarketBp(detail.candidate.estRoiBp)}</span></p>
               </div>
               <p className="mt-2 text-xs text-slate-400">利润为估算，不含人工时间与侵权风险。</p>
             </section>
