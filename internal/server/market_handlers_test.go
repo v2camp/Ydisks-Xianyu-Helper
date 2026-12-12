@@ -68,6 +68,29 @@ func TestMarketSettingsUpdateRejectsMissingEnabled(t *testing.T) {
 	}
 }
 
+// TestMarketCandidateUpdateRejectsMissingNote 验证省略 note 的更新被拒绝，避免清空历史备注。
+func TestMarketCandidateUpdateRejectsMissingNote(t *testing.T) {
+	// srv、_、cleanup 分别是测试服务、无需读取的存储和资源释放函数。
+	srv, _, cleanup := newTestServer(t)
+	defer cleanup()
+	// handler 是承载市场路由的真实 chi Router。
+	handler := srv.Router()
+	// sessionCookie 是管理员会话 Cookie。
+	sessionCookie := loginHelper(t, handler)
+	// request 是缺少 note 字段的状态更新请求。
+	request := newMarketJSONRequest(http.MethodPatch, "/api/v1/market/candidates/999999", `{"status":"new"}`, sessionCookie)
+	// recorder 捕获拒绝响应。
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("缺少 note 状态错误: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	// code 是缺少 note 的稳定错误码。
+	if code := marketErrorCode(t, recorder); code != "market_request_invalid" {
+		t.Fatalf("错误码错误: got=%q body=%s", code, recorder.Body.String())
+	}
+}
+
 // TestWriteMarketErrorMapsStableCodes 验证市场应用错误到状态码与错误码的稳定映射。
 func TestWriteMarketErrorMapsStableCodes(t *testing.T) {
 	// scenarios 是应用错误与期望的 HTTP 状态码、错误码。
@@ -262,7 +285,7 @@ func TestMarketRoutesAreRegistered(t *testing.T) {
 		{method: http.MethodGet, path: "/api/v1/market/candidates", wantStatus: http.StatusOK},
 		{method: http.MethodGet, path: "/api/v1/market/candidates/999999", wantStatus: http.StatusNotFound},
 		{method: http.MethodPatch, path: "/api/v1/market/candidates/999999",
-			body: `{"status":"starred"}`, wantStatus: http.StatusNotFound},
+			body: `{"status":"starred","note":""}`, wantStatus: http.StatusNotFound},
 		{method: http.MethodPost, path: "/api/v1/market/import", body: `{"links":["bad-link"]}`, wantStatus: http.StatusOK},
 		{method: http.MethodPost, path: "/api/v1/market/scan", wantStatus: http.StatusOK},
 		{method: http.MethodGet, path: "/api/v1/market/scan-runs", wantStatus: http.StatusOK},

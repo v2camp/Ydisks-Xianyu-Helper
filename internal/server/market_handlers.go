@@ -87,8 +87,12 @@ func (s *Server) updateMarketCandidate(w http.ResponseWriter, r *http.Request) {
 	if !decodeMarketRequest(w, r, &req) {
 		return
 	}
+	if req.Note == nil {
+		writeErrCode(w, http.StatusBadRequest, "market_request_invalid", "请求体缺少 note 字段", "")
+		return
+	}
 	// err 是状态更新失败原因。
-	if err := s.marketCandidatesApplication().UpdateStatus(r.Context(), sess.UserID, candidateID, req.Status, req.Note); err != nil {
+	if err := s.marketCandidatesApplication().UpdateStatus(r.Context(), sess.UserID, candidateID, req.Status, *req.Note); err != nil {
 		writeMarketError(w, err, "更新选品候选失败")
 		return
 	}
