@@ -24,8 +24,6 @@ func TestSyncReviewedOrdersWritesBuyerReview(t *testing.T) {
 	if err := store.Orders.Upsert(ctx, orderID, db.OrderUpsertOpts{CookieID: "cid", OrderStatus: "completed"}); err != nil {
 		t.Fatal(err)
 	}
-	// now 是固定的业务时刻，避开静默窗口并保证评价在 7 天内。
-	now := time.Date(2026, 12, 11, 15, 0, 0, 0, reviewQuietLocation)
 	// client 返回一笔含买家评价时间的订单。
 	client := &fakeAccountTaskClient{pending: []mtop.PendingRateOrder{{
 		TradeID: orderID, BuyerReviewedAt: "2026-12-11 12:38:50",
@@ -37,7 +35,7 @@ func TestSyncReviewedOrdersWritesBuyerReview(t *testing.T) {
 		logger:     slog.Default(),
 	}
 	// written 是本轮回写条数。
-	written, err := coordinator.syncReviewedOrders(ctx, "cid", now)
+	written, err := coordinator.syncReviewedOrders(ctx, "cid")
 	if err != nil {
 		t.Fatalf("补采失败: %v", err)
 	}
@@ -51,19 +49,19 @@ func TestSyncReviewedOrdersWritesBuyerReview(t *testing.T) {
 	}
 }
 
-// TestSyncReviewedOrdersSkipsStaleAndPreservesExisting 验证超 7 天评价与已有标记都不被改写。
-func TestSyncReviewedOrdersSkipsStaleAndPreservesExisting(t *testing.T) {
+// TestSyncReviewedOrdersBackfillsStaleAndRejectsInvalidTime 验证补采不自行裁剪账龄。
+// 求评价规则的 max_age_days 可配成 0（不限制），补采若跳过超龄评价，
+// 这些订单不会被标记，仍会被求评价扫描误催；已标记订单保持原值，非法时间不写回。
+func TestSyncReviewedOrdersBackfillsStaleAndRejectsInvalidTime(t *testing.T) {
 	// store、cleanup 是隔离的自动化测试库及其清理责任。
 	store, cleanup := newAutomationTestStore(t)
 	defer cleanup()
 	// ctx 控制测试生命周期。
 	ctx := context.Background()
-	// now 是固定的业务时刻。
-	now := time.Date(2026, 12, 11, 15, 0, 0, 0, reviewQuietLocation)
-	// stale 与 marked 分别代表超龄评价与已标记订单。
-	stale, marked := "stale-order", "marked-order"
-	// id 遍历本用例需要预置的两个订单。
-	for _, id := range []string{stale, marked} {
+	// stale、marked、invalid 分别是超龄评价、已标记与非法时间的订单。
+	stale, marked, invalid := "stale-order", "marked-order", "invalid-time-order"
+	// id 遍历本用例需要预置的三个订单。
+	for _, id := range []string{stale, marked, invalid} {
 		// err 是写入本地订单的错误。
 		if err := store.Orders.Upsert(ctx, id, db.OrderUpsertOpts{CookieID: "cid", OrderStatus: "completed"}); err != nil {
 			t.Fatal(err)
@@ -75,10 +73,11 @@ func TestSyncReviewedOrdersSkipsStaleAndPreservesExisting(t *testing.T) {
 	}
 	// before 是已标记订单的原始时间。
 	before, _ := store.Orders.Get(ctx, marked)
-	// client 返回一个 8 天前的评价和一个已标记订单的评价。
+	// client 返回 8 天前评价、已标记订单与非法时间三条记录。
 	client := &fakeAccountTaskClient{pending: []mtop.PendingRateOrder{
 		{TradeID: stale, BuyerReviewedAt: "2026-12-03 12:00:00"},
 		{TradeID: marked, BuyerReviewedAt: "2026-12-11 12:00:00"},
+		{TradeID: invalid, BuyerReviewedAt: "not-a-time"},
 	}}
 	// coordinator 使用真实存储与假平台客户端。
 	coordinator := &accountTaskCoordinator{
@@ -86,10 +85,10 @@ func TestSyncReviewedOrdersSkipsStaleAndPreservesExisting(t *testing.T) {
 		client:     func() AccountTaskClient { return client },
 		logger:     slog.Default(),
 	}
-	// written 应为空：超龄跳过、已标记幂等。
-	written, err := coordinator.syncReviewedOrders(ctx, "cid", now)
-	if err != nil || len(written) != 0 {
-		t.Fatalf("超龄与已标记订单不应回写: written=%v err=%v", written, err)
+	// written 只应包含超龄订单：已标记订单幂等跳过，非法时间不写回。
+	written, err := coordinator.syncReviewedOrders(ctx, "cid")
+	if err != nil || len(written) != 1 || written[0] != stale {
+		t.Fatalf("超龄评价应回写且其余跳过: written=%v err=%v", written, err)
 	}
 	// after 是回写后重新读取的已标记订单。
 	after, _ := store.Orders.Get(ctx, marked)
@@ -112,7 +111,7 @@ func TestSyncReviewedOrdersHandlesClientWithoutRateCapability(t *testing.T) {
 		logger:     slog.Default(),
 	}
 	// written 应为空，且不应返回错误。
-	written, err := coordinator.syncReviewedOrders(ctx, "cid", time.Now())
+	written, err := coordinator.syncReviewedOrders(ctx, "cid")
 	if err != nil || len(written) != 0 {
 		t.Fatalf("无补采能力客户端应安全跳过: written=%v err=%v", written, err)
 	}
@@ -134,7 +133,7 @@ func TestSyncReviewedOrdersUsesFlatCredential(t *testing.T) {
 		logger:     slog.Default(),
 	}
 	// err 是补采执行错误。
-	if _, err := coordinator.syncReviewedOrders(ctx, "cid", time.Now()); err != nil {
+	if _, err := coordinator.syncReviewedOrders(ctx, "cid"); err != nil {
 		t.Fatalf("补采失败: %v", err)
 	}
 	if client.pendingCalls == 0 {
@@ -257,5 +256,54 @@ func TestSchedulerDefersGiftTaskWhenDispatchFails(t *testing.T) {
 	}
 	if len(sender.texts) != 0 {
 		t.Fatalf("运行防重键应阻止重复发送，实际发送 %v", sender.texts)
+	}
+}
+
+// TestSchedulerSyncsReviewsAcrossTenants 补采必须覆盖全部租户的规则账号。
+// 按单租户查询会让其他租户的账号失去离线评价补偿，评价赠品永久不派发。
+func TestSchedulerSyncsReviewsAcrossTenants(t *testing.T) {
+	// store、cleanup 是隔离的自动化测试库及其清理责任。
+	store, cleanup := newAutomationTestStore(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// 创建第二个租户，验证补采不依赖固定租户号。
+	if /* createErr 是第二租户创建失败原因。 */ _, createErr := store.Users.Create(ctx, "tenant2", "tenant2@example.com", "pw"); createErr != nil {
+		t.Fatal(createErr)
+	}
+	// tenant2 是刚创建的第二个租户。
+	tenant2, tenantErr := store.Users.GetByUsername(ctx, "tenant2")
+	if tenantErr != nil {
+		t.Fatal(tenantErr)
+	}
+	if /* saveErr 是第二账号写入失败原因。 */ saveErr := store.Cookies.Save(ctx, "cid2", "unb=456; _m_h5_tk=tk_2;", tenant2.ID); saveErr != nil {
+		t.Fatal(saveErr)
+	}
+	// 只给第二个租户配置评价赠品规则，第一个租户的账号不应被误触发。
+	if /* ruleErr 是评价赠品规则创建失败原因。 */ _, ruleErr := store.Automation.Create(ctx, db.AutomationRuleInput{
+		UserID: tenant2.ID, CookieID: "cid2", Name: "评价赠品", TriggerType: TriggerBuyerReviewed, Enabled: true,
+		Actions: []db.AutomationActionInput{{ActionType: ActionSendText, MessageTemplate: "谢谢评价", Enabled: true}},
+	}); ruleErr != nil {
+		t.Fatal(ruleErr)
+	}
+	// 第二租户的本地订单提供赠品发送所需的会话与买家身份。
+	if /* orderErr 是第二租户订单写入失败原因。 */ orderErr := store.Orders.Upsert(ctx, "tenant2-order", db.OrderUpsertOpts{
+		CookieID: "cid2", ItemID: "item", BuyerID: "buyer", ChatID: "chat", OrderStatus: "completed",
+	}); orderErr != nil {
+		t.Fatal(orderErr)
+	}
+	// client 返回第二租户订单的买家评价事实。
+	client := &fakeAccountTaskClient{pending: []mtop.PendingRateOrder{{
+		TradeID: "tenant2-order", BuyerReviewedAt: beijingNow().Format("2006-01-02 15:04:05"),
+	}}}
+	// sender 记录实际发送的赠品文本。
+	sender := &testSender{}
+	// center 使用真实存储与假平台客户端。
+	center := NewWithDependencies(store, testSenderProvider{sender: sender}, nil, CenterDependencies{AccountTaskClient: client})
+	// sched 是本用例调度器。
+	sched := NewScheduler(center)
+	sched.syncReviewedOrders(ctx)
+	if len(sender.texts) != 1 || sender.texts[0] != "谢谢评价" {
+		t.Fatalf("第二租户的评价赠品未被补采派发，实际发送 %v", sender.texts)
 	}
 }

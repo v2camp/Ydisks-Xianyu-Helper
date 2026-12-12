@@ -444,6 +444,10 @@ func (s *Scheduler) pendingShipScanMaxTasksValue() int {
 // reviewSyncInterval 是两次买家评价补采之间的最小间隔。
 const reviewSyncInterval = 5 * time.Minute
 
+// reviewSyncBudget 是单轮评价补采的时间预算。
+// 单账号最多翻 20 页，多账号串行会挤占同一 ticker 的求评价扫描；超预算的账号留给下一轮。
+const reviewSyncBudget = 2 * time.Minute
+
 // syncReviewedOrders 对启用求评价规则的账号补采买家评价，失败只记日志不阻断扫描。
 func (s *Scheduler) syncReviewedOrders(ctx context.Context) {
 	if s == nil || s.center == nil || s.center.store == nil || s.center.store.Automation == nil {
@@ -455,26 +459,34 @@ func (s *Scheduler) syncReviewedOrders(ctx context.Context) {
 		s.reviewSyncMu.Unlock()
 		return
 	}
-	s.lastReviewSync = time.Now()
 	s.reviewSyncMu.Unlock()
-	// rules 读取启用中的自动化规则，按账号去重后逐账号补采。
-	rules, err := s.center.store.Automation.ListForUser(ctx, 1)
+	// triggers 是触发评价补采的规则类型：求评价与评价赠品都需要买家评价事实。
+	triggers := []string{TriggerReviewMissingTimeout, TriggerBuyerReviewed}
+	// entries、err 是全部租户下启用这些规则的账号事实。
+	entries, err := s.center.store.Automation.ListEnabledTriggerAccounts(ctx, triggers)
 	if err != nil {
 		s.center.logger.Warn("读取自动化规则用于补采失败", "err", err)
 		return
 	}
-	// accounts 保存需要补采的账号集合。
+	// 规则读取成功后才开始计时：读取失败不应锁死整个节流窗口。
+	s.reviewSyncMu.Lock()
+	s.lastReviewSync = time.Now()
+	s.reviewSyncMu.Unlock()
+	// accounts 保存需要补采的账号集合，跨租户合并后去重。
 	accounts := map[string]bool{}
-	// rule 遍历启用中的自动化规则，筛出求评价或评价赠品规则的账号。
-	for _, rule := range rules {
-		if rule.Enabled && (rule.TriggerType == TriggerReviewMissingTimeout || rule.TriggerType == TriggerBuyerReviewed) {
-			accounts[rule.CookieID] = true
-		}
+	for _, entry := range entries { // entry 是当前规则的账号与触发类型。
+		accounts[entry.CookieID] = true
 	}
+	// deadline 是本轮补采的时间上限，超过后剩余账号留给下一轮。
+	deadline := time.Now().Add(reviewSyncBudget)
 	// accountID 逐账号补采；单账号失败不影响其他账号。
 	for accountID := range accounts {
+		if time.Now().After(deadline) {
+			s.center.logger.Warn("买家评价补采超出单轮预算，剩余账号留给下一轮", "accounts", len(accounts))
+			break
+		}
 		// written 是该账号本轮真实回写的订单号。
-		written, syncErr := s.center.taskRunner.syncReviewedOrders(ctx, accountID, beijingNow())
+		written, syncErr := s.center.taskRunner.syncReviewedOrders(ctx, accountID)
 		// 必须先派发再处理错误：分页中途失败时 written 已含回写订单，
 		// 这些订单的买家评价标记不会撤销，跳过派发即永久漏发赠品。
 		s.dispatchReviewGiftTasks(ctx, accountID, written)

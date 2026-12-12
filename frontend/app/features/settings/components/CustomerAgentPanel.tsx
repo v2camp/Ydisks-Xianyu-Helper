@@ -67,7 +67,8 @@ const CustomerAgentPanel: React.FC<CustomerAgentPanelProps> = ({ onNavigate }) =
     // controller 用于卸载时取消未完成的请求，避免过期响应写回。
     const controller = new AbortController();
     listAgentSkillSummaries({ signal: controller.signal })
-      .then(/* 当前回调把成功的摘要写入状态。 */ list => {
+      .then(/* 当前回调把成功的摘要写入状态；已取消的请求直接丢弃。 */ list => {
+        if (controller.signal.aborted) return;
         setSkillSummaries(list);
         setSkillLoadFailed(false);
       })

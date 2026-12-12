@@ -199,3 +199,31 @@ func TestCatalogRejectsDuplicateName(t *testing.T) {
 		t.Fatalf("重复名称应失败")
 	}
 }
+
+// TestCatalogCapabilitiesReturnsCopy 验证能力名查询返回副本且未登记动线返回空。
+// 消费方据此计算档位要求，返回内部切片会让外部修改污染只读注册表。
+func TestCatalogCapabilitiesReturnsCopy(t *testing.T) {
+	// capabilities 是测试能力目录。
+	capabilities := testCapabilities(t)
+	// catalog 是登记了一条动线的注册表。
+	catalog, err := NewCatalog(capabilities, Skill{
+		Name: "support.a", Description: "a", Procedure: "p", ConfirmPolicy: ConfirmNone,
+		Capabilities: []string{"order_list"},
+	})
+	if err != nil {
+		t.Fatalf("登记动线失败: %v", err)
+	}
+	// got 是该动线引用的能力名。
+	got := catalog.Capabilities("support.a")
+	if len(got) != 1 || got[0] != "order_list" {
+		t.Fatalf("能力名不符: %v", got)
+	}
+	// 修改返回值不得影响注册表内部状态。
+	got[0] = "tampered"
+	if /* again 是重新读取的能力名列表。 */ again := catalog.Capabilities("support.a"); again[0] != "order_list" {
+		t.Fatalf("返回值必须是副本，实际 %v", again)
+	}
+	if /* missing 是未登记动线的能力名查询结果。 */ missing := catalog.Capabilities("support.missing"); len(missing) != 0 {
+		t.Fatalf("未登记动线应返回空: %v", missing)
+	}
+}

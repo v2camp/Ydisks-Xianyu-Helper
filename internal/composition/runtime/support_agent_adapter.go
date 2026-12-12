@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 
 	"xianyu-go/internal/agent"
 	"xianyu-go/internal/capability"
@@ -18,6 +19,78 @@ import (
 	"xianyu-go/internal/engine"
 	"xianyu-go/internal/skill"
 )
+
+// supportSkillOnce 保证客服动线注册表只构造一次。
+var supportSkillOnce sync.Once
+
+// supportSkillRegistry 是客服工具层与可见性裁剪共用的动线注册表；nil 表示构造失败。
+var supportSkillRegistry *skill.Catalog
+
+// supportSkillCatalog 返回客服内置动线注册表，构造失败时返回 nil。
+// 目录与动线都是代码常量，构造一次即可复用；失败属编程错误，调用方按不含动线降级。
+func supportSkillCatalog() *skill.Catalog {
+	supportSkillOnce.Do(func() {
+		// platform、platformErr 是平台能力目录与构造失败原因。
+		platform, platformErr := capability.PlatformCatalog()
+		if platformErr != nil {
+			return
+		}
+		// catalog、catalogErr 是客服动线注册表与构造失败原因。
+		catalog, catalogErr := skill.NewCatalog(platform, skill.SupportSkills()...)
+		if catalogErr != nil {
+			return
+		}
+		supportSkillRegistry = catalog
+	})
+	return supportSkillRegistry
+}
+
+// visibleSupportSkillNames 返回当前档位可见的客服动线名。
+//
+// 可见性取动线引用能力的最高最低档位：动线正文会指引模型调用这些能力，
+// 档位用不了的能力不应出现在提示词摘要里。实际调用仍由 capability.Evaluate 放行，
+// 本函数只决定 L1/L2 是否披露，不构成权限判定。
+func visibleSupportSkillNames(preset capability.Preset) []string {
+	// skills 是共享客服动线注册表；不可用时无可见动线。
+	skills := supportSkillCatalog()
+	if skills == nil {
+		return nil
+	}
+	// platform、platformErr 是能力目录与构造失败原因。
+	platform, platformErr := capability.PlatformCatalog()
+	if platformErr != nil {
+		return nil
+	}
+	// names 是当前档位可见的动线名。
+	names := make([]string, 0, len(skills.Summaries()))
+	for _, summary := range skills.Summaries() { // summary 是当前动线摘要。
+		// required 是该动线要求的最低档位；ok 表示其引用的能力都对客服可用。
+		required, ok := supportSkillRequiredPreset(platform, skills, summary.Name)
+		if !ok || !preset.Allows(required) {
+			continue
+		}
+		names = append(names, summary.Name)
+	}
+	return names
+}
+
+// supportSkillRequiredPreset 返回动线引用能力的最高最低档位。
+// 任一能力未登记或对客服不可用（MinPreset 为空）时返回 false，该动线不披露。
+func supportSkillRequiredPreset(platform *capability.Catalog, skills *skill.Catalog, name string) (capability.Preset, bool) {
+	// required 是当前累计的最低档位要求，从只读档起步。
+	required := capability.PresetReadonly
+	for _, capName := range skills.Capabilities(name) { // capName 是动线引用的能力名。
+		// spec、ok 是能力声明与登记标志。
+		spec, ok := platform.Lookup(capName)
+		if !ok || !spec.SupportAvailable() {
+			return "", false
+		}
+		if !required.Allows(spec.MinPreset) {
+			required = spec.MinPreset
+		}
+	}
+	return required, true
+}
 
 // supportAgentSessions 按账号解析客服 Agent 的生效配置。
 type supportAgentSessions struct {
@@ -59,8 +132,11 @@ func (s *supportAgentSessions) ResolveSession(ctx context.Context, cookieID stri
 	if configErr != nil {
 		return agent.Session{}, false, fmt.Errorf("读取账号 %s 客服 Agent 配置失败: %w", cookieID, configErr)
 	}
-	// session 是本账号运行 Agent 时的作用域与档位来源。
-	session := agent.Session{UserID: userID, CookieID: cookieID, Preset: effective.Preset}
+	// session 是本账号运行 Agent 时的作用域、档位与可见动线来源。
+	session := agent.Session{
+		UserID: userID, CookieID: cookieID, Preset: effective.Preset,
+		VisibleSkillNames: visibleSupportSkillNames(effective.Preset),
+	}
 	return session, true, nil
 }
 
@@ -160,10 +236,9 @@ func newSupportAgentLoop(ports func() composition.TransportPorts, lifecycleConte
 	// guards 是商品维度底价查询端口；客服改价工具与生成后守卫共用同一口径。
 	guards := newSupportPriceGuard(store, logger)
 	// skills 是客服内置动线注册表；构造失败时降级为不含动线加载，不阻断回复。
-	skills, skillsErr := skill.NewCatalog(catalog, skill.SupportSkills()...)
-	if skillsErr != nil {
-		logger.Error("构造客服动线注册表失败，本次不提供动线加载", "err", skillsErr)
-		skills = nil
+	skills := supportSkillCatalog()
+	if skills == nil {
+		logger.Error("客服动线注册表不可用，本次不提供动线加载")
 	}
 	return agent.NewLoop(agent.NewDefaultModelClient(), agent.NewTools(catalog, orders, items, guards, skills), agent.Budget{}, logger)
 }

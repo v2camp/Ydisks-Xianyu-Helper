@@ -40,7 +40,9 @@ func TestEnginePureHelpersCoverRetryAndNetworkBranches(t *testing.T) {
 	zeroStagger := accountReconnectStagger(account.CookieID)
 	// zeroFailureDelay 保存零失败次数被归一为首次退避后的结果（含账号错峰）。
 	zeroFailureDelay := account.networkRetryDelay()
-	if zeroFailureDelay < 4*time.Second+zeroStagger || zeroFailureDelay >= 6*time.Second+zeroStagger {
+	// zeroBase 保存零失败次数下不含抖动的退避基准；抖动上限是该基准的 30%。
+	zeroBase := 4*time.Second + zeroStagger
+	if zeroFailureDelay < zeroBase || zeroFailureDelay >= zeroBase*13/10 {
 		t.Fatalf("零失败次数退避异常: %v", zeroFailureDelay)
 	}
 	account.runtimeMu.Lock()
@@ -48,7 +50,9 @@ func TestEnginePureHelpersCoverRetryAndNetworkBranches(t *testing.T) {
 	account.runtimeMu.Unlock()
 	// cappedFailureDelay 保存高失败次数被限制到六十秒基准后的结果（含账号错峰）。
 	cappedFailureDelay := account.networkRetryDelay()
-	if cappedFailureDelay < 60*time.Second+zeroStagger || cappedFailureDelay >= 78*time.Second+zeroStagger {
+	// cappedBase 保存高失败次数下不含抖动的六十秒基准（含错峰）；上界必须按同一基准加 30% 抖动。
+	cappedBase := 60*time.Second + zeroStagger
+	if cappedFailureDelay < cappedBase || cappedFailureDelay >= cappedBase*13/10 {
 		t.Fatalf("高失败次数退避异常: %v", cappedFailureDelay)
 	}
 	// emptyUserAccount 保存需要从 Cookie 中回退提取平台用户标识的账号。

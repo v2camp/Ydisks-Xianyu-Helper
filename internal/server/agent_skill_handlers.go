@@ -24,7 +24,7 @@ type agentSkillSummaryListResponse struct {
 // agentSkills 返回客服 Agent 可用动线的 L1 摘要。
 //
 // 只返回名称与用途：流程正文经 skill_load 按需加载，不在配置界面展示，
-// 避免把内部编排细节暴露给任何读取配置的会话。运营动线由运营页自行呈现。
+// 避免把内部编排细节暴露给任何读取配置的会话。运营动线不经本端点返回。
 func (s *Server) agentSkills(w http.ResponseWriter, r *http.Request) {
 	// platform、platformErr 是平台能力目录与构造失败原因。
 	platform, platformErr := capability.PlatformCatalog()

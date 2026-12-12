@@ -1343,3 +1343,50 @@ func TestNullInt64(t *testing.T) {
 		t.Error("nullInt64(5) 应 5")
 	}
 }
+
+// TestAutomation_ListEnabledTriggerAccounts 验证跨租户账号查询只返回启用且匹配触发类型的规则。
+func TestAutomation_ListEnabledTriggerAccounts(t *testing.T) {
+	// s、cleanup 是隔离的测试库及其清理责任。
+	s, cleanup := newTestDB(t)
+	defer cleanup()
+	// ctx 控制测试生命周期。
+	ctx := context.Background()
+	// uid、cid 是测试库内置用户与账号。
+	uid, cid := seedAccount(t, s)
+	// 第二个账号用于验证查询不是只返回单一账号。
+	if /* saveErr 是第二账号写入失败原因。 */ saveErr := s.Cookies.Save(ctx, "cid2", "unb=456; _m_h5_tk=tk_2;", uid); saveErr != nil {
+		t.Fatalf("保存第二账号: %v", saveErr)
+	}
+	// rules 是四条规则：两种目标触发类型、一条停用、一条无关触发类型。
+	rules := []AutomationRuleInput{
+		makeAutomationRule(cid, uid, "", "review_missing_timeout", true, 100),
+		makeAutomationRule("cid2", uid, "", "buyer_reviewed", true, 100),
+		makeAutomationRule(cid, uid, "", "buyer_reviewed", false, 100),
+		makeAutomationRule(cid, uid, "", "order_paid", true, 100),
+	}
+	for _, rule := range rules { // rule 是当前待创建的规则。
+		if /* createErr 是规则创建失败原因。 */ _, createErr := s.Automation.Create(ctx, rule); createErr != nil {
+			t.Fatalf("创建规则: %v", createErr)
+		}
+	}
+	// got、err 是目标触发类型的启用账号查询结果与失败原因。
+	got, err := s.Automation.ListEnabledTriggerAccounts(ctx, []string{"review_missing_timeout", "buyer_reviewed"})
+	if err != nil {
+		t.Fatalf("查询失败: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("应只返回两条启用规则，实际 %+v", got)
+	}
+	// pairs 是查询结果的「账号/触发类型」组合集合。
+	pairs := map[string]bool{}
+	for _, item := range got { // item 是当前账号事实。
+		pairs[item.CookieID+"/"+item.TriggerType] = true
+	}
+	if !pairs[cid+"/review_missing_timeout"] || !pairs["cid2/buyer_reviewed"] {
+		t.Fatalf("跨租户账号缺失: %+v", got)
+	}
+	// 空触发类型不返回任何账号。
+	if empty, emptyErr := s.Automation.ListEnabledTriggerAccounts(ctx, nil); emptyErr != nil || len(empty) != 0 {
+		t.Fatalf("空触发类型应返回空: got=%v err=%v", empty, emptyErr)
+	}
+}

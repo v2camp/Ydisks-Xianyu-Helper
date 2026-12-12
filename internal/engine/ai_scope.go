@@ -341,7 +341,8 @@ func (s *aiScope) decide(text string) (takeover bool, hitIDs []string) {
 			hitIDs = append(hitIDs, intent.id)
 			// priority 是该意图的判定优先级，数值越小越优先。
 			priority := priorityOf(intent.id)
-			if priority < bestPriority {
+			// 同优先级时取更保守的结论：任一意图禁答即禁答，结论不依赖配置顺序。
+			if priority < bestPriority || (priority == bestPriority && !intent.allowAI) {
 				bestPriority = priority
 				bestAllow = intent.allowAI
 				bestHit = true
