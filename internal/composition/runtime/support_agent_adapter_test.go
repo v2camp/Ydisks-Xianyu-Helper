@@ -241,3 +241,46 @@ func TestSupportAgentFactoryReturnsGeneratorWhenDependenciesComplete(t *testing.
 
 // stringPointer 返回指向给定字符串的指针，用于表达「账号级覆盖了档位」。
 func stringPointer(value string) *string { return &value }
+
+// TestSupportAgentSessionsFiltersSkillsByPreset 验证动线可见性按档位裁剪。
+// 议价动线引用改价能力（高级档），只读与标准档都不应看到它；售后动线只需只读能力。
+func TestSupportAgentSessionsFiltersSkillsByPreset(t *testing.T) {
+	// cases 是档位到期望可见动线的映射。
+	cases := []struct {
+		// name 是场景名称。
+		name string
+		// preset 是该场景的账号档位。
+		preset string
+		// want 是期望可见的动线名。
+		want []string
+	}{
+		{name: "只读档只见售后动线", preset: "readonly", want: []string{"support.aftersales"}},
+		{name: "标准档仍缺改价能力", preset: "standard", want: []string{"support.aftersales"}},
+		{name: "高级档可见两条动线", preset: "advanced", want: []string{"support.aftersales", "support.bargain"}},
+	}
+	for _, current := range cases { // current 是当前待验证的档位场景。
+		// repository 是固定档位的配置仓储。
+		repository := &stubAgentConfigRepository{
+			tenantValues: map[string]string{agentadminapp.KeySupportPreset: current.preset},
+			found:        true,
+		}
+		// session、enabled、err 分别是解析结果、端口可用性与失败原因。
+		session, enabled, err := sessionsWithRepository(repository).ResolveSession(context.Background(), "cid-1")
+		if err != nil || !enabled {
+			t.Fatalf("场景[%s]解析失败: enabled=%v err=%v", current.name, enabled, err)
+		}
+		if len(session.VisibleSkillNames) != len(current.want) {
+			t.Fatalf("场景[%s]可见动线数量不符: %v，期望 %v", current.name, session.VisibleSkillNames, current.want)
+		}
+		// visible 是可见动线集合，用于逐项比对。
+		visible := map[string]bool{}
+		for _, name := range session.VisibleSkillNames { // name 是当前可见动线名。
+			visible[name] = true
+		}
+		for _, name := range current.want { // name 是期望可见的动线名。
+			if !visible[name] {
+				t.Fatalf("场景[%s]缺少可见动线 %s，实际 %v", current.name, name, session.VisibleSkillNames)
+			}
+		}
+	}
+}

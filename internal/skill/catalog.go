@@ -79,6 +79,20 @@ func (c *Catalog) Procedure(name string) (string, error) {
 	return skill.Procedure, nil
 }
 
+// Capabilities 返回指定动线引用的能力名副本；未登记时返回 nil。
+// 消费方用它计算动线的档位要求，只读返回副本避免外部修改注册表内部切片。
+func (c *Catalog) Capabilities(name string) []string {
+	if c == nil {
+		return nil
+	}
+	// skill、ok 是命中的动线与命中标志。
+	skill, ok := c.skills[name]
+	if !ok {
+		return nil
+	}
+	return append([]string(nil), skill.Capabilities...)
+}
+
 // CapabilityUnion 返回全部动线引用能力的去重并集，按字典序排列。
 //
 // 消费方用它决定「注册表里的动线需要哪些工具」：动线只有把能力暴露给模型才能真正执行，
