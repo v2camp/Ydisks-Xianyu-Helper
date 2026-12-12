@@ -508,6 +508,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出内部 Agent 可用动线的 L1 摘要 */
+        get: operations["getApiV1AgentSkills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/support/settings": {
         parameters: {
             query?: never;
@@ -2656,6 +2673,16 @@ export interface components {
             value: string;
             label: string;
             description: string;
+        };
+        AgentSkillSummary: {
+            /** @description 动线稳定标识 */
+            name: string;
+            /** @description 一句话用途；不含流程正文 */
+            description: string;
+        };
+        AgentSkillSummaryListResponse: {
+            /** @description 已注册动线的 L1 摘要；流程正文不经本端点返回 */
+            skills: components["schemas"]["AgentSkillSummary"][];
         };
         AgentSupportSettingsResponse: {
             /** @description 当前租户默认档位；取值属于 presets 名单。是否运行客服 Agent 由统一 AI 开关决定，本响应不含开关键 */
@@ -6871,6 +6898,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpAuditResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getApiV1AgentSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillSummaryListResponse"];
                 };
             };
             /** @description 统一错误响应 */

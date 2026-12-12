@@ -22,6 +22,43 @@ func TestOpenAPIAgentSupportResponses(t *testing.T) {
 	// sessionCookie 是管理员会话 Cookie。
 	sessionCookie := loginHelper(t, handler)
 
+	// 未认证读取动线摘要必须返回统一 401 envelope。
+	skillUnauth := httptest.NewRequest(http.MethodGet, "/api/v1/agent/skills", nil)
+	// skillUnauthRecorder 捕获未认证响应。
+	skillUnauthRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(skillUnauthRecorder, skillUnauth)
+	if skillUnauthRecorder.Code != http.StatusUnauthorized {
+		t.Fatalf("未认证读取动线摘要应 401，got %d", skillUnauthRecorder.Code)
+	}
+	assertOpenAPIResponse(t, skillUnauth, skillUnauthRecorder)
+
+	// 认证后可读取动线摘要，响应只含名称与用途。
+	skillReq := httptest.NewRequest(http.MethodGet, "/api/v1/agent/skills", nil)
+	skillReq.AddCookie(sessionCookie)
+	// skillRecorder 捕获动线摘要响应。
+	skillRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(skillRecorder, skillReq)
+	assertOpenAPISuccessResponse(t, skillReq, skillRecorder)
+	// skillRaw 是响应的原始字段集合，用于确认不含流程正文。
+	var skillRaw struct {
+		// Skills 是动线摘要列表。
+		Skills []map[string]json.RawMessage `json:"skills"`
+	}
+	// unmarshalErr 是动线摘要响应的解析失败原因。
+	if unmarshalErr := json.Unmarshal(skillRecorder.Body.Bytes(), &skillRaw); unmarshalErr != nil {
+		t.Fatalf("解析动线摘要响应失败: %v", unmarshalErr)
+	}
+	if len(skillRaw.Skills) == 0 {
+		t.Fatalf("动线摘要不应为空")
+	}
+	// item 是当前摘要条目。
+	for _, item := range skillRaw.Skills {
+		// exists 表示该条目是否错误地带上了流程正文字段。
+		if _, exists := item["procedure"]; exists {
+			t.Fatalf("动线摘要不得返回流程正文: %+v", item)
+		}
+	}
+
 	// 未认证读取默认配置必须返回统一 401 envelope。
 	unauthenticated := httptest.NewRequest(http.MethodGet, "/api/v1/agent/support/settings", nil)
 	// unauthenticatedRecorder 捕获未认证请求的响应。

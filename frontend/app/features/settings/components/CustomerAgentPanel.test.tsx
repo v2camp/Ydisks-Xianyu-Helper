@@ -3,13 +3,14 @@ import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react'
 import { afterEach,beforeEach,describe,expect,test,vi } from 'vitest';
 import CustomerAgentPanel from './CustomerAgentPanel';
 import {
-  getAgentSupportSettings,getSystemSettings,updateAgentSupportSettings,updateSystemSettings,verifySession,
+  getAgentSupportSettings,getSystemSettings,listAgentSkillSummaries,updateAgentSupportSettings,updateSystemSettings,verifySession,
 } from '../api';
 import type { SystemSettings } from '../models';
 
 vi.mock('../api', /* mockSettingsApi 用可断言的替身替换客服 Agent 页依赖的适配层，避免测试触网。 */ () => ({
   getAgentSupportSettings: vi.fn(),
   getSystemSettings: vi.fn(),
+  listAgentSkillSummaries: vi.fn(),
   updateAgentSupportSettings: vi.fn(),
   updateLoginCredentials: vi.fn(),
   updateSystemSettings: vi.fn(),
@@ -24,6 +25,8 @@ const verifySessionMock = vi.mocked(verifySession);
 const updateSettingsMock = vi.mocked(updateSystemSettings);
 // agentSettingsMock 是能力档位读取的替身。
 const agentSettingsMock = vi.mocked(getAgentSupportSettings);
+// skillSummariesMock 是动线摘要读取的替身。
+const skillSummariesMock = vi.mocked(listAgentSkillSummaries);
 // agentSettingsUpdateMock 是能力档位保存的替身。
 const agentSettingsUpdateMock = vi.mocked(updateAgentSupportSettings);
 
@@ -47,6 +50,9 @@ beforeEach(/* 当前回调为每个用例重置适配器替身的默认成功响
     ],
   });
   agentSettingsUpdateMock.mockResolvedValue();
+  skillSummariesMock.mockResolvedValue([
+    { name: 'support.bargain', description: '议价与报价' },
+  ]);
 });
 
 describe('CustomerAgentPanel', /* 当前测试组验证抽屉内配置面板的档位保存与卡片级独立保存。 */ () => {
@@ -58,6 +64,23 @@ describe('CustomerAgentPanel', /* 当前测试组验证抽屉内配置面板的�
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(/* 当前回调等待档位保存请求发出。 */ () => expect(agentSettingsUpdateMock).toHaveBeenCalledWith({ preset: 'advanced' }));
     expect(await screen.findByText('客服 Agent 配置已保存')).toBeTruthy();
+  });
+});
+
+describe('Agent 中心配置归拢', /* 用例组验证技能与动线区块的只读呈现与依赖态。 */ () => {
+  test('展示技能与动线区块与摘要', /* 验证区块标题与摘要条目均出现，且不显示流程正文。 */ async () => {
+    render(<CustomerAgentPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: /能力档位/ }));
+    expect(await screen.findByText('技能与动线')).toBeTruthy();
+    expect(await screen.findByText('support.bargain')).toBeTruthy();
+    expect(await screen.findByText('议价与报价')).toBeTruthy();
+  });
+
+  test('动线读取失败时提示重试而非未配置', /* 验证失败态文案不误报未配置。 */ async () => {
+    skillSummariesMock.mockRejectedValueOnce(new Error('boom'));
+    render(<CustomerAgentPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: /能力档位/ }));
+    expect(await screen.findByText(/动线列表读取失败/)).toBeTruthy();
   });
 });
 

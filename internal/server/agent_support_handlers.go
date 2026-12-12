@@ -63,6 +63,8 @@ func (s *Server) mountVersionedAgentSupportRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(s.Auth.Middleware)
 		r.Use(auth.RequireAuth)
+		// 动线摘要与配置同属客服 Agent 登录组：只返回 L1 元数据，正文按需加载。
+		r.Get("/api/v1/agent/skills", s.agentSkills)
 		r.Get("/api/v1/agent/support/settings", s.agentSupportSettings)
 		r.Put("/api/v1/agent/support/settings", s.updateAgentSupportSettings)
 		r.Get("/api/v1/agent/support/accounts/{cookie_id}", s.agentSupportAccount)

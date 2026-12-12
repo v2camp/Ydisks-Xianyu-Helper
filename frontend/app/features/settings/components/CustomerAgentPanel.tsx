@@ -6,7 +6,8 @@ import {
 import React, { useCallback,useEffect,useState } from 'react';
 import { SaveBar } from '../../../../shared/ui/SaveBar';
 import { pickSettingsKeys } from '../state';
-import type { SystemSettings } from '../api';
+import { listAgentSkillSummaries } from '../api';
+import type { AgentSkillSummary, SystemSettings } from '../api';
 import type { SaveBarState } from '../../../../shared/ui/SaveBar';
 import { useSettings } from '../hooks';
 import { useCustomerAgent } from '../customerAgentHooks';
@@ -56,6 +57,29 @@ const CustomerAgentPanel: React.FC<CustomerAgentPanelProps> = ({ onNavigate }) =
 
   // baseline 是最近一次已加载或已保存的配置快照，用于判断哪张卡被改脏；null 表示尚未取得基准。
   const [baseline, setBaseline] = useState<SystemSettings | null>(null);
+  // skillSummaries 是动线 L1 摘要；null 表示读取中，空数组表示服务端没有动线。
+  const [skillSummaries, setSkillSummaries] = useState<AgentSkillSummary[] | null>(null);
+  // skillLoadFailed 表示动线摘要读取失败；为 true 时展示重试提示而不是「未配置」。
+  const [skillLoadFailed, setSkillLoadFailed] = useState(false);
+
+  // 动线摘要是一次性只读加载：失败不阻断配置面板，只在该区块内提示。
+  useEffect(/* 当前 effect 在挂载时读取动线摘要并在卸载时取消。 */ () => {
+    // controller 用于卸载时取消未完成的请求，避免过期响应写回。
+    const controller = new AbortController();
+    listAgentSkillSummaries({ signal: controller.signal })
+      .then(/* 当前回调把成功的摘要写入状态。 */ list => {
+        setSkillSummaries(list);
+        setSkillLoadFailed(false);
+      })
+      .catch(/* 当前回调在非取消场景记录失败，保留读取态文案。 */ (err: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        void err;
+        setSkillLoadFailed(true);
+      });
+    return /* 当前回调取消在途请求。 */ () => controller.abort();
+  }, []);
   // savingCard 是正在提交的卡片标识；同一时刻只允许一张卡提交，避免并发覆盖。
   const [savingCard, setSavingCard] = useState<ConfigCardID | null>(null);
   // cardResult 是最近一次卡片保存结果；成功提示展示 2 秒后清空。
@@ -252,6 +276,29 @@ const CustomerAgentPanel: React.FC<CustomerAgentPanelProps> = ({ onNavigate }) =
                     这里设置的是租户默认档位。单个卖家账号可在账号列表里单独覆盖，未覆盖的账号按此默认生效。
                     档位与能力内核一一对应，界面不另外维护一份工具清单。
                   </p>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="text-sm font-bold text-gray-800">技能与动线</div>
+                  <p className="text-xs leading-5 text-gray-500">
+                    动线是客服 Agent 可复用的处置流程。这里只列出名称与用途；具体步骤由 Agent 在需要时自行加载，不在界面展示。
+                  </p>
+                  {skillLoadFailed ? (
+                    <p className="text-xs text-warning-700">动线列表读取失败，不影响上方配置，刷新页面可重试。</p>
+                  ) : skillSummaries === null ? (
+                    <p className="text-xs text-gray-500">读取中…</p>
+                  ) : skillSummaries.length === 0 ? (
+                    <p className="text-xs text-gray-500">当前版本未内置动线。</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {skillSummaries.map(/* 当前回调渲染一条动线摘要，只含名称与用途。 */ summary => (
+                        <li key={summary.name} className="rounded-xl border border-gray-200 p-3">
+                          <span className="block text-sm font-medium text-gray-900">{summary.name}</span>
+                          <span className="mt-1 block text-xs leading-5 text-gray-600">{summary.description}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <SaveBar
