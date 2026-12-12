@@ -4,8 +4,14 @@ import { createKnowledgeEntry, deleteKnowledgeEntry, rebuildKnowledgeIndex, upda
 import { emptyKnowledgeEntryDraft, type KnowledgeEntry, type KnowledgeEntryDraft } from '../models';
 import { useKnowledgeEntries } from '../hooks';
 
+/** KnowledgeProps 描述知识库页面的渲染上下文。 */
+export interface KnowledgeProps {
+  /** embedded 表示作为聊天抽屉页签渲染，收紧标题与表单列宽以适配窄容器。 */
+  embedded?: boolean;
+}
+
 // Knowledge 渲染知识库条目的分组列表与编辑表单。
-const Knowledge: React.FC = () => {
+const Knowledge: React.FC<KnowledgeProps> = ({ embedded = false }) => {
   // state 是条目列表 Hook 的状态与刷新动作。
   const { entries, loading, error, reload } = useKnowledgeEntries();
   // draft 是当前编辑草稿；null 表示未在编辑。
@@ -91,12 +97,12 @@ const Knowledge: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col md:flex-row justify-between md:items-end gap-4">
+      <div className={`flex flex-col gap-4 ${embedded ? '' : 'md:flex-row md:justify-between md:items-end'}`}>
         <div>
-          <h2 className="text-4xl font-extrabold text-gray-900 tracking-tight">知识库</h2>
+          <h2 className={`${embedded ? 'text-lg' : 'text-4xl'} font-extrabold text-gray-900 tracking-tight`}>知识库</h2>
           <p className="text-gray-500 mt-2 font-medium">通用政策、个性化回答与沟通 SOP 集中维护，供客服检索注入。</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className={`flex items-center gap-3 ${embedded ? 'flex-wrap' : ''}`}>
           <button onClick={rebuild} className="px-4 py-3 bg-gray-100 hover:bg-gray-200 rounded-2xl font-bold text-gray-700 flex items-center gap-2" >
             <RefreshCw className="w-5 h-5" />
             重建索引
@@ -114,7 +120,7 @@ const Knowledge: React.FC = () => {
       {draft && (
         <div className="rounded-3xl border border-gray-200 bg-white p-6 space-y-4">
           <h3 className="text-lg font-bold text-gray-900">{editingID > 0 ? '编辑条目' : '新建条目'}</h3>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className={`grid gap-4 ${embedded ? '' : 'md:grid-cols-2'}`}>
             <label className="text-sm text-gray-600">作用域
               <select aria-label="作用域" className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2" value={draft.scope} onChange={/* 处理作用域变更 */ e => setDraft({ ...draft, scope: e.target.value as KnowledgeEntryDraft['scope'] })}>
                 <option value="global">全局</option>

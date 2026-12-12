@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Bell, BookOpen, Box, Boxes, ChevronLeft, ChevronRight, CreditCard, FileStack, LayoutDashboard,
+  Bell, Box, ChevronLeft, ChevronRight, CreditCard, FileStack, LayoutDashboard,
   GitCommitHorizontal, LogOut, MessageCircleMore, PlugZap, Radio, Settings, ShieldAlert, ShoppingBag, Users, Zap,
 } from 'lucide-react';
 import { NotificationBadges } from './NotificationBadges';
@@ -45,8 +45,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'orders', icon: ShoppingBag, label: '订单管理' },
     { id: 'delivery-templates', icon: FileStack, label: '发货模板' },
     { id: 'rules', icon: Zap, label: '自动化规则' },
-    { id: 'product-profiles', icon: Boxes, label: '货品档案' },
-    { id: 'knowledge', icon: BookOpen, label: '知识库' },
     { id: 'connectors', icon: PlugZap, label: '接入与通知' },
     { id: 'notifications', icon: Bell, label: '通知中心' },
     ...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }] : []),

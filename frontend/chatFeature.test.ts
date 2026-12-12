@@ -82,5 +82,26 @@ describe('online chat UI contract', () => {
 		expect(sidebar).toContain("id: 'chat'");
 		expect(sidebar).toContain('onToggleCollapsed');
 		expect(sidebar).toContain('collapsed ? \'w-16\' : \'w-64\'');
+		// 货品档案与知识库已收敛到聊天抽屉，侧边栏不再保留一级入口。
+		expect(sidebar).not.toContain("id: 'product-profiles'");
+		expect(sidebar).not.toContain("id: 'knowledge'");
 	} /* 测试回调断言侧边栏折叠控制和聊天主导航入口。 */);
+
+	test('客服助手抽屉按本会话与全局两个作用域分组', /* 抽屉契约断言标题语义与页签分组。 */ () => {
+		const chat = source('app/features/chat/pages/Chat.tsx'); /* chat 表示聊天页源码。 */
+		// 标题用工具名而非会话对象名，副标题显式标注当前会话或全局生效范围。
+		expect(chat).toContain('AI 客服助手');
+		expect(chat).toContain('当前会话 ·');
+		expect(chat).toContain('全局设置 · 对所有账号生效');
+		expect(chat).not.toContain('>客服 Agent<');
+		// 两个作用域分组标签与五个页签必须存在。
+		expect(chat).toContain('本会话 · 仅影响当前买家');
+		expect(chat).toContain('全局 · 对所有账号生效');
+		for (const /* tab 是当前断言的客服助手页签标识。 */ tab of ['diagnosis', 'config', 'simulate', 'product-profiles', 'knowledge']) {
+			expect(chat).toContain(`agentPanelTab === '${tab}'`);
+		}
+		// 抽屉渲染不再依赖选中会话，全局页签在无会话时空态下可达。
+		expect(chat).toContain('{agentPanelOpen && (');
+		expect(chat).not.toContain('{agentPanelOpen && selectedSession && (');
+	} /* 测试回调断言客服助手抽屉的作用域分组与无会话可达性。 */);
 } /* 测试套件回调汇总聊天页面结构契约。 */);

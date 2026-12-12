@@ -513,11 +513,10 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 	}
 	// 会话、商品、发货模板与运维 Agent 四页补齐路由覆盖，避免整页回归逃过冒烟。
 	assertE2EPageRendered(t, page, errors, "/app/chat")
+	// 货品档案与知识库已收敛为聊天抽屉页签，必须验证真实渲染而非只校验路由。
+	assertChatAgentDrawerFlow(t, page, errors)
 	assertE2EPageRendered(t, page, errors, "/app/items")
 	assertE2EPageRendered(t, page, errors, "/app/delivery-templates")
-	// 货品档案与知识库是客服事实源的新增页，必须验证真实渲染而非只校验路由。
-	assertE2EPageRendered(t, page, errors, "/app/product-profiles")
-	assertE2EPageRendered(t, page, errors, "/app/knowledge")
 	assertE2EPageRendered(t, page, errors, "/app/ops-agent")
 	// 设置页仅管理员可进入，进入成功即证明管理员会话与路由权限均正常。
 	assertE2EPageRendered(t, page, errors, "/app/settings")
@@ -629,6 +628,31 @@ func assertConnectorsPage(t *testing.T, page playwright.Page, errors *e2eConsole
 	// 全部配置卡默认收起，标题与状态徽章就是入口本身；保存条随卡片展开才出现，这里不再按保存条断言。
 	waitE2EForText(t, page, "AI 模型与密钥", e2eNavigateTimeout)
 	waitE2EForText(t, page, "邮件发送（SMTP）", e2eNavigateTimeout)
+}
+
+// assertChatAgentDrawerFlow 断言聊天页客服助手抽屉的全局页签已按作用域分组并真实渲染。
+func assertChatAgentDrawerFlow(t *testing.T, page playwright.Page, errors *e2eConsoleErrors) {
+	t.Helper()
+	// trigger 是输入工具栏的 AI 客服助手按钮；聊天页已由前置断言完成挂载。
+	trigger := page.GetByRole("button", playwright.PageGetByRoleOptions{Name: "AI 客服助手"})
+	// triggerErr 是等待入口按钮可见的失败原因，超时说明工具栏未渲染。
+	triggerErr := trigger.WaitFor(playwright.LocatorWaitForOptions{State: playwright.WaitForSelectorStateVisible, Timeout: playwright.Float(float64(e2eNavigateTimeout.Milliseconds()))})
+	if triggerErr != nil {
+		failE2EWithScreenshot(t, page, fmt.Sprintf("等待 AI 客服助手入口失败: %v", triggerErr))
+	}
+	// 打开抽屉；抽屉内两个全局事实源页签必须随面板挂载。
+	if clickErr := trigger.Click(); clickErr != nil {
+		failE2EWithScreenshot(t, page, fmt.Sprintf("打开 AI 客服助手失败: %v", clickErr))
+	}
+	waitE2EForText(t, page, "本会话 · 仅影响当前买家", e2eNavigateTimeout)
+	waitE2EForText(t, page, "全局 · 对所有账号生效", e2eNavigateTimeout)
+	waitE2EForSelector(t, page, "[aria-label='AI 客服助手面板']", e2eNavigateTimeout)
+	// 逐个切换到全局事实源页签，验证页面内容而非仅校验页签文案。
+	waitE2EForText(t, page, "货品档案", e2eNavigateTimeout).Click()
+	waitE2EForText(t, page, "把货的构成、发货、售后与底价固定下来", e2eNavigateTimeout)
+	waitE2EForText(t, page, "知识库", e2eNavigateTimeout).Click()
+	waitE2EForText(t, page, "通用政策、个性化回答与沟通 SOP 集中维护", e2eNavigateTimeout)
+	assertNoE2EConsoleErrors(t, page, errors)
 }
 
 // assertMCPServiceCardFlow 断言系统设置页的 MCP 服务卡已挂载，并完成一次启用与令牌生成动线。

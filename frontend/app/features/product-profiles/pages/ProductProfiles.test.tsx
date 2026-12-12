@@ -49,6 +49,14 @@ describe('ProductProfiles 页面', /* 货品档案页面的渲染与创建行为
     expect(screen.getByText(/最多优惠 20%/)).toBeTruthy();
   });
 
+  test('嵌入聊天抽屉时使用紧凑标题与单列表单', /* 断言 embedded 模式适配窄容器。 */ async () => {
+    render(<ProductProfiles embedded />);
+    await screen.findAllByText('测试货品');
+    // 抽屉内标题降为小号，不占用 4xl 大标题空间。
+    expect(screen.getByText('货品档案').className).toContain('text-lg');
+    expect(screen.getByText('货品档案').className).not.toContain('text-4xl');
+  });
+
   test('新建表单默认 percent/20 并能提交', /* 断言默认策略与创建调用。 */ async () => {
     createMock.mockResolvedValue(9);
     render(<ProductProfiles />);

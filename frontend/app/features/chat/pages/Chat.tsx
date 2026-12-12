@@ -21,10 +21,17 @@ import { CHIP_TONE_STYLES } from '../../../../shared/ui/tokens';
 import { ChatShell } from '../../../../shared/chat/ChatShell';
 import { MessageBubble } from '../../../../shared/chat/MessageBubble';
 
+/** AgentPanelTab 表示客服助手抽屉的页签标识，按本会话与全局两个作用域划分。 */
+type AgentPanelTab = 'diagnosis' | 'config' | 'simulate' | 'product-profiles' | 'knowledge';
+
 /** ChatProps 描述聊天页可选的跨 feature 注入内容。 */
 export interface ChatProps {
-  /** customerAgentConfig 是应用壳注入的客服配置面板节点，聊天页不感知其实现。 */
+  /** customerAgentConfig 是应用壳注入的全局客服配置面板节点，聊天页不感知其实现。 */
   customerAgentConfig?: React.ReactNode;
+  /** productProfilePanel 是应用壳注入的货品档案页面节点，作为全局事实源页签渲染。 */
+  productProfilePanel?: React.ReactNode;
+  /** knowledgePanel 是应用壳注入的知识库页面节点，作为全局事实源页签渲染。 */
+  knowledgePanel?: React.ReactNode;
   /** focusTarget 是规则页死信卡片发起的一次性会话聚焦目标。 */
   focusTarget?: ChatFocusRequest;
   /** onFocusHandled 在会话聚焦目标被消费后通知应用壳清除载荷。 */
@@ -32,7 +39,7 @@ export interface ChatProps {
 }
 
 // Chat 展示实时会话、消息分页和消息发送界面。
-const Chat: React.FC<ChatProps> = ({ customerAgentConfig, focusTarget, onFocusHandled }) => {
+const Chat: React.FC<ChatProps> = ({ customerAgentConfig, productProfilePanel, knowledgePanel, focusTarget, onFocusHandled }) => {
   // chatState 是 Chat feature Hook 提供的状态、引用和交互动作。
   const {
     accounts, activeAccountID, activeChatID, activeAccount, selectedSession, filteredSessions,
@@ -60,8 +67,8 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, focusTarget, onFocusHa
   const [agentPanelOpen, setAgentPanelOpen] = React.useState(false);
   // highlightedMessageKey 是被跳转定位后短暂高亮的消息键；空串表示无高亮。
   const [highlightedMessageKey, setHighlightedMessageKey] = React.useState('');
-  // agentPanelTab 是抽屉当前页签：诊断或配置。
-  const [agentPanelTab, setAgentPanelTab] = React.useState<'diagnosis' | 'config' | 'simulate'>('diagnosis');
+  // agentPanelTab 是抽屉当前页签，覆盖会话级诊断与四项全局配置。
+  const [agentPanelTab, setAgentPanelTab] = React.useState<AgentPanelTab>('diagnosis');
   // itemPickerOpen 控制当前会话的居中商品选择弹窗。
   const [itemPickerOpen, setItemPickerOpen] = React.useState(false);
 	// deleteTarget 保存等待用户确认清空的会话，空值表示确认框关闭。
@@ -308,7 +315,7 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, focusTarget, onFocusHa
                 <button type="button" onClick={/* 当前回调处理用户交互或异步状态变化。 */ () => imageInputRef.current?.click()} disabled={sending || activeAccount?.runtime_state !== 'online'} className="rounded-lg p-2 text-slate-500 transition hover:bg-brand-50 hover:text-brand-600 disabled:opacity-40" title="发送图片（最大 10MB）"><ImagePlus className="h-5 w-5" /></button>
                 <button type="button" onClick={/* 当前回调打开居中商品选择弹窗并收起表情面板。 */ () => { setEmojiOpen(false); setItemPickerOpen(true); }} disabled={sending || !selectedSession || activeAccount?.runtime_state !== 'online'} className="rounded-lg p-2 text-slate-500 transition hover:bg-brand-50 hover:text-brand-600 focus:bg-brand-50 focus:text-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 active:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-40" title="发送宝贝" aria-label="发送宝贝"><PackageSearch className="h-5 w-5" /></button>
                 {/* 客服抽屉的诊断与配置都是当前会话的事实，入口放在输入框工具栏而不是页头：没有选中会话时它本就不该存在。 */}
-                <button type="button" onClick={/* 当前回调切换右侧客服抽屉。 */ () => setAgentPanelOpen(!agentPanelOpen)} aria-label="客服 Agent（诊断与配置）" title="客服 Agent：本会话为什么接管不了、改配置、试跑" aria-expanded={agentPanelOpen}
+                <button type="button" onClick={/* 当前回调切换右侧客服抽屉。 */ () => setAgentPanelOpen(!agentPanelOpen)} aria-label="AI 客服助手" title="AI 客服助手：诊断当前会话，或维护全局配置与知识" aria-expanded={agentPanelOpen}
                   className={`rounded-lg p-2 transition ${agentPanelOpen ? 'bg-accent-100 text-accent-800' : 'text-slate-500 hover:bg-brand-50 hover:text-brand-600'}`}><Bot className="h-5 w-5" /></button>
                 <button type="button" onClick={/* 当前回调依当前渲染状态切换右侧账号快捷回复抽屉，避免页面级外部点击监听与按钮切换相互抵消。 */ () => setQuickReplyPanelOpen(!quickReplyPanelOpen)} className="ml-auto rounded-lg p-2 text-slate-500 transition hover:bg-brand-50 hover:text-brand-600" title={quickReplyPanelOpen ? '收起快捷回复' : '展开快捷回复'} aria-label={quickReplyPanelOpen ? '收起快捷回复' : '展开快捷回复'}>
                   {quickReplyPanelOpen ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
@@ -340,6 +347,10 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, focusTarget, onFocusHa
             <MessageCircleMore className="h-12 w-12 text-slate-300" />
             <h3 className="mt-4 font-black text-slate-700">选择一个用户开始聊天</h3>
             <p className="mt-1 text-sm text-slate-400">该账号的新消息会实时出现在左侧列表。</p>
+            {/* 无会话时仍需能进入客服助手维护全局配置与事实源。 */}
+            <button type="button" onClick={/* 当前回调打开客服助手并落到全局页签。 */ () => { setAgentPanelTab('config'); setAgentPanelOpen(true); }} className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-brand-200 hover:text-brand-600">
+              <Bot className="h-4 w-4" />AI 客服助手
+            </button>
           </div>
         )}
         {accounts.length > 0 && <ChatMetadataFeature activeAccountID={activeAccountID} selectedSession={selectedSession} quickReplyPanelOpen={quickReplyPanelOpen} closeQuickReplyPanel={/* 当前回调收起右侧快捷回复抽屉。 */ () => setQuickReplyPanelOpen(false)} sendQuickReply={handleQuickReply} sending={sending} accountOnline={activeAccount?.runtime_state === 'online'} />}
@@ -366,29 +377,48 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, focusTarget, onFocusHa
 
 		{deleteTarget && <DeleteConversationDialog buyerName={deleteTarget.peer_name || `用户 ${deleteTarget.peer_user_id}`} deleting={deletingChatID === deleteTarget.chat_id} error={deleteError} onCancel={/* 当前回调在未提交时关闭会话删除确认框。 */ () => setDeleteTarget(null)} onConfirm={/* 当前回调提交当前确认框中的会话删除。 */ () => void confirmDeleteConversation()} />}
 
-      {agentPanelOpen && selectedSession && (
-        <aside className="fixed inset-y-0 right-0 z-40 w-full overflow-y-auto border-l border-slate-200 bg-white shadow-2xl sm:max-w-md" aria-label="客服 Agent 面板">
+      {agentPanelOpen && (
+        <aside className="fixed inset-y-0 right-0 z-40 w-full overflow-y-auto border-l border-slate-200 bg-white shadow-2xl sm:max-w-md" aria-label="AI 客服助手面板">
           <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
             <div className="min-w-0">
-              <div className="truncate text-sm font-black text-slate-900">客服 Agent</div>
-              <div className="truncate text-xs text-slate-500">{selectedSession.peer_name || selectedSession.peer_user_id}</div>
+              <div className="truncate text-sm font-black text-slate-900">AI 客服助手</div>
+              <div className="truncate text-xs text-slate-500">{agentPanelTab === 'diagnosis' ? (selectedSession ? `当前会话 · ${selectedSession.peer_name || selectedSession.peer_user_id}` : '当前会话 · 请先选择一个会话') : '全局设置 · 对所有账号生效'}</div>
             </div>
-            <button type="button" onClick={/* 当前回调关闭客服抽屉。 */ () => setAgentPanelOpen(false)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭客服面板"><X className="h-5 w-5" /></button>
+            <button type="button" onClick={/* 当前回调关闭客服抽屉。 */ () => setAgentPanelOpen(false)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭客服助手"><X className="h-5 w-5" /></button>
           </div>
-          <div className="flex gap-1 border-b border-slate-200 px-3 py-2" role="tablist">
-            <button type="button" role="tab" aria-selected={agentPanelTab === 'diagnosis'} onClick={/* 切换到诊断页签。 */ () => setAgentPanelTab('diagnosis')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${agentPanelTab === 'diagnosis' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>诊断</button>
-            <button type="button" role="tab" aria-selected={agentPanelTab === 'config'} onClick={/* 切换到配置页签。 */ () => setAgentPanelTab('config')} disabled={!customerAgentConfig}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'config' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>配置</button>
-            <button type="button" role="tab" aria-selected={agentPanelTab === 'simulate'} onClick={/* 切换到试跑页签。 */ () => setAgentPanelTab('simulate')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${agentPanelTab === 'simulate' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>试跑</button>
+          <div className="border-b border-slate-200 px-3 py-2" role="tablist" aria-label="客服助手页签">
+            <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">本会话 · 仅影响当前买家</div>
+            <div className="flex gap-1" role="presentation">
+              <button type="button" role="tab" aria-selected={agentPanelTab === 'diagnosis'} onClick={/* 切换到诊断页签。 */ () => setAgentPanelTab('diagnosis')} disabled={!selectedSession}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'diagnosis' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>诊断</button>
+            </div>
+            <div className="my-2 border-t border-slate-100" />
+            <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">全局 · 对所有账号生效</div>
+            <div className="flex flex-wrap gap-1" role="presentation">
+              <button type="button" role="tab" aria-selected={agentPanelTab === 'config'} onClick={/* 切换到配置页签。 */ () => setAgentPanelTab('config')} disabled={!customerAgentConfig}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'config' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>配置</button>
+              <button type="button" role="tab" aria-selected={agentPanelTab === 'simulate'} onClick={/* 切换到试跑页签。 */ () => setAgentPanelTab('simulate')} disabled={!selectedSession}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'simulate' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>试跑</button>
+              <button type="button" role="tab" aria-selected={agentPanelTab === 'product-profiles'} onClick={/* 切换到货品档案页签。 */ () => setAgentPanelTab('product-profiles')} disabled={!productProfilePanel}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'product-profiles' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>货品档案</button>
+              <button type="button" role="tab" aria-selected={agentPanelTab === 'knowledge'} onClick={/* 切换到知识库页签。 */ () => setAgentPanelTab('knowledge')} disabled={!knowledgePanel}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${agentPanelTab === 'knowledge' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>知识库</button>
+            </div>
           </div>
-          {agentPanelTab === 'simulate' ? (
+          {agentPanelTab === 'diagnosis' && selectedSession ? (
+            <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
+          ) : agentPanelTab === 'simulate' && selectedSession ? (
             <AISimulatePanel accountID={activeAccountID} chatID={activeChatID} itemID={selectedSession.item_id ?? ''} />
+          ) : agentPanelTab === 'diagnosis' || agentPanelTab === 'simulate' ? (
+            <div className="p-6 text-center text-xs leading-5 text-slate-400">诊断与试跑依赖当前会话，请先在左侧选择一个会话。</div>
           ) : agentPanelTab === 'config' && customerAgentConfig ? (
             <div className="p-4">{customerAgentConfig}</div>
+          ) : agentPanelTab === 'product-profiles' && productProfilePanel ? (
+            <div className="p-4">{productProfilePanel}</div>
+          ) : agentPanelTab === 'knowledge' && knowledgePanel ? (
+            <div className="p-4">{knowledgePanel}</div>
           ) : (
-            <AIDiagnosisPanel accountID={activeAccountID} chatID={activeChatID} aiPausedUntil={selectedSession.ai_paused_until} onPauseChanged={/* 暂停状态写入后刷新会话摘要，让列表徽标同步。 */ () => void reloadSessions(activeAccountID)} />
+            <div className="p-6 text-center text-xs leading-5 text-slate-400">该页签暂不可用。</div>
           )}
         </aside>
       )}
