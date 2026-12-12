@@ -63,6 +63,8 @@ type Services struct {
 	platformCredentials *accountapp.PlatformCredentialService
 	// marketImport 是市场链接导入用例；未装配市场仓储时为 nil。
 	marketImport *marketapp.ImportService
+	// marketRefresh 是市场过期商品刷新用例；未装配市场仓储时为 nil。
+	marketRefresh *marketapp.RefreshService
 	// marketCandidates 是市场候选查询用例；未装配市场仓储时为 nil。
 	marketCandidates *marketapp.CandidateService
 	// marketSettings 是市场设置用例；未装配市场仓储时为 nil。
@@ -420,6 +422,8 @@ type TransportPorts struct {
 	OpsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
 	// MarketImport 是市场链接导入与刷新用例。
 	MarketImport *marketapp.ImportService
+	// MarketRefresh 是市场过期商品刷新用例。
+	MarketRefresh *marketapp.RefreshService
 	// MarketCandidates 是市场候选查询用例。
 	MarketCandidates *marketapp.CandidateService
 	// MarketSettings 是市场设置用例。
@@ -452,6 +456,7 @@ func (services *Services) TransportPorts() TransportPorts {
 		OpsThreads:       services.opsThreads,
 		OpsThreadEvents:  services.opsThreadEvents,
 		MarketImport:     services.marketImport,
+		MarketRefresh:    services.marketRefresh,
 		MarketCandidates: services.marketCandidates,
 		MarketSettings:   services.marketSettings,
 	}
@@ -495,8 +500,9 @@ func New(dependencies Dependencies) (*Services, error) {
 	if platformCredentialsErr != nil {
 		return nil, fmt.Errorf("构造平台凭证服务失败: %w", platformCredentialsErr)
 	}
-	// marketImport、marketCandidates、marketSettings 是市场情报三个用例；未提供市场仓储时保持 nil。
+	// marketImport、marketRefresh、marketCandidates、marketSettings 是市场情报四个用例；未提供市场仓储时保持 nil。
 	var marketImport *marketapp.ImportService
+	var marketRefresh *marketapp.RefreshService
 	var marketCandidates *marketapp.CandidateService
 	var marketSettings *marketapp.SettingsService
 	if dependencies.MarketStores != nil {
@@ -512,6 +518,12 @@ func New(dependencies Dependencies) (*Services, error) {
 			adapter.NewMarketCredentialSource(platformCredentials))
 		if marketServiceErr != nil {
 			return nil, fmt.Errorf("构造市场导入服务失败: %w", marketServiceErr)
+		}
+		marketRefresh, marketServiceErr = marketapp.NewRefreshService(marketSettingsRepo, marketListingRepo, marketCandidateRepo, marketRunRepo,
+			adapter.NewMarketDetailSource(func() any { return dependencies.MTopClient() }),
+			adapter.NewMarketCredentialSource(platformCredentials))
+		if marketServiceErr != nil {
+			return nil, fmt.Errorf("构造市场刷新服务失败: %w", marketServiceErr)
 		}
 		marketCandidates, marketServiceErr = marketapp.NewCandidateService(marketCandidateRepo, marketListingRepo)
 		if marketServiceErr != nil {
@@ -622,6 +634,7 @@ func New(dependencies Dependencies) (*Services, error) {
 		qrLogin:                     dependencies.QRLogin,
 		platformCredentials:         platformCredentials,
 		marketImport:                marketImport,
+		marketRefresh:               marketRefresh,
 		marketCandidates:            marketCandidates,
 		marketSettings:              marketSettings,
 		orders:                      orderServices,

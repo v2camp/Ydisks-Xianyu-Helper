@@ -9150,6 +9150,218 @@ paths:
         '500':
           description: 统一错误响应
           content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/market/candidates":
+    get:
+      operationId: getApiV1MarketCandidates
+      summary: getApiV1MarketCandidates
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: {type: string, enum: [new, starred, ignored, purchased]}
+        - name: min_score
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 100}
+        - name: page
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: page_size
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 200}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketCandidateListResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/market/candidates/{candidate_id}":
+    get:
+      operationId: getApiV1MarketCandidatesBycandidate_id
+      summary: getApiV1MarketCandidatesBycandidate_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: candidate_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketCandidateDetailResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    patch:
+      operationId: patchApiV1MarketCandidatesBycandidate_id
+      summary: patchApiV1MarketCandidatesBycandidate_id
+      security: [{cookieAuth: []}]
+      parameters:
+        - name: candidate_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MarketCandidateUpdateRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketCandidateMutationResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '404':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/market/settings":
+    get:
+      operationId: getApiV1MarketSettings
+      summary: getApiV1MarketSettings
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketSettings'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+    put:
+      operationId: putApiV1MarketSettings
+      summary: putApiV1MarketSettings
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MarketSettingsUpdateRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketSettings'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/market/import":
+    post:
+      operationId: postApiV1MarketImport
+      summary: postApiV1MarketImport
+      security: [{cookieAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MarketImportRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketImportResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '429':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/market/scan":
+    post:
+      operationId: postApiV1MarketScan
+      summary: postApiV1MarketScan
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketScanResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '429':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  "/api/v1/market/scan-runs":
+    get:
+      operationId: getApiV1MarketScanRuns
+      summary: getApiV1MarketScanRuns
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketScanRunListResponse'}
+        '400':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '401':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+        '500':
+          description: 统一错误响应
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
 components:
   securitySchemes:
     cookieAuth:
@@ -11345,3 +11557,156 @@ components:
         details:
           type: object
       additionalProperties: true
+    MarketImportRequest:
+      type: object
+      required: [links]
+      properties:
+        links:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: {type: string}
+    MarketImportItem:
+      type: object
+      required: [link, item_id, status, error_code, message]
+      properties:
+        link: {type: string}
+        item_id: {type: string}
+        status: {type: string, enum: [imported, updated, failed]}
+        error_code: {type: string}
+        message: {type: string}
+    MarketImportResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/MarketImportItem'}
+    MarketScoreBreakdown:
+      type: object
+      required: [price_gap, velocity, freshness, seller_quality, content_quality, crowding_penalty, risk_penalty, total]
+      properties:
+        price_gap: {type: integer}
+        velocity: {type: integer}
+        freshness: {type: integer}
+        seller_quality: {type: integer}
+        content_quality: {type: integer}
+        crowding_penalty: {type: integer}
+        risk_penalty: {type: integer}
+        total: {type: integer}
+    MarketCandidate:
+      type: object
+      required: [id, listing_id, item_id, title, price_cents, market_median_cents, score, score_breakdown,
+                 est_revenue_cents, est_cost_cents, est_margin_cents, est_roi_bp, risk_flags, status, note, updated_at]
+      properties:
+        id: {type: integer}
+        listing_id: {type: integer}
+        item_id: {type: string}
+        title: {type: string}
+        price_cents: {type: integer}
+        market_median_cents: {type: integer, description: 样本不足时为 0}
+        score: {type: integer}
+        score_breakdown: {$ref: '#/components/schemas/MarketScoreBreakdown'}
+        est_revenue_cents: {type: integer}
+        est_cost_cents: {type: integer}
+        est_margin_cents: {type: integer}
+        est_roi_bp: {type: integer}
+        risk_flags:
+          type: array
+          items: {type: string}
+        status: {type: string, enum: [new, starred, ignored, purchased]}
+        note: {type: string}
+        updated_at: {type: integer}
+    MarketCandidateListResponse:
+      type: object
+      required: [total, page, page_size, candidates]
+      properties:
+        total: {type: integer}
+        page: {type: integer}
+        page_size: {type: integer}
+        candidates:
+          type: array
+          items: {$ref: '#/components/schemas/MarketCandidate'}
+    MarketCandidateDetailResponse:
+      type: object
+      required: [candidate, peers]
+      properties:
+        candidate: {$ref: '#/components/schemas/MarketCandidate'}
+        peers:
+          type: array
+          items: {$ref: '#/components/schemas/MarketCandidate'}
+    MarketCandidateUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [new, starred, ignored, purchased]}
+        note: {type: string}
+    MarketCandidateMutationResponse:
+      type: object
+      required: [success]
+      properties:
+        success: {type: boolean}
+    MarketSettings:
+      type: object
+      required: [source_cookie_id, source_seller_id, enabled, daily_request_date, daily_request_count,
+                 daily_request_budget, blocked_until, blocked_reason, digest_time, fee_rate_bp,
+                 refund_rate_bp, bargain_rate_bp, target_discount_bp, created_at, updated_at]
+      properties:
+        source_cookie_id: {type: string, description: 显式绑定的采集账号标识，不包含凭证}
+        source_seller_id: {type: string}
+        enabled: {type: boolean}
+        daily_request_date: {type: string}
+        daily_request_count: {type: integer}
+        daily_request_budget: {type: integer}
+        blocked_until: {type: integer}
+        blocked_reason: {type: string}
+        digest_time: {type: string}
+        fee_rate_bp: {type: integer}
+        refund_rate_bp: {type: integer}
+        bargain_rate_bp: {type: integer}
+        target_discount_bp: {type: integer}
+        created_at: {type: integer}
+        updated_at: {type: integer}
+    MarketSettingsUpdateRequest:
+      type: object
+      required: [enabled, daily_request_budget]
+      properties:
+        source_cookie_id: {type: string}
+        enabled: {type: boolean}
+        daily_request_budget: {type: integer, minimum: 1, maximum: 2000}
+        digest_time: {type: string, example: '09:00'}
+        fee_rate_bp: {type: integer, minimum: 0, maximum: 3000}
+        refund_rate_bp: {type: integer, minimum: 0, maximum: 5000}
+        bargain_rate_bp: {type: integer, minimum: 0, maximum: 5000}
+        target_discount_bp: {type: integer, minimum: 5000, maximum: 10000}
+    MarketScanResponse:
+      type: object
+      required: [refreshed, failed]
+      properties:
+        refreshed: {type: integer}
+        failed: {type: integer}
+    MarketScanRun:
+      type: object
+      required: [id, source_cookie_id, kind, target, status, scanned_count, new_count, candidate_count,
+                 stop_reason, error_kind, started_at, finished_at]
+      properties:
+        id: {type: integer}
+        source_cookie_id: {type: string}
+        kind: {type: string}
+        target: {type: string}
+        status: {type: string}
+        scanned_count: {type: integer}
+        new_count: {type: integer}
+        candidate_count: {type: integer}
+        stop_reason: {type: string}
+        error_kind: {type: string}
+        started_at: {type: integer}
+        finished_at: {type: integer}
+    MarketScanRunListResponse:
+      type: object
+      required: [total, runs]
+      properties:
+        total: {type: integer}
+        runs:
+          type: array
+          items: {$ref: '#/components/schemas/MarketScanRun'}
