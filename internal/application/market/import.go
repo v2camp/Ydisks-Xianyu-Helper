@@ -357,8 +357,11 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 		}, now)
 		// estimate 是利润测算；簇规模小于 3 时中位价就是商品自身价格，不能当作市场参考。
 		estimate := EstimateProfit(row.PriceCents, cluster.MedianCents, params)
+		// marketMedian 是候选可见的市场价参考；样本不足时不落自身价格，避免被误读为市场价。
+		marketMedian := cluster.MedianCents
 		if len(cluster.ItemIDs) < 3 {
 			estimate = ProfitEstimate{}
+			marketMedian = 0
 		}
 		// breakdownJSON 是拆解 JSON。
 		breakdownJSON, marshalErr := json.Marshal(breakdown)
@@ -368,7 +371,7 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 		if // _, upsertErr 是候选写入结果。
 		_, upsertErr := candidates.Upsert(ctx, Candidate{
 			UserID: userID, ListingID: row.ID, ClusterKey: cluster.Key,
-			ClusterMedianCents: cluster.MedianCents, ClusterSize: len(cluster.ItemIDs),
+			ClusterMedianCents: marketMedian, ClusterSize: len(cluster.ItemIDs),
 			Score: breakdown.Total, ScoreBreakdownJSON: string(breakdownJSON),
 			EstRevenueCents: estimate.RevenueCents, EstCostCents: estimate.CostCents,
 			EstMarginCents: estimate.MarginCents, EstROIBP: estimate.ROIBP,

@@ -109,11 +109,12 @@ type MarketCandidateDetailResponse struct {
 }
 
 // MarketCandidateUpdateRequest 是候选人工状态更新请求体。
+// status 与 note 均必填：省略 note 会把历史备注清空，必须由客户端显式提交。
 type MarketCandidateUpdateRequest struct {
 	// Status 是目标人工状态：new、starred、ignored 或 purchased。
 	Status string `json:"status"`
-	// Note 是人工备注。
-	Note string `json:"note"`
+	// Note 是人工备注；缺省时由处理器拒绝。
+	Note *string `json:"note"`
 }
 
 // MarketCandidateMutationResponse 是候选状态更新确认响应。

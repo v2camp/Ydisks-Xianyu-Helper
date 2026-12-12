@@ -433,6 +433,9 @@ func TestImportLinksRecomputesInsufficientCluster(t *testing.T) {
 	if candidate.ClusterSize != 1 {
 		t.Fatalf("单条样本的簇规模应为 1，实际 %d", candidate.ClusterSize)
 	}
+	if candidate.ClusterMedianCents != 0 {
+		t.Fatalf("样本不足时不得把自身价格当作市场价，实际 %d", candidate.ClusterMedianCents)
+	}
 	if candidate.EstRevenueCents != 0 || candidate.EstMarginCents != 0 || candidate.EstROIBP != 0 {
 		t.Fatalf("样本不足时不应输出利润测算: %+v", candidate)
 	}
