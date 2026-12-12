@@ -388,3 +388,34 @@ func TestKnowledgeScopePriority(t *testing.T) {
 		t.Fatalf("作用域优先级不符: %s,%s,%s", hits[0].Scope, hits[1].Scope, hits[2].Scope)
 	}
 }
+
+// TestLoadKnowledgeHitsRejectsWeakKeywordHit 长查询只共享一个通用双字时不得判定命中。
+// 否则低质量条目会让 knowledgeEntryPromptWithHit 报告命中，旧语料 FAQ 因此不再注入。
+func TestLoadKnowledgeHitsRejectsWeakKeywordHit(t *testing.T) {
+	// s、cleanup 是带账号的测试 store。
+	s, cleanup := newAIStore(t)
+	defer cleanup()
+	// ctx 是本地库上下文。
+	ctx := context.Background()
+	// ownerID 是账号所有者。
+	ownerID, err := s.Cookies.GetOwnerID(ctx, "cid")
+	if err != nil {
+		t.Fatalf("GetOwnerID: %v", err)
+	}
+	// 条目只在正文出现一次通用词「发货」，与长查询只共享这一个双字片段。
+	if createErr := s.KnowledgeEntries.Create(ctx, &db.KnowledgeEntry{
+		UserID: ownerID, Scope: "global", Kind: "policy", Title: "商品说明", Content: "本店按平台规则发货", Enabled: true, Source: "human",
+	}); createErr != nil {
+		t.Fatalf("创建条目: %v", createErr)
+	}
+	// a 是无向量能力的回复器。
+	a := NewAIReplier("cid", s, nil)
+	// 长查询切 10 个双字片段只命中 1 个，低于 25% 阈值，应视为未命中并回落旧 FAQ。
+	if hits := a.loadKnowledgeHits(ctx, ownerID, "cid", 0, "请问你们什么时候发货呢"); len(hits) != 0 {
+		t.Fatalf("弱关键词命中不应视为知识命中: %+v", hits)
+	}
+	// 短查询切 4 个片段命中 1 个，达到阈值，仍应命中。
+	if hits := a.loadKnowledgeHits(ctx, ownerID, "cid", 0, "多久能发货"); len(hits) != 1 {
+		t.Fatalf("短查询应保留关键词命中: %+v", hits)
+	}
+}
