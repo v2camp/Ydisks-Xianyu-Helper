@@ -278,5 +278,23 @@ export const updateAgentSupportSettings = async (update: AgentSupportSettingsUpd
   }), options);
 };
 
+/** 一条内部 Agent 动线的 L1 摘要；不含流程正文，正文由 Agent 运行时按需加载。 */
+export interface AgentSkillSummary {
+  /** 动线稳定标识。 */
+  name: string;
+  /** 一句话用途。 */
+  description: string;
+}
+
+/** 读取客服 Agent 可用动线的 L1 摘要；用于配置界面的只读展示。 */
+export const listAgentSkillSummaries = async (options?: RequestControlOptions): Promise<AgentSkillSummary[]> => {
+  // response 是 OpenAPI 约束的动线摘要列表响应。
+  const response = await runContractRequest(/* signal 控制动线摘要读取的取消和超时。 */ signal => contractClient.GET('/api/v1/agent/skills', { signal }), options);
+  return (response.skills ?? []).map(/* entry 是一条动线摘要的原始响应。 */ entry => ({
+    name: String(entry.name),
+    description: String(entry.description),
+  }));
+};
+
 /** 判断 QQ 机器人凭据是否足以启用运营 Agent；Hook 只能经本 feature adapter 使用该判定，不得直接依赖 transport 模块。 */
 export const isQQBotConnectorReady = isQQConnectorReady;

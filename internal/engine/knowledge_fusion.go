@@ -293,15 +293,50 @@ func buildKnowledgeEntryContext(entries []*db.KnowledgeEntry) string {
 	return knowledgeEntryInstruction + "：\n" + strings.Join(lines, "\n")
 }
 
-// knowledgeEntryPrompt 读取并拼装知识条目注入段；无命中或依赖缺失时返回空串。
-// 单独成方法是为了让 Reply 保持在复杂度门禁内，并让注入逻辑可独立测试。
-func (a *AIReplierImpl) knowledgeEntryPrompt(ctx context.Context, m ChatMessage) string {
+// buildKnowledgeInjection 拼装本轮知识注入段，返回带空行分隔前缀的文本。
+//
+// 段落顺序固定为「确定事实 → 唯一知识源 → 在售清单与库存」：确定事实是该商品的结论，
+// 必须压过通用话术；知识源在命中知识条目时只用条目，未命中才回落旧语料 FAQ，
+// 保证同一问题不出现两段互相覆盖的答案（单一事实源）；清单与库存与原行为一致。
+// 读旧语料失败时返回错误，由调用方按既有语义中止本次生成。
+func (a *AIReplierImpl) buildKnowledgeInjection(ctx context.Context, m ChatMessage, live liveKnowledge) (string, error) {
+	// knowledge 是旧语料配置（FAQ 与手工在售清单兼容字段）。
+	knowledge, err := a.loadKnowledge(ctx)
+	if err != nil {
+		return "", err
+	}
+	// entryCtx、entryHit 是知识条目注入段与是否命中；命中即视为唯一知识源。
+	entryCtx, entryHit := a.knowledgeEntryPromptWithHit(ctx, m)
+	// sections 是候选段，顺序即注入顺序。
+	sections := []string{knowledge.buildFactContext(live)}
+	if entryHit {
+		sections = append(sections, strings.TrimPrefix(entryCtx, "\n\n"))
+	} else {
+		sections = append(sections, knowledge.buildFAQContext(m.Text))
+	}
+	sections = append(sections, knowledge.buildCatalogContext(live))
+	// out 是最终注入文本；空段跳过，非空段以空行分隔。
+	var out strings.Builder
+	// section 是当前待追加的知识段。
+	for _, section := range sections {
+		if strings.TrimSpace(section) == "" {
+			continue
+		}
+		out.WriteString("\n\n")
+		out.WriteString(section)
+	}
+	return out.String(), nil
+}
+
+// knowledgeEntryPromptWithHit 在返回注入段的同时报告是否命中条目。
+// Reply 用它决定是否回落旧语料 FAQ：命中条目时不再注入旧 FAQ，保证单一事实源。
+func (a *AIReplierImpl) knowledgeEntryPromptWithHit(ctx context.Context, m ChatMessage) (string, bool) {
 	// 首条消息时按账号配置装配向量能力；未配置或失败时保持关键词-only。
 	a.ensureKnowledgeVector(ctx)
 	// ownerID、ownerErr 是账号所有者与读取失败原因。
 	ownerID, ownerErr := a.store.Cookies.GetOwnerID(ctx, a.cookieID)
 	if ownerErr != nil {
-		return ""
+		return "", false
 	}
 	// profileID 是当前商品的货品档案主键；无档案时为 0。
 	profileID := int64(0)
@@ -312,7 +347,7 @@ func (a *AIReplierImpl) knowledgeEntryPrompt(ctx context.Context, m ChatMessage)
 	// hits 是融合后的知识条目。
 	hits := a.loadKnowledgeHits(ctx, ownerID, a.cookieID, profileID, m.Text)
 	if len(hits) == 0 {
-		return ""
+		return "", false
 	}
-	return "\n\n" + buildKnowledgeEntryContext(hits)
+	return "\n\n" + buildKnowledgeEntryContext(hits), true
 }

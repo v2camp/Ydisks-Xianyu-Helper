@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"math"
 )
@@ -70,7 +71,40 @@ func minimumAllowedPrice(price float64, maxDiscountPercent, maxDiscountAmount in
 	return math.Ceil(minimum*100-0.0000001) / 100
 }
 
-// accountMinimumPrice 按账号级两个折扣上限计算原始最低价。
+// QuoteFloorCents 返回指定商品当前允许的最低成交价（单位：分）。
+//
+// 供客服改价工具使用：工具本身不改价，只按与生成后守卫完全相同的口径给出下限，
+// 避免工具说一套、守卫拦一套。归零的三种情形都返回 0 表示「不可报价」：
+// 商品不存在或无标价、账号配置不可读、下限非正。
+//
+// 注意它只反映商品维度下限，不掌握会话砍价轮次：本轮是否仍允许降价由生成后守卫
+// 结合 withinBargainLimit 判定，因此工具结果不得被理解为「本轮一定可报此价」。
+func (a *AIReplierImpl) QuoteFloorCents(ctx context.Context, itemID string) int64 {
+	if a == nil || a.store == nil {
+		return 0
+	}
+	// price 是商品标价（元）；无本地商品或标价非正时不可报价。
+	_, price, _ := a.itemInfo(ctx, itemID)
+	if price <= 0 {
+		return 0
+	}
+	// cfg、err 是该账号的 AI 回复配置与读取失败原因。
+	cfg, err := a.store.AIReply.Get(ctx, a.cookieID)
+	if err != nil || cfg == nil {
+		return 0
+	}
+	// live 提供货品档案底价策略；查询失败时为空，回落账号级折扣上限。
+	live := a.loadLiveKnowledge(ctx, "", itemID)
+	// minimum 是按下限口径算出的最低成交价（元）。
+	minimum := minimumAllowedPrice(price, cfg.MaxDiscountPercent, cfg.MaxDiscountAmount, true, live.ProductPricePolicy)
+	if minimum <= 0 {
+		return 0
+	}
+	// 向上取整到分，与 minimumAllowedPrice 的口径保持一致。
+	return int64(math.Ceil(minimum*100 - 0.0000001))
+}
+
+// accountMinimumPrice 按账号级两个折扣上限计算最低价。
 // 任一上限非正视为不允许该维度让利，返回标价表示不降价。
 func accountMinimumPrice(price float64, maxDiscountPercent, maxDiscountAmount int) float64 {
 	if maxDiscountPercent <= 0 || maxDiscountAmount <= 0 {

@@ -16,6 +16,7 @@ import (
 	composition "xianyu-go/internal/composition"
 	"xianyu-go/internal/db"
 	"xianyu-go/internal/engine"
+	"xianyu-go/internal/skill"
 )
 
 // supportAgentSessions 按账号解析客服 Agent 的生效配置。
@@ -87,7 +88,7 @@ func buildSupportAgentFactory(store *db.Store, services func() *composition.Serv
 	if store != nil && store.Cookies != nil {
 		ownerOf = store.Cookies.GetOwnerID
 	}
-	return newSupportAgentFactory(newSupportAgentSessions(ports, ownerOf), ports, lifecycleContext, logger)
+	return newSupportAgentFactory(newSupportAgentSessions(ports, ownerOf), ports, lifecycleContext, store, logger)
 }
 
 // newSupportAgentSessions 构造账号级配置解析端口；任一依赖缺失时返回未包装的 nil。
@@ -110,6 +111,7 @@ func newSupportAgentFactory(
 	sessions agent.SessionResolver,
 	ports func() composition.TransportPorts,
 	lifecycleContext func() context.Context,
+	store *db.Store,
 	logger *slog.Logger,
 ) engine.AIGeneratorFactory {
 	if sessions == nil || ports == nil || lifecycleContext == nil {
@@ -120,7 +122,7 @@ func newSupportAgentFactory(
 	}
 	return func(cookieID string) engine.AIGenerator {
 		// loop 是本账号使用的工具回合循环；工具层依赖缺失时保持 nil，本账号不启用 Agent。
-		loop := newSupportAgentLoop(ports, lifecycleContext, logger)
+		loop := newSupportAgentLoop(ports, lifecycleContext, store, logger)
 		if loop == nil {
 			logger.Warn("客服 Agent 工具层未装配，账号沿用单次问答", "account", cookieID)
 			return nil
@@ -141,7 +143,7 @@ func newSupportAgentFactory(
 //
 // 每次账号启动都会重新构造一次：循环本身无状态（作用域由 Session 逐次传入），
 // 重建的成本是几个结构体分配，换取的是不必在工厂里维护共享状态。
-func newSupportAgentLoop(ports func() composition.TransportPorts, lifecycleContext func() context.Context, logger *slog.Logger) *agent.Loop {
+func newSupportAgentLoop(ports func() composition.TransportPorts, lifecycleContext func() context.Context, store *db.Store, logger *slog.Logger) *agent.Loop {
 	// catalog、catalogErr 分别是平台能力目录与其构造失败原因；目录是代码常量，失败属编程错误。
 	catalog, catalogErr := capability.PlatformCatalog()
 	if catalogErr != nil {
@@ -155,5 +157,48 @@ func newSupportAgentLoop(ports func() composition.TransportPorts, lifecycleConte
 	if orders == nil || items == nil {
 		return nil
 	}
-	return agent.NewLoop(agent.NewDefaultModelClient(), agent.NewTools(catalog, orders, items), agent.Budget{}, logger)
+	// guards 是商品维度底价查询端口；客服改价工具与生成后守卫共用同一口径。
+	guards := newSupportPriceGuard(store, logger)
+	// skills 是客服内置动线注册表；构造失败时降级为不含动线加载，不阻断回复。
+	skills, skillsErr := skill.NewCatalog(catalog, skill.SupportSkills()...)
+	if skillsErr != nil {
+		logger.Error("构造客服动线注册表失败，本次不提供动线加载", "err", skillsErr)
+		skills = nil
+	}
+	return agent.NewLoop(agent.NewDefaultModelClient(), agent.NewTools(catalog, orders, items, guards, skills), agent.Budget{}, logger)
+}
+
+// supportPriceGuard 用 engine 的底价口径回答商品维度下限。
+//
+// 每次查询按需构造一个轻量 replier：它只读商品与账号配置，不持有凭证、不调用模型，
+// 因此不引入并发或缓存一致性问题。engine 是底价算法的唯一实现处，本适配器不重算。
+type supportPriceGuard struct {
+	// store 提供商品与账号配置读取；nil 时查询返回错误。
+	store *db.Store
+	// logger 是脱敏日志器。
+	logger *slog.Logger
+}
+
+// 编译期断言：底价端口必须满足 Agent 运行时定义的契约。
+var _ agent.PriceGuard = (*supportPriceGuard)(nil)
+
+// newSupportPriceGuard 构造底价查询端口；store 缺失时返回 nil，工具调用会报依赖缺失。
+func newSupportPriceGuard(store *db.Store, logger *slog.Logger) agent.PriceGuard {
+	if store == nil {
+		return nil
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &supportPriceGuard{store: store, logger: logger}
+}
+
+// FloorCents 返回指定账号下某商品允许的最低成交价（分）；0 表示不可报价。
+func (g *supportPriceGuard) FloorCents(ctx context.Context, cookieID, itemID string) (int64, error) {
+	if g == nil || g.store == nil {
+		return 0, fmt.Errorf("底价查询依赖未装配")
+	}
+	// replier 是按账号构造的只读底价视图；不参与回复生成。
+	replier := engine.NewAIReplier(cookieID, g.store, g.logger)
+	return replier.QuoteFloorCents(ctx, itemID), nil
 }

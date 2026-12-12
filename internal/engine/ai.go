@@ -169,18 +169,12 @@ func (a *AIReplierImpl) Reply(ctx context.Context, m ChatMessage) (*ReplyResult,
 	if !withinBargainLimit {
 		systemPrompt += "\n当前买家已经超过最大砍价轮次。不得继续降价，只能礼貌说明价格不再优惠。"
 	}
-	// knowledge 是语料配置（FAQ 问答与手工在售清单兼容字段）。
-	knowledge, err := a.loadKnowledge(ctx)
+	// knowledgeCtx 是知识注入段：事实 → 唯一知识源 → 清单，避免双源互相覆盖。
+	knowledgeCtx, err := a.buildKnowledgeInjection(ctx, m, live)
 	if err != nil {
 		return nil, err
 	}
-	// knowledgeCtx 是命中 FAQ 与在售清单拼装的知识上下文；非空时注入 system 让 AI 有据可答。
-	knowledgeCtx := knowledge.buildKnowledgeContext(m.Text, live)
-	if knowledgeCtx != "" {
-		systemPrompt += "\n\n" + knowledgeCtx
-	}
-	// 知识条目按关键词与向量融合结果注入，排在确定事实之后。
-	systemPrompt += a.knowledgeEntryPrompt(ctx, m)
+	systemPrompt += knowledgeCtx
 	// 发货方式回答约束始终注入，防止模型声称全店统一渠道。
 	systemPrompt += "\n\n" + deliveryAnswerConstraint
 	// 履约类回答约束始终注入：订单事实存在时必须按事实答，不存在时不得反推买家未付款。

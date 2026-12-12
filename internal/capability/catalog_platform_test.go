@@ -13,13 +13,16 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 	want := []string{
 		"account_get", "account_list", "account_refresh_profile", "account_restart",
 		"account_runtime_status", "account_set_pause", "account_set_status",
+		CapAdjustPrice,
 		"ai_reply_get", "ai_reply_list", "ai_reply_set",
 		"analytics_dashboard", "analytics_orders", "analytics_valid_orders",
 		"issue_list", "item_delete", "item_get", "item_list",
 		"item_publish_single", "item_update",
 		CapOpsChatDigest, CapOpsHealthSnapshot, CapOpsSalesSnapshot,
 		CapOrderGet, CapOrderList,
+		CapQuote,
 		"rule_create", "rule_list", "rule_preview", "rule_update",
+		CapSkillLoad,
 	}
 	// wantRisks 是本期能力必须携带的危险等级。
 	wantRisks := map[string]Risk{
@@ -33,6 +36,7 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 		"rule_create": RiskWrite, "rule_list": RiskRead, "rule_preview": RiskRead, "rule_update": RiskWrite,
 		CapOpsChatDigest: RiskRead, CapOpsHealthSnapshot: RiskRead, CapOpsSalesSnapshot: RiskRead,
 		CapOrderGet: RiskRead, CapOrderList: RiskRead,
+		CapSkillLoad: RiskRead, CapQuote: RiskQuote, CapAdjustPrice: RiskWrite,
 	}
 	// names 是目录实际输出的能力名（已按字典序排列）。
 	names := catalog.Names()

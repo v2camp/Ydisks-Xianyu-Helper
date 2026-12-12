@@ -187,6 +187,8 @@
 | `docs/architecture/tenant-integration-assets-plan.md` | 租户级集成资产归属与迁移方案 | `在树`（实现 `106da63b`，合并 `0ff3e566`；运行镜像未部署） |
 | `docs/architecture/system-notification-isolation-plan.md` | 系统通知隔离与站内通知中心方案 | `在树`（合并 `403db339`；运行镜像未部署） |
 | `docs/slider-captcha-frozen-spec.md` | 滑块验证码冻结规范 | 长期冻结，禁止改动 |
+| `docs/superpowers/specs/2026-12-12-agent-skill-config-unification-design.md` | 双 Agent 统一配置与 Skill 动线层设计 | `在树`（源码与产物已提交，运行镜像未部署） |
+| `docs/superpowers/plans/2026-12-12-agent-skill-config-unification.md` | 七任务实施计划与验收口径 | `在树`（与设计同期执行） |
 
 ## 3. 索引：证据与复盘（只读，不再产出同类新文档）
 

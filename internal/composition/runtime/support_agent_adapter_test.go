@@ -179,13 +179,13 @@ func TestNewSupportAgentFactoryRequiresDependencies(t *testing.T) {
 	// sessions 是占位会话解析端口。
 	sessions := newSupportAgentSessions(ports, func(_ context.Context, _ string) (int64, error) { return 42, nil })
 
-	if newSupportAgentFactory(nil, ports, lifecycleContext, nil) != nil {
+	if newSupportAgentFactory(nil, ports, lifecycleContext, nil, nil) != nil {
 		t.Fatal("缺少会话解析端口时应返回 nil 工厂")
 	}
-	if newSupportAgentFactory(sessions, nil, lifecycleContext, nil) != nil {
+	if newSupportAgentFactory(sessions, nil, lifecycleContext, nil, nil) != nil {
 		t.Fatal("缺少端口提供者时应返回 nil 工厂")
 	}
-	if newSupportAgentFactory(sessions, ports, nil, nil) != nil {
+	if newSupportAgentFactory(sessions, ports, nil, nil, nil) != nil {
 		t.Fatal("缺少生命周期 Context 时应返回 nil 工厂")
 	}
 }
@@ -201,7 +201,7 @@ func TestBuildSupportAgentFactoryReturnsNilWithoutAccountStore(t *testing.T) {
 func TestNewSupportAgentLoopReturnsNilOnIncompletePorts(t *testing.T) {
 	// loop 是应用服务为空时的工具回合循环。
 	loop := newSupportAgentLoop(func() composition.TransportPorts { return composition.TransportPorts{} },
-		func() context.Context { return context.Background() }, nil)
+		func() context.Context { return context.Background() }, nil, nil)
 	if loop != nil {
 		t.Fatal("订单与商品端口缺失时不得构造出可运行的工具层")
 	}
@@ -228,7 +228,7 @@ func TestSupportAgentFactoryReturnsGeneratorWhenDependenciesComplete(t *testing.
 	// sessions 是依赖齐备的账号级解析端口。
 	sessions := newSupportAgentSessions(ports, func(_ context.Context, _ string) (int64, error) { return 42, nil })
 	// factory 是待验证的账号级生成器工厂。
-	factory := newSupportAgentFactory(sessions, ports, func() context.Context { return context.Background() }, nil)
+	factory := newSupportAgentFactory(sessions, ports, func() context.Context { return context.Background() }, nil, nil)
 	if factory == nil {
 		t.Fatal("依赖齐备时应返回非 nil 工厂")
 	}

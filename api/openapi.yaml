@@ -1909,6 +1909,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/agent/skills":
+    get:
+      operationId: getApiV1AgentSkills
+      summary: 列出内部 Agent 可用动线的 L1 摘要
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillSummaryListResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/agent/support/settings":
     get:
       operationId: getApiV1AgentSupportSettings
@@ -9208,6 +9250,20 @@ components:
         value: {type: string, description: 档位稳定标识；取值由同一响应中的 presets 名单定义}
         label: {type: string}
         description: {type: string}
+    AgentSkillSummary:
+      type: object
+      required: [name, description]
+      properties:
+        name: {type: string, description: 动线稳定标识}
+        description: {type: string, description: 一句话用途；不含流程正文}
+    AgentSkillSummaryListResponse:
+      type: object
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          items: {$ref: '#/components/schemas/AgentSkillSummary'}
+          description: 已注册动线的 L1 摘要；流程正文不经本端点返回
     AgentSupportSettingsResponse:
       type: object
       required: [preset, presets]

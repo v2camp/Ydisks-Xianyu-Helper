@@ -202,7 +202,20 @@ func newTestTools(t *testing.T) (*Tools, *fakeOrderPorts, *fakeItemPorts) {
 	orders := &fakeOrderPorts{}
 	// items 是商品端口替身。
 	items := &fakeItemPorts{}
-	return NewTools(catalog, orders, items), orders, items
+	return NewTools(catalog, orders, items, &fakePriceGuard{floorCents: 8000}, nil), orders, items
+}
+
+// fakePriceGuard 是底价端口替身：返回固定下限。
+type fakePriceGuard struct {
+	// floorCents 是固定返回的最低成交价（分）。
+	floorCents int64
+	// err 是恒定失败原因。
+	err error
+}
+
+// FloorCents 返回固定下限。
+func (f *fakePriceGuard) FloorCents(context.Context, string, string) (int64, error) {
+	return f.floorCents, f.err
 }
 
 // sessionFor 构造指定账号与档位的会话。
@@ -223,8 +236,8 @@ func TestToolsSchemasExposeOnlySupportAvailableCapabilities(t *testing.T) {
 	for _, schema := range got {
 		names = append(names, schema.Name)
 	}
-	// want 是本期只读档必须下发的四个能力，按目录字典序。
-	want := []string{capability.CapItemGet, capability.CapItemList, capability.CapOrderGet, capability.CapOrderList}
+	// want 是本期只读档必须下发的能力，按目录字典序；动线加载也是只读能力。
+	want := []string{capability.CapItemGet, capability.CapItemList, capability.CapOrderGet, capability.CapOrderList, capability.CapSkillLoad}
 	if len(names) != len(want) {
 		t.Fatalf("下发工具数量不符：got=%v want=%v", names, want)
 	}
@@ -247,7 +260,7 @@ func TestToolsSchemasHideCapabilityWhenPresetInsufficient(t *testing.T) {
 		t.Fatalf("构造测试目录失败: %v", err)
 	}
 	// tools 是基于测试目录的工具集。
-	tools := NewTools(catalog, &fakeOrderPorts{}, &fakeItemPorts{})
+	tools := NewTools(catalog, &fakeOrderPorts{}, &fakeItemPorts{}, &fakePriceGuard{floorCents: 8000}, nil)
 	if // readonlyTools 是只读档下被放行的工具声明。
 	readonlyTools := tools.Schemas(context.Background(), sessionFor("cid-own", capability.PresetReadonly)); len(readonlyTools) != 0 {
 		t.Fatalf("只读档不应下发 standard 档能力: %+v", readonlyTools)
