@@ -18,6 +18,7 @@ import (
 	composition "xianyu-go/internal/composition"
 	"xianyu-go/internal/db"
 	"xianyu-go/internal/mcp"
+	"xianyu-go/internal/skill"
 	"xianyu-go/internal/toolkit"
 )
 
@@ -135,7 +136,7 @@ func TestOpsToolSourceFiltersReadTools(t *testing.T) {
 		}},
 	)
 	// source 是仅含只读白名单的回合工具源；未提供提议端口时不应暴露提议工具。
-	source := newOpsTurnToolSource(registry, 0, nil)
+	source := newOpsTurnToolSource(registry, 0, nil, nil)
 	// schemas 是白名单内暴露给模型的工具声明。
 	schemas := source.Schemas(context.Background(), agent.Session{UserID: 7})
 	if len(schemas) != 1 || schemas[0].Name != "order_list" {
@@ -178,16 +179,59 @@ func TestTruncateToolResult(t *testing.T) {
 	}
 }
 
-// TestOpsSystemPrompt 验证系统提示携带日期、只读工具与提议工具约束。
+// TestOpsSystemPrompt 验证系统提示携带日期、写操作约束与动线摘要，且不含 L2 正文。
 func TestOpsSystemPrompt(t *testing.T) {
-	// prompt 是固定日期渲染出的系统提示。
-	prompt := opsSystemPrompt(time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local))
-	if !strings.Contains(prompt, "2026-12-06") || !strings.Contains(prompt, "只读工具") || !strings.Contains(prompt, "propose_") || !strings.Contains(prompt, "status=succeeded") {
-		t.Fatalf("系统提示缺少日期、只读或提议约束: %q", prompt)
+	// skills 是运营动线注册表。
+	skills := opsSkillCatalog()
+	if skills == nil {
+		t.Fatalf("构造运营动线注册表失败")
 	}
-	// 规则能力必须写进提示：模型要知道可以查规则、提议创建或更新，且不能删除规则。
-	if !strings.Contains(prompt, "自动化规则") || !strings.Contains(prompt, "rule_preview") || !strings.Contains(prompt, "删除只能由管理员") {
-		t.Fatalf("系统提示缺少自动化规则能力约束: %q", prompt)
+	// prompt 是固定日期渲染出的系统提示。
+	prompt := opsSystemPrompt(time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local), skills)
+	// want 是必须出现的关键词：日期、写操作约束、加载指令与动线名。
+	want := []string{"2026-12-06", "只读工具", "propose_", "status=succeeded", "删除只能由管理员", "skill_load", "ops.sales-forecast"}
+	// w 是当前期望关键词。
+	for _, w := range want {
+		if !strings.Contains(prompt, w) {
+			t.Fatalf("系统提示缺少 %q: %q", w, prompt)
+		}
+	}
+	// L2 正文不得进入提示词：流程步骤按需加载，不能常驻。
+	if strings.Contains(prompt, "先用 analytics_dashboard") {
+		t.Fatalf("系统提示不应包含动线流程正文")
+	}
+}
+
+// TestOpsSystemPromptWithoutSkills 动线注册表缺失时降级为基础提示，不报错。
+func TestOpsSystemPromptWithoutSkills(t *testing.T) {
+	// prompt 是无动线时的系统提示。
+	prompt := opsSystemPrompt(time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local), nil)
+	if !strings.Contains(prompt, "2026-12-06") || !strings.Contains(prompt, "propose_") {
+		t.Fatalf("基础提示缺失约束: %q", prompt)
+	}
+	if strings.Contains(prompt, "skill_load") {
+		t.Fatalf("无动线时不应出现加载指令: %q", prompt)
+	}
+}
+
+// TestOpsToolSourceExposesSkillLoad 动线注册表非空时暴露 skill_load。
+func TestOpsToolSourceExposesSkillLoad(t *testing.T) {
+	// skills 是运营动线注册表。
+	skills := opsSkillCatalog()
+	// source 是绑定线程 0 的工具源。
+	source := newOpsTurnToolSource(toolkit.NewRegistry(), 0, nil, skills)
+	// schemas 是暴露给模型的声明。
+	schemas := source.Schemas(context.Background(), agent.Session{UserID: 7})
+	// found 表示是否出现 skill_load。
+	found := false
+	// schema 是当前工具声明。
+	for _, schema := range schemas {
+		if schema.Name == skill.LoadToolName {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("应暴露 skill_load: %+v", schemas)
 	}
 }
 
@@ -203,7 +247,7 @@ func TestOpsToolSourceExposesProposalTools(t *testing.T) {
 	// proposal 是记录提议的替身。
 	proposal := &fakeProposalPort{}
 	// source 是绑定线程 3 的回合工具源。
-	source := newOpsTurnToolSource(registry, 3, proposal)
+	source := newOpsTurnToolSource(registry, 3, proposal, nil)
 	// schemas 是暴露给模型的声明。
 	schemas := source.Schemas(context.Background(), agent.Session{UserID: 7})
 	if len(schemas) != 1 || schemas[0].Name != "propose_item_update" {
@@ -401,8 +445,8 @@ func TestOpsToolRegistryRegistersRuleDomain(t *testing.T) {
 func TestOpsToolSourceExposesRuleProposal(t *testing.T) {
 	// proposal 是记录提议的替身。
 	proposal := &fakeProposalPort{}
-	// source 是绑定线程 7 的回合工具源。
-	source := newOpsTurnToolSource(opsRuleRegistry(t), 7, proposal)
+	// source 是绑定线程 7 的回合工具源；规则能力由动线声明，必须传注册表。
+	source := newOpsTurnToolSource(opsRuleRegistry(t), 7, proposal, opsSkillCatalog())
 	// createOK 是 propose_rule_create 是否已投影为提议工具的标志。
 	if _, createOK := source.proposals["propose_rule_create"]; !createOK {
 		t.Fatal("缺少 propose_rule_create 提议工具")
@@ -466,7 +510,7 @@ func TestProposeRuleCreateRejectsUnknownKey(t *testing.T) {
 	// proposal 是记录提议的替身。
 	proposal := &fakeProposalPort{}
 	// source 是绑定线程 7 的回合工具源。
-	source := newOpsTurnToolSource(registry, 7, proposal)
+	source := newOpsTurnToolSource(registry, 7, proposal, nil)
 	// valid 是不含未声明键的合法入参，用于证明拒绝原因就是未声明键。
 	valid := map[string]any{
 		"account_id": "213683525", "trigger_type": "order_paid",

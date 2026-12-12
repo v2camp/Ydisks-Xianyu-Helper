@@ -79,6 +79,33 @@ func (c *Catalog) Procedure(name string) (string, error) {
 	return skill.Procedure, nil
 }
 
+// CapabilityUnion 返回全部动线引用能力的去重并集，按字典序排列。
+//
+// 消费方用它决定「注册表里的动线需要哪些工具」：动线只有把能力暴露给模型才能真正执行，
+// 因此工具源必须按并集放行，而不是各自维护一份白名单。排序保证输出稳定。
+func (c *Catalog) CapabilityUnion() []string {
+	if c == nil {
+		return nil
+	}
+	// set 是去重后的能力名集合。
+	set := make(map[string]struct{}, len(c.skills)*2)
+	// name 是当前动线名。
+	for _, name := range c.names {
+		// capName 是当前动线引用的能力名。
+		for _, capName := range c.skills[name].Capabilities {
+			set[capName] = struct{}{}
+		}
+	}
+	// result 是排序后的并集。
+	result := make([]string, 0, len(set))
+	// capName 是当前能力名。
+	for capName := range set {
+		result = append(result, capName)
+	}
+	sort.Strings(result)
+	return result
+}
+
 // validateSkill 校验单条动线声明自洽且引用的能力已登记。
 func validateSkill(skill Skill, capabilities *capability.Catalog) error {
 	if !skillNamePattern.MatchString(skill.Name) {
