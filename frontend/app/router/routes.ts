@@ -1,5 +1,5 @@
 /** AppRoute 表示认证后可通过浏览器地址直接访问的业务页面；settings 与 system-alerts 为管理员专用配置页。 */
-export type AppRoute = 'dashboard' | 'accounts' | 'chat' | 'orders' | 'cards' | 'items' | 'rules' | 'delivery-templates' | 'product-profiles' | 'knowledge' | 'connectors' | 'notifications' | 'system-alerts' | 'settings' | 'ops-agent';
+export type AppRoute = 'dashboard' | 'accounts' | 'chat' | 'orders' | 'cards' | 'items' | 'rules' | 'delivery-templates' | 'connectors' | 'notifications' | 'system-alerts' | 'settings' | 'ops-agent';
 
 /** routeByPath 保存浏览器地址到业务路由标识的唯一映射，避免页面各自解析 URL。 */
 export const routeByPath: Readonly<Record<string, AppRoute>> = {
@@ -11,8 +11,6 @@ export const routeByPath: Readonly<Record<string, AppRoute>> = {
   '/app/items': 'items',
   '/app/rules': 'rules',
   '/app/delivery-templates': 'delivery-templates',
-  '/app/product-profiles': 'product-profiles',
-  '/app/knowledge': 'knowledge',
   '/app/connectors': 'connectors',
   '/app/notifications': 'notifications',
   '/app/system-alerts': 'system-alerts',

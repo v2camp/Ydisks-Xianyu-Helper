@@ -140,6 +140,10 @@ export interface AppContentProps {
   onChatFocusHandled?: () => void;
   // onNavigate 是可选的跨页跳转入口，由壳层注入；页面据此渲染指向其他配置页的依赖跳转，缺省时页面只展示依赖状态。
   onNavigate?: (tab: string) => void;
+  // productProfilePanel 是注入聊天抽屉的货品档案节点，以紧凑模式渲染全局事实源。
+  productProfilePanel?: React.ReactNode;
+  // knowledgePanel 是注入聊天抽屉的知识库节点，以紧凑模式渲染全局事实源。
+  knowledgePanel?: React.ReactNode;
 }
 
 // AppContent 按当前导航标识选择业务页面，并隔离页面代码的动态加载边界。
@@ -155,6 +159,8 @@ export const AppContent: React.FC<AppContentProps> = ({
   onOpenChat,
   onChatFocusHandled,
   onNavigate,
+  productProfilePanel,
+  knowledgePanel,
 }) => {
   // handleConfigureDelivery 将商品页面对象转换成路由壳使用的最小联动载荷。
   const handleConfigureDelivery = (item /* item 表示用户选择的商品。 */: Item) => {
@@ -184,6 +190,8 @@ export const AppContent: React.FC<AppContentProps> = ({
               <CustomerAgentPanel onNavigate={onNavigate} />
             </Suspense>
           ) : undefined}
+          productProfilePanel={productProfilePanel}
+          knowledgePanel={knowledgePanel}
         />
       );
       case 'orders': return <OrderList />;
@@ -195,8 +203,6 @@ export const AppContent: React.FC<AppContentProps> = ({
         onOpenChat={onOpenChat ? handleOpenChat : undefined}
       />;
       case 'delivery-templates': return <DeliveryTemplates />;
-      case 'product-profiles': return <ProductProfiles />;
-      case 'knowledge': return <Knowledge />;
       case 'connectors': return <Connectors />;
       case 'notifications': return <NotificationCenter initialTarget={notificationFilterTarget} onInitialTargetHandled={onNotificationFilterHandled} />;
       case 'system-alerts': return isAdmin ? <SystemAlerts /> : <Dashboard />;
@@ -287,6 +293,16 @@ const AuthenticatedShell: React.FC<AuthenticatedShellProps> = ({
           onOpenChat={onOpenChat}
           onChatFocusHandled={onChatFocusHandled}
           onNavigate={onNavigate}
+          productProfilePanel={
+            <Suspense fallback={<div className="py-6 text-center text-xs text-slate-400" role="status">货品档案加载中…</div>}>
+              <ProductProfiles embedded />
+            </Suspense>
+          }
+          knowledgePanel={
+            <Suspense fallback={<div className="py-6 text-center text-xs text-slate-400" role="status">知识库加载中…</div>}>
+              <Knowledge embedded />
+            </Suspense>
+          }
         />
       </div>
     </main>

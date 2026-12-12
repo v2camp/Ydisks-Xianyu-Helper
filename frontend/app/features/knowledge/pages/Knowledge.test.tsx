@@ -47,6 +47,13 @@ describe('Knowledge 页面', /* 知识库页面的渲染与创建行为。 */ ()
     expect(screen.getByText('48 小时内发出')).toBeTruthy();
   });
 
+  test('嵌入聊天抽屉时使用紧凑标题', /* 断言 embedded 模式适配窄容器。 */ async () => {
+    render(<Knowledge embedded />);
+    await screen.findAllByText('发货时效');
+    expect(screen.getByText('知识库').className).toContain('text-lg');
+    expect(screen.getByText('知识库').className).not.toContain('text-4xl');
+  });
+
   test('新建表单默认全局政策并能提交', /* 断言默认作用域与创建调用。 */ async () => {
     createMock.mockResolvedValue(9);
     render(<Knowledge />);

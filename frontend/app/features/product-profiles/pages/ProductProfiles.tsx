@@ -11,8 +11,14 @@ const formatPolicy = (profile: ProductProfile): string => {
   return `底价 ${(profile.min_price_value / 100).toFixed(2)} 元`;
 };
 
+/** ProductProfilesProps 描述货品档案页面的渲染上下文。 */
+export interface ProductProfilesProps {
+  /** embedded 表示作为聊天抽屉页签渲染，收紧标题与表单列宽以适配窄容器。 */
+  embedded?: boolean;
+}
+
 // ProductProfiles 渲染货品档案列表与编辑表单。
-const ProductProfiles: React.FC = () => {
+const ProductProfiles: React.FC<ProductProfilesProps> = ({ embedded = false }) => {
   // state 是档案列表 Hook 的状态与刷新动作。
   const { profiles, loading, error, reload } = useProductProfiles();
   // draft 是当前编辑草稿；null 表示未在编辑。
@@ -113,12 +119,12 @@ const ProductProfiles: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col md:flex-row justify-between md:items-end gap-4">
+      <div className={`flex flex-col gap-4 ${embedded ? '' : 'md:flex-row md:justify-between md:items-end'}`}>
         <div>
-          <h2 className="text-4xl font-extrabold text-gray-900 tracking-tight">货品档案</h2>
+          <h2 className={`${embedded ? 'text-lg' : 'text-4xl'} font-extrabold text-gray-900 tracking-tight`}>货品档案</h2>
           <p className="text-gray-500 mt-2 font-medium">把货的构成、发货、售后与底价固定下来，不随货架商品上下架丢失。</p>
         </div>
-        <button onClick={startCreate} className="px-4 py-3 bg-gray-900 hover:bg-gray-800 rounded-2xl font-bold text-white flex items-center gap-2 transition-colors">
+        <button onClick={startCreate} className={`${embedded ? 'w-full justify-center' : ''} px-4 py-3 bg-gray-900 hover:bg-gray-800 rounded-2xl font-bold text-white flex items-center gap-2 transition-colors`}>
           <Plus className="w-5 h-5" />
           新建档案
         </button>
@@ -130,7 +136,7 @@ const ProductProfiles: React.FC = () => {
       {draft && (
         <div className="rounded-3xl border border-gray-200 bg-white p-6 space-y-4">
           <h3 className="text-lg font-bold text-gray-900">{editingID > 0 ? '编辑档案' : '新建档案'}</h3>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className={`grid gap-4 ${embedded ? '' : 'md:grid-cols-2'}`}>
             <label className="text-sm text-gray-600">货品编码
               <input aria-label="货品编码" className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2" value={draft.code} onChange={/* 处理输入变更 */ e => setDraft({ ...draft, code: e.target.value })} />
             </label>
@@ -215,7 +221,7 @@ const ProductProfiles: React.FC = () => {
       <div className="rounded-3xl border border-gray-200 bg-white p-6 space-y-3">
         <h3 className="text-lg font-bold text-gray-900">绑定货架商品</h3>
         <p className="text-sm text-gray-500">商品复制或重新上架后，只需把新 item 绑到同一档案。</p>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className={`grid gap-3 ${embedded ? '' : 'md:grid-cols-3'}`}>
           <input placeholder="账号标识" className="rounded-xl border border-gray-200 px-3 py-2" value={bindingCookie} onChange={/* 处理输入变更 */ e => setBindingCookie(e.target.value)} />
           <input placeholder="商品标识" className="rounded-xl border border-gray-200 px-3 py-2" value={bindingItem} onChange={/* 处理输入变更 */ e => setBindingItem(e.target.value)} />
           <select className="rounded-xl border border-gray-200 px-3 py-2" value={editingID} onChange={/* 处理输入变更 */ e => setEditingID(Number(e.target.value))}>
