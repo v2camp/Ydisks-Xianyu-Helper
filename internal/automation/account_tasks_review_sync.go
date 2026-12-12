@@ -23,9 +23,6 @@ const reviewSyncPageSize = 100
 // reviewSyncMaxPages 是单轮补采最多拉取的页数，超出后留给下一轮，避免无限翻页。
 const reviewSyncMaxPages = 20
 
-// reviewSyncMaxAge 是补采接受的买家评价最大账龄，更早的评价已超出求评价账龄闸范围。
-const reviewSyncMaxAge = 7 * 24 * time.Hour
-
 // reviewGiftRetryDelay 是评价赠品派发失败后转入延期队列的重试间隔。
 // 重试次数由延期队列的 ClaimVersion 上限约束，超限时由既有死信流程发人工处理通知。
 const reviewGiftRetryDelay = 5 * time.Minute
@@ -57,8 +54,11 @@ func (s *Scheduler) dispatchReviewGiftTasks(ctx context.Context, accountID strin
 }
 
 // syncReviewedOrders 从平台评价列表补采买家评价时间并幂等回写本地订单。
-// now 由调用方传入业务时刻；返回本轮真实写入的订单号，供调用方触发评价赠品。
-func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieID string, now time.Time) ([]string, error) {
+// 返回本轮真实写入的订单号，供调用方触发评价赠品。
+//
+// 不设账龄上限：求评价规则的 max_age_days 可配成 0（不限制），补采若自行裁剪账龄，
+// 超龄已评价订单不会被标记，仍会被求评价扫描误催买家。
+func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieID string) ([]string, error) {
 	if c == nil || c.repository == nil || c.client == nil || c.client() == nil || strings.TrimSpace(cookieID) == "" {
 		return nil, errors.New("评价补采依赖未初始化")
 	}
@@ -96,14 +96,9 @@ func (c *accountTaskCoordinator) syncReviewedOrders(ctx context.Context, cookieI
 			if strings.TrimSpace(order.BuyerReviewedAt) == "" {
 				continue
 			}
-			// at 是平台 YYYY-MM-DD HH:MM:SS 格式的北京时间。
-			at, parseErr := time.ParseInLocation("2006-01-02 15:04:05", order.BuyerReviewedAt, reviewQuietLocation)
-			if parseErr != nil {
+			// 平台时间按业务时区解析；解析失败只跳过该条，避免用非法值回写订单事实。
+			if _, parseErr := time.ParseInLocation("2006-01-02 15:04:05", order.BuyerReviewedAt, reviewQuietLocation); parseErr != nil {
 				c.logger.Warn("跳过无法解析的买家评价时间", "order_id", order.TradeID, "value", order.BuyerReviewedAt)
-				continue
-			}
-			// 超过账龄闸范围的评价无需回写，求评价本就不会触达。
-			if now.Sub(at) > reviewSyncMaxAge {
 				continue
 			}
 			// 已标记订单不重复写入；本地订单未同步时跳过，赠品任务缺少会话归属无法发送。
