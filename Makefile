@@ -3,7 +3,7 @@
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 
-.PHONY: build build-int build-browser-install build-tray test test-server test-server-race test-multidb test-int vet lint architecture api-generate api-check cover cover-browser cover-frontend tidy frontend fmt comments e2e-webui check
+.PHONY: build build-int build-browser-install build-tray test test-server test-server-race test-multidb test-int vet lint architecture api-generate api-check cover cover-browser cover-frontend tidy frontend frontend-build fmt comments e2e-local e2e-webui docker-gc check
 
 ## build: 编译 server（默认，跳过 integration build tag）
 build:
@@ -91,19 +91,46 @@ tidy:
 frontend:
 	cd frontend && npm ci && npm run build
 
+## frontend-build: 只重建前端产物，不重装依赖（日常循环用；依赖缺失时先跑 make frontend）
+frontend-build:
+	npm --prefix frontend run build
+
 ## comments: 严格检查 Go 与 TypeScript/TSX 声明的中文语义注释和模板债务
 comments:
 	$(GO) run ./tools/commentlint -mode check -root .
 	node frontend/scripts/check-comments.mjs --mode check --root frontend
 
-## e2e-webui: 容器内真实 Chromium Web UI 冒烟（先重建基镜像，再复用 browser-test 镜像的 Chromium）
+## e2e-webui: 发布前门禁：容器内真实 Chromium 冒烟，验证基镜像里的服务端与界面能跑通
 ## 基镜像 ydisks-xianyu-helper:functional 提供被测服务端与界面，不重建就会拿旧快照跑。
 ## 必须在 worktree 目录下执行：compose-functional.sh 会拒绝在部署根目录运行功能栈。
+## 一次约新增 5.5GB 镜像与缓存；日常开发改用 make e2e-local，测完用 make docker-gc 回收。
 e2e-webui:
 	sh scripts/compose-functional.sh build seed-sqlite
 	sh scripts/compose-functional.sh build webui-e2e-test
 	sh scripts/compose-functional.sh run --rm webui-e2e-test
+	@echo "[提示] 本次已占用约 5.5GB 镜像与缓存；回收请执行 make docker-gc"
+
+## e2e-local: 日常开发默认用：本机 Chromium + 本地编译 server，零镜像、零残留
+## 断言与 e2e-webui 完全相同（登录、12 个路由、抽屉流转、权限门禁、控制台错误）。
+## 唯一不覆盖的是「镜像可构建」与「镜像内二进制」，那两项归 e2e-webui 与 CI。
+## 默认直接用仓库内的前端产物：Vite 构建会先清空 internal/webui/static，中断即留半删目录。
+## 改过前端源码后用 REBUILD=1 重建，重建会改动入库产物，跑完自行决定提交或还原。
+## 首次运行会下载 Playwright driver 与 Chromium（约 300MB）；已装则幂等跳过。
+## 安装必须前置：测试内初始化预算仅 45 秒，容纳不下首次下载。
+e2e-local:
+	@if [ "$(REBUILD)" != "1" ]; then \
+		git diff --quiet -- frontend/ || { echo "[FAIL] frontend/ 有未提交改动：产物可能过期，先提交或改用 REBUILD=1"; exit 1; }; \
+	fi
+	@if [ "$(REBUILD)" = "1" ]; then npm --prefix frontend run build; fi
+	$(GO) run ./cmd/browser-install
+	$(GO) build -o /tmp/xianyu-server-e2e ./cmd/server
+	RUN_WEBUI_E2E=1 E2E_SERVER_BIN=/tmp/xianyu-server-e2e $(GO) test ./internal/browser -run TestWebUISmokeAdminFlow -v -count=1
+
+## docker-gc: 回收本机 Docker 磁盘；只动 rollback 镜像与构建缓存，不碰运行中容器与生产镜像
+## 默认保留最近 2 个 rollback 镜像；KEEP=N 调整保留数，DRY_RUN=1 只打印不删除。
+docker-gc:
+	KEEP="$(KEEP)" DRY_RUN="$(DRY_RUN)" sh scripts/docker-gc.sh
 
 ## check: 本地提交前全套检查（fmt + vet + lint + test）
-## 真实浏览器 Web UI 冒烟不进本机 check（本机未必有 Chromium），走 scripts/docker-full-test.sh 或 make e2e-webui
+## 真实浏览器 Web UI 冒烟默认走 make e2e-local；发布前或需验证镜像时走 make e2e-webui
 check: fmt architecture api-check vet lint test comments
