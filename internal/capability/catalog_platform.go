@@ -31,6 +31,9 @@ const (
 	CapRuleCreate = "rule_create"
 	// CapRuleUpdate 是更新自动化规则的写能力，运营 Web 经确认后放行。
 	CapRuleUpdate = "rule_update"
+	// CapSkillLoad 是加载动线 L2 流程正文的只读能力，供内部 Agent 渐进式披露使用。
+	// 它只返回流程文本，不授予任何能力；正文提到的能力调用时仍受档位约束。
+	CapSkillLoad = "skill_load"
 )
 
 // PlatformCatalog 返回平台内置能力目录。
@@ -72,6 +75,8 @@ func PlatformCatalog() (*Catalog, error) {
 		Spec{Name: CapRulePreview, Risk: RiskRead, Scope: ScopeGlobal},
 		Spec{Name: CapRuleCreate, Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: CapRuleUpdate, Risk: RiskWrite, Scope: ScopeGlobal},
+		// 动线加载对所有档位开放：它只提供流程知识，不构成任何越权。
+		Spec{Name: CapSkillLoad, Risk: RiskRead, Scope: ScopeGlobal, MinPreset: PresetReadonly},
 		Spec{Name: "account_set_status", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_set_pause", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_restart", Risk: RiskAccount, Scope: ScopeGlobal},

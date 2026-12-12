@@ -20,6 +20,7 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 		CapOpsChatDigest, CapOpsHealthSnapshot, CapOpsSalesSnapshot,
 		CapOrderGet, CapOrderList,
 		"rule_create", "rule_list", "rule_preview", "rule_update",
+		CapSkillLoad,
 	}
 	// wantRisks 是本期能力必须携带的危险等级。
 	wantRisks := map[string]Risk{
@@ -33,6 +34,7 @@ func TestPlatformCatalogRegistersExpectedCapabilities(t *testing.T) {
 		"rule_create": RiskWrite, "rule_list": RiskRead, "rule_preview": RiskRead, "rule_update": RiskWrite,
 		CapOpsChatDigest: RiskRead, CapOpsHealthSnapshot: RiskRead, CapOpsSalesSnapshot: RiskRead,
 		CapOrderGet: RiskRead, CapOrderList: RiskRead,
+		CapSkillLoad: RiskRead,
 	}
 	// names 是目录实际输出的能力名（已按字典序排列）。
 	names := catalog.Names()

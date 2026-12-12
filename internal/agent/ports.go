@@ -20,6 +20,23 @@ type Session struct {
 	CookieID string
 	// Preset 是该账号生效的能力档位。
 	Preset capability.Preset
+	// VisibleSkillNames 是本会话可见的动线名集合；nil 或空表示全部可见。
+	// 由组合层按档位与启用状态填充，ToolSource 据此裁剪 skill_load 的返回。
+	VisibleSkillNames []string
+}
+
+// SkillVisible 报告指定动线是否对当前会话可见；集合为空时视为全部可见。
+func (s Session) SkillVisible(name string) bool {
+	if len(s.VisibleSkillNames) == 0 {
+		return true
+	}
+	// candidate 是当前遍历到的可见动线名。
+	for _, candidate := range s.VisibleSkillNames {
+		if candidate == name {
+			return true
+		}
+	}
+	return false
 }
 
 // ToolSchema 是暴露给模型的一次工具声明。
