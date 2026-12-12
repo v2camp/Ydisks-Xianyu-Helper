@@ -255,7 +255,8 @@ packaging/macos/build-pkg.sh 0.0.0-local "$PWD/dist/macos" arm64
 ```
 
 `build-pkg.sh` 会自动复用 `~/Library/Caches/ms-playwright-go` 和
-`~/Library/Caches/ms-playwright` 中与当前 Playwright driver 匹配的 Chromium；缓存不完整时会明确报错，
+`$PLAYWRIGHT_BROWSERS_PATH`（本机默认为 `~/Library/Application Support/playwright-browsers`）
+中与当前 Playwright driver 匹配的 Chromium；缓存不完整时会明确报错，
 不会生成安装后无法启动服务的残缺安装包。Intel macOS 使用 `amd64` 参数，并需要本机已有对应 x64 runtime。
 本机没有签名身份时生成的是未签名 pkg，不可作为已签名分发包使用。
 
@@ -347,7 +348,7 @@ DATABASE_URL > -db-url > -db
 | `LOG_FORMAT` | 系统设置或 `text` | `text` 或 `json` |
 | `BROWSER_HEADLESS` | 按账号设置；Docker 为 `true` | 强制启用或关闭无头 Chromium |
 | `PLAYWRIGHT_DRIVER_PATH` | 自动发现 | Playwright driver 目录；可与安装包内 runtime 对应 |
-| `PLAYWRIGHT_BROWSERS_PATH` | 自动发现；Docker 为 `/ms-playwright` | Playwright Chromium runtime 目录 |
+| `PLAYWRIGHT_BROWSERS_PATH` | 自动发现；本机由 `~/.zshenv` 指定；Docker 为 `/ms-playwright` | Playwright Chromium runtime 目录 |
 | `PLAYWRIGHT_NODEJS_PATH` | 自动发现 | Playwright driver 使用的 Node.js 可执行文件 |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | 自动发现 | 仅在需要强制使用外部 Chromium 时指定 |
 | `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | 源码 `false` / Docker `true` | 跳过下载 |
