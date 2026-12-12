@@ -7,7 +7,6 @@ import (
 
 	accountapp "xianyu-go/internal/application/account"
 	adminapp "xianyu-go/internal/application/admin"
-	agentadminapp "xianyu-go/internal/application/agentadmin"
 	analyticsapp "xianyu-go/internal/application/analytics"
 	automationapp "xianyu-go/internal/application/automation"
 	cardsapp "xianyu-go/internal/application/cards"
@@ -16,7 +15,6 @@ import (
 	deliveryapp "xianyu-go/internal/application/deliverytemplate"
 	itemapp "xianyu-go/internal/application/items"
 	keywordsapp "xianyu-go/internal/application/keywords"
-	marketapp "xianyu-go/internal/application/market"
 	mcpadminapp "xianyu-go/internal/application/mcpadmin"
 	opschatapp "xianyu-go/internal/application/opschat"
 	orderapp "xianyu-go/internal/application/orders"
@@ -376,72 +374,6 @@ type MCPAdminPort interface {
 	RevokeToken(context.Context) error
 	// ListAudit 分页查询调用审计。
 	ListAudit(context.Context, mcpadminapp.AuditFilter) (mcpadminapp.AuditPage, error)
-}
-
-// AgentSupportPort 定义客服 Agent 配置接口消费的最小用例能力：
-// 租户级默认档位与账号级档位覆盖的读取与保存。
-// 它只处理档位，不暴露开关键、能力清单、工具名或模型凭证——客服 Agent 是否运行
-// 由统一 AI 开关决定，不在本端口的职责范围内。
-type AgentSupportPort interface {
-	// TenantSettings 返回租户级默认档位；未配置或取值非法时按平台默认收敛。
-	TenantSettings(context.Context, int64) (agentadminapp.TenantConfig, error)
-	// UpdateTenantSettings 保存租户级默认档位；档位非法时返回错误且不落库。
-	UpdateTenantSettings(context.Context, int64, agentadminapp.TenantConfig) error
-	// AccountSettings 返回指定账号最终生效的档位，并标注来源是账号级覆盖还是继承租户。
-	AccountSettings(context.Context, int64, string) (agentadminapp.EffectiveConfig, error)
-	// UpdateAccountOverride 保存账号级档位覆盖；档位为空表示恢复完全继承。
-	UpdateAccountOverride(context.Context, int64, string, agentadminapp.AccountOverride) error
-}
-
-// AgentConversationPort 定义客服接管会话的只读查询能力。
-// 它单独成端口而不是扩展 ChatPort，避免给全部聊天测试替身增加必须实现的方法。
-type AgentConversationPort interface {
-	// ListTakeoverSessions 按用户归属读取被 AI 回复过的会话，附带接管轮次近似值。
-	ListTakeoverSessions(context.Context, int64, *chatapp.SessionCursor, int) (chatapp.TakeoverSessionPage, error)
-}
-
-// OpsAgentPort 定义运营 Agent 对话接口消费的最小用例能力：会话分页、消息分页与 Web 人工发送。
-// 它不暴露凭据、平台客户端或数据库模型。
-type OpsAgentPort interface {
-	// List 分页读取运营会话。
-	List(context.Context, int64, int, int) (opschatapp.ConversationPage, error)
-	// Messages 读取指定用户会话的消息页。
-	Messages(context.Context, int64, int64, int64, int) (opschatapp.MessagePage, error)
-	// Send 发送一条 Web 人工消息。
-	Send(context.Context, opschatapp.SendInput) (opschatapp.Message, opschatapp.Conversation, error)
-}
-
-// MarketImportPort 定义市场链接导入与扫描运行查询能力。
-type MarketImportPort interface {
-	// ImportLinks 导入一批商品链接，返回与输入顺序一致的逐条结果。
-	ImportLinks(context.Context, int64, []string) (marketapp.ImportResult, error)
-	// ListScanRuns 返回当前用户最近的扫描运行记录。
-	ListScanRuns(context.Context, int64, int) ([]marketapp.ScanRun, error)
-}
-
-// MarketRefreshPort 定义市场过期商品刷新能力。
-type MarketRefreshPort interface {
-	// RefreshStale 刷新超过刷新窗口未观测的商品，limit 为单轮上限。
-	RefreshStale(context.Context, int64, int) (marketapp.RefreshResult, error)
-}
-
-// MarketCandidatesPort 定义市场候选查询与人工状态更新能力。
-type MarketCandidatesPort interface {
-	// List 分页查询候选，分页参数由服务归一化。
-	List(context.Context, int64, marketapp.CandidateFilter) (marketapp.CandidatePageView, error)
-	// Get 读取候选详情与同簇对比。
-	Get(context.Context, int64, int64) (marketapp.CandidateDetail, error)
-	// UpdateStatus 更新候选人工状态与备注。
-	UpdateStatus(context.Context, int64, int64, string, string) error
-}
-
-// MarketSettingsPort 定义市场设置的读取与保存能力。
-// 它不暴露凭证；采集账号只以归属校验通过的账号标识出现。
-type MarketSettingsPort interface {
-	// Get 读取当前用户设置，无记录时返回默认值。
-	Get(context.Context, int64) (marketapp.Settings, error)
-	// Update 保存当前用户设置，采集账号非空时先做归属校验。
-	Update(context.Context, int64, marketapp.Settings) (marketapp.Settings, error)
 }
 
 // ApplicationPorts 是构造期注入 HTTP transport 的不可变应用 Port 集合。
@@ -820,41 +752,6 @@ func (server *Server) settingsApplication() SettingsPort {
 // mcpAdminApplication 返回 MCP 服务管理用例。
 func (server *Server) mcpAdminApplication() MCPAdminPort {
 	return server.applicationServiceSet().mcpAdmin
-}
-
-// agentSupportApplication 返回客服 Agent 配置用例。
-func (server *Server) agentSupportApplication() AgentSupportPort {
-	return server.applicationServiceSet().agentSupport
-}
-
-// agentConversationApplication 返回客服接管会话只读查询用例。
-func (server *Server) agentConversationApplication() AgentConversationPort {
-	return server.applicationServiceSet().agentConversation
-}
-
-// opsAgentApplication 返回运营 Agent 对话用例。
-func (server *Server) opsAgentApplication() OpsAgentPort {
-	return server.applicationServiceSet().opsAgent
-}
-
-// marketImportApplication 返回市场链接导入与运行记录用例。
-func (server *Server) marketImportApplication() MarketImportPort {
-	return server.applicationServiceSet().marketImport
-}
-
-// marketRefreshApplication 返回市场过期商品刷新用例。
-func (server *Server) marketRefreshApplication() MarketRefreshPort {
-	return server.applicationServiceSet().marketRefresh
-}
-
-// marketCandidatesApplication 返回市场候选查询用例。
-func (server *Server) marketCandidatesApplication() MarketCandidatesPort {
-	return server.applicationServiceSet().marketCandidates
-}
-
-// marketSettingsApplication 返回市场设置用例。
-func (server *Server) marketSettingsApplication() MarketSettingsPort {
-	return server.applicationServiceSet().marketSettings
 }
 
 // applicationServiceSet 返回构造期注入的不可变 Port 快照；零值 Server 不会隐式装配业务服务。

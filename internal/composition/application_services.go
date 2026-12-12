@@ -500,45 +500,10 @@ func New(dependencies Dependencies) (*Services, error) {
 	if platformCredentialsErr != nil {
 		return nil, fmt.Errorf("构造平台凭证服务失败: %w", platformCredentialsErr)
 	}
-	// marketImport、marketRefresh、marketCandidates、marketSettings 是市场情报四个用例；未提供市场仓储时保持 nil。
-	var marketImport *marketapp.ImportService
-	// marketRefresh 是市场商品刷新用例，未装配市场仓储时为 nil。
-	var marketRefresh *marketapp.RefreshService
-	// marketCandidates 是市场候选查询与人工标注用例，未装配市场仓储时为 nil。
-	var marketCandidates *marketapp.CandidateService
-	// marketSettings 是市场设置用例，未装配市场仓储时为 nil。
-	var marketSettings *marketapp.SettingsService
-	if dependencies.MarketStores != nil {
-		// 四个窄适配器分别实现设置、商品、候选与运行端口，避免同名方法冲突。
-		marketSettingsRepo := adapter.NewMarketSettingsRepository(dependencies.MarketStores.Settings)
-		// marketListingRepo 是商品端口的数据库适配器。
-		marketListingRepo := adapter.NewMarketListingRepository(dependencies.MarketStores.Listings)
-		// marketCandidateRepo 是候选端口的数据库适配器。
-		marketCandidateRepo := adapter.NewMarketCandidateRepository(dependencies.MarketStores.Candidates)
-		// marketRunRepo 是扫描运行端口的数据库适配器。
-		marketRunRepo := adapter.NewMarketRunRepository(dependencies.MarketStores.Runs)
-		// marketServiceErr 保存市场用例装配失败原因。
-		var marketServiceErr error
-		marketImport, marketServiceErr = marketapp.NewImportService(marketSettingsRepo, marketListingRepo, marketCandidateRepo, marketRunRepo,
-			adapter.NewMarketDetailSource(func() any { return dependencies.MTopClient() }),
-			adapter.NewMarketCredentialSource(platformCredentials))
-		if marketServiceErr != nil {
-			return nil, fmt.Errorf("构造市场导入服务失败: %w", marketServiceErr)
-		}
-		marketRefresh, marketServiceErr = marketapp.NewRefreshService(marketSettingsRepo, marketListingRepo, marketCandidateRepo, marketRunRepo,
-			adapter.NewMarketDetailSource(func() any { return dependencies.MTopClient() }),
-			adapter.NewMarketCredentialSource(platformCredentials))
-		if marketServiceErr != nil {
-			return nil, fmt.Errorf("构造市场刷新服务失败: %w", marketServiceErr)
-		}
-		marketCandidates, marketServiceErr = marketapp.NewCandidateService(marketCandidateRepo, marketListingRepo)
-		if marketServiceErr != nil {
-			return nil, fmt.Errorf("构造市场候选服务失败: %w", marketServiceErr)
-		}
-		marketSettings, marketServiceErr = marketapp.NewSettingsService(marketSettingsRepo, adapter.NewMarketAccountOwnership(dependencies.MarketStores.Cookies))
-		if marketServiceErr != nil {
-			return nil, fmt.Errorf("构造市场设置服务失败: %w", marketServiceErr)
-		}
+	// market 是市场情报用例集合；未提供市场仓储时为零值。
+	market, marketErr := newMarketServiceSet(dependencies, platformCredentials)
+	if marketErr != nil {
+		return nil, marketErr
 	}
 	// cookieWriterFactory 将明文 Cookie 封装在 adapter 的请求范围实例中，Server 不持有凭证仓储。
 	cookieWriterFactory := func(cookies string) accountapp.CookieWriter {
@@ -550,32 +515,10 @@ func New(dependencies Dependencies) (*Services, error) {
 	}
 	// sessionRecovery 统一适配平台 Session 失效分类、诊断日志和账号运行时恢复。
 	sessionRecovery := dependencies.SessionRecovery
-	// accountProfile 由应用层服务编排平台资料刷新与非敏感摘要持久化。
-	accountProfile, profileErr := accountapp.NewProfileService(accountRepository, adapter.NewAccountProfilePort(accountRepository, dependencies.MTopClient, dependencies.UpdateRunningCookie, sessionRecovery, dependencies.Logger))
-	if profileErr != nil {
-		return nil, fmt.Errorf("构造账号资料服务失败: %w", profileErr)
-	}
-	// accountLongLogin 由适配器承载平台调用、Cookie 快照合并和凭证写回。
-	accountLongLogin, longLoginErr := accountapp.NewLongLoginService(
-		accountRepository,
-		adapter.NewLongLoginAdapter(accountRepository, dependencies.LongLoginClient, dependencies.UpdateRunningCookie, dependencies.Logger),
-	)
-	if longLoginErr != nil {
-		return nil, fmt.Errorf("构造账号长登录服务失败: %w", longLoginErr)
-	}
-	// settingsRuntime 将运行时启停绑定到协调器 Context，避免把请求 Context 错误当成账号实例生命周期。
-	settingsRuntime := accountapp.SettingsRuntime(settingsRuntimeTransport{manager: dependencies.Manager, lifecycleContext: dependencies.LifecycleContext})
-	// accountSettings、accountSettingsErr 保存账号设置应用服务及其装配错误。
-	accountSettings, accountSettingsErr := accountapp.NewSettingsService(dependencies.AccountDependencies.NewAccountSettingsRepository(), settingsRuntime)
-	if accountSettingsErr != nil {
-		return nil, fmt.Errorf("构造账号设置服务失败: %w", accountSettingsErr)
-	}
-	// accountSummaryRepository 保存普通用户与管理员共用的摘要查询适配器。
-	accountSummaryRepository := dependencies.AccountDependencies.NewAccountSummaryRepository()
-	// accountSummaries、accountSummariesErr 保存账号摘要应用服务及其装配错误。
-	accountSummaries, accountSummariesErr := accountapp.NewSummaryService(accountSummaryRepository, accountSummaryRepository)
-	if accountSummariesErr != nil {
-		return nil, fmt.Errorf("构造账号摘要服务失败: %w", accountSummariesErr)
+	// accountServices 是账号资料、长登录、设置与摘要用例集合。
+	accountServices, accountServiceErr := newAccountProfileServices(dependencies, accountRepository, sessionRecovery)
+	if accountServiceErr != nil {
+		return nil, accountServiceErr
 	}
 	// credentialWake 负责将凭证恢复后的任务唤醒写入收口到适配器。
 	// automationDependencies 提供自动化、默认回复和关键词用例的显式适配器工厂。
@@ -591,7 +534,7 @@ func New(dependencies Dependencies) (*Services, error) {
 	// accountRuntime 将 Manager 与凭证恢复后的自动化唤醒收口到账号应用端口。
 	accountRuntime := accountapp.NewRuntimeService(adapter.NewAccountRuntimePort(dependencies.Manager), credentialWake)
 	// loginSuccess 负责登录成功后的资料刷新和启用账号运行时重启，避免 Server 持有业务编排。
-	loginSuccess := accountapp.NewLoginSuccessService(accountRepository, accountProfile, accountRepository, accountRuntime, func(message string, err error) {
+	loginSuccess := accountapp.NewLoginSuccessService(accountRepository, accountServices.profile, accountRepository, accountRuntime, func(message string, err error) {
 		if dependencies.Logger != nil {
 			dependencies.Logger.Warn(message, "err", err)
 		}
@@ -639,10 +582,10 @@ func New(dependencies Dependencies) (*Services, error) {
 		lifecycleContext:            dependencies.LifecycleContext,
 		qrLogin:                     dependencies.QRLogin,
 		platformCredentials:         platformCredentials,
-		marketImport:                marketImport,
-		marketRefresh:               marketRefresh,
-		marketCandidates:            marketCandidates,
-		marketSettings:              marketSettings,
+		marketImport:                market.importService,
+		marketRefresh:               market.refreshService,
+		marketCandidates:            market.candidateService,
+		marketSettings:              market.settingsService,
 		orders:                      orderServices,
 		orderRefreshJobs:            orderRefreshJobs,
 		orderReconciliationRecovery: dependencies.OrderReconciliationRecovery,
@@ -665,11 +608,11 @@ func New(dependencies Dependencies) (*Services, error) {
 		loginAudit:             loginAudit,
 		passwordLogin:          accountapp.NewPasswordLoginService(),
 		accountDelete:          accountDelete,
-		accountProfile:         accountProfile,
-		accountLongLogin:       accountLongLogin,
-		accountSettings:        accountSettings,
+		accountProfile:         accountServices.profile,
+		accountLongLogin:       accountServices.longLogin,
+		accountSettings:        accountServices.settings,
 		accountRuntime:         accountRuntime,
-		accountSummaries:       accountSummaries,
+		accountSummaries:       accountServices.summaries,
 		accountTasks:           dependencies.TransportApplications.AccountTasks,
 		credentialWake:         credentialWake,
 		chat:                   dependencies.ChatDependencies.NewChatSendingApplication(dependencies.Chat, dependencies.Manager, dependencies.MTopClient),
