@@ -158,6 +158,12 @@
 |---|---|---|---|---|
 | M1 | MCP 数组入参元素类型错误（规则 `actions` / 批量 `rows`） | `已发布` | **缺陷**：`ArgArray` 未声明 `ItemType` 时默认元素 string，而服务端按对象数组解析，`rule_create`/`rule_preview`/`item_batch_*` 两条入参路径互相冲突；12-10 运营任务改走 HTTP API 才完成（10 条规则 rule_id 49~58）。**已修**：`9c9855a6` → `597b045d` → `b59edb2d`，合并 `ccc0b329`；契约测试 `registry_schema_test.go:48/71`、`tools_automation_test.go:873`、`tools_items_test.go:269`。**本机验证**：`go test ./internal/mcp -count=1` → ok；数组元素 schema 2 项 + 规则草稿解码/schema 7 项定向 `-v` 全 PASS。**已发布实证 12-11 00:46**：旧镜像 `/health` commit `952d525`、build_time `2026-12-10T00:08:12Z`；发布后 `version=v1.0.61-local-20261211`、commit `832dbb25bae2`、build_time `2026-12-10T16:43:34Z`，四修复提交均为其祖先；镜像 ID `f1ef801fbfd8`（构建 00:45:23），rollback tag `rollback-20261211-0005` 保留旧镜像 `7c4f179cd780`。发布流程：磁盘 60Gi 达标 → `make check` 全绿（清 golangci-lint 陈旧缓存后）→ 停用 3 账号 → 新 `APP_VERSION` + 宿主代理 7890 构建 → `docker compose -f compose.yml -f compose.override.yml up -d app`（postgres 未动）→ `/health` 健康。**端到端实调**：`rule_preview` 传对象 JSON 字符串数组（12-10 被服务端拒的同一组入参）返回 `dry_run:true` + 规范化预览，证新镜像生效；3 账号已恢复 enabled=true，双容器 healthy。**未闭环**：客户端 deferred 工具契约快照仍展示 `actions` 为 string[]，属客户端集成层缓存，非服务端缺陷 | `docs/mcp-array-arg-schema-diagnosis-20261210.md` |
 
+### 1.12 S 组：市场情报（工作区实现中）
+
+| 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
+|---|---|---|---|---|
+| S1 | 市场情报 M1：人工导入链接、详情回补、评分聚类、候选清单与设置 | `未开始` | 工作树 `feat/market-intel` 已完成九任务实现与本机门禁（`make check`、前端全量测试与构建），**尚未合并到 main**；按四态规则合并后改 `在树`，运行镜像部署后再评估 `已发布`。M1 不含关键词自动扫描、MCP 工具与任何交易动作 | `docs/superpowers/plans/2026-12-12-market-intel-m1.md` |
+
 ## 2. 索引：方案与设计文档
 
 | 文档 | 作用 | 状态 |
@@ -189,6 +195,8 @@
 | `docs/slider-captcha-frozen-spec.md` | 滑块验证码冻结规范 | 长期冻结，禁止改动 |
 | `docs/superpowers/specs/2026-12-12-agent-skill-config-unification-design.md` | 双 Agent 统一配置与 Skill 动线层设计 | `在树`（源码与产物已提交，运行镜像未部署） |
 | `docs/superpowers/plans/2026-12-12-agent-skill-config-unification.md` | 七任务实施计划与验收口径 | `在树`（与设计同期执行） |
+| `docs/superpowers/specs/2026-12-12-market-intel-design.md` | 市场情报与虚拟资源选品设计（关键词/店铺采集、聚类去重、机会评分、利润测算、候选与通知） | 方案态（规格待需求方确认，M1 工作树实现完成） |
+| `docs/superpowers/plans/2026-12-12-market-intel-m1.md` | 市场情报 M1 九任务实施计划与验收口径 | `未开始`（工作树 `feat/market-intel` 实现与门禁完成，未合并） |
 
 ## 3. 索引：证据与复盘（只读，不再产出同类新文档）
 

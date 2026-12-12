@@ -109,6 +109,23 @@ cd /tmp/cover-baseline && go test -count=1 -covermode=set -coverprofile=/tmp/cov
 > 未读与已读、系统渠道 scope 与 system 加密归属、静默告警改道、跨管理员渠道共享与接口契约。
 > 未覆盖项为存储故障分支与加密器故障，属既有「仅外部环境」例外类别。
 
+> ⚠️ 2026-12-12 复核（市场情报 M1：七张 market_* 表、设置/导入/刷新/候选用例与 HTTP 契约）：
+> 基线 `main`＝`76300b97`，分支 `feat/market-intel`。执行环境：本机 macOS，口径 `-count=1 -covermode=set`，命令同上。
+>
+> 五个链路包（语句加权）：automation 90.267%→**90.267%**、engine 87.512%→**87.463%**
+> （未触及该包；单独复测为 **87.529%**，差额属运行间抖动）、adapter 83.622%→**83.917%**、
+> db 84.152%→**84.557%**、xianyu/ws 88.258%→**88.258%**；合计 85.982%→**86.153%**，未低于基线。
+>
+> 新增 `internal/db/market_settings.go`、`market_listings.go`、`market_candidates.go`、`market_runs.go`
+> 与 `internal/adapter/market_repository.go`、`market_detail_source.go`、`market_credential_source.go`。
+> 已补测试覆盖成功路径、列默认值、分页归一、跨用户隔离、同键更新、扫描错误（SQLite 错类型列）、
+> 连接关闭后的错误返回与未找到映射：三个 adapter 文件 **100%**；db 四个文件
+> `market_runs.go` **100%**、`market_candidates.go` **96.7%**、`market_settings.go` **96.7%**、
+> `market_listings.go` **97.8%**。剩余 8 条语句全部登记为下方例外（存储中途故障与驱动不返回错误的分支）。
+>
+> 过程记录：首轮统计 adapter 仅 17.4%、db 66.7%–83.3%，原因是只测了设置与候选的往返转换与
+> 未找到映射，未覆盖商品/运行端口；已按 §2.4 补测而非登记摊薄。
+
 > 最近一次统计（2026-09-13，`go1.26.8` 容器，未启用 `RUN_BROWSER_INTEGRATION`）：
 
 | 文件 | 链路职责 | 未覆盖/总语句 | 覆盖率 | 门槛 |
@@ -153,3 +170,11 @@ cd /tmp/cover-baseline && go test -count=1 -covermode=set -coverprofile=/tmp/cov
 | internal/db/automation_recovery.go:582-584,693-695 | 2 | 仅外部环境 | `rows.Err()` 迭代中断分支，需要数据库连接在扫描中途物理损坏才能触发 | 2026-09-13 |
 | internal/engine/account_network_retry.go:71 | 1 | 可证明不可达 | `accountReconnectStagger` 的 `sum = -sum`：`sum` 由 `(sum*31 + int(ch)) % reconnectStaggerSpan` 迭代得出，`int(ch)` 对 byte 恒在 [0,255]、初值 0，取模结果不可能为负 | 2026-10-11 |
 | internal/engine/account_network_retry.go:101 | 1 | 仅外部环境 | `withRetryJitter` 的 `crypto/rand.Int` 错误兜底：需系统熵源故障才能触发 | 2026-10-11 |
+| internal/db/market_candidates.go:158-159 | 1 | 仅外部环境 | 候选插入成功后回读 `INTEGER PRIMARY KEY` 的扫描失败分支：需在插入与回读之间制造数据库故障 | 2026-12-12 |
+| internal/db/market_candidates.go:207-208 | 1 | 仅外部环境 | 候选计数成功后分页查询失败分支：需在同一次调用内制造存储故障 | 2026-12-12 |
+| internal/db/market_candidates.go:222-223 | 1 | 仅外部环境 | `rows.Err()` 迭代中断分支：需结果集遍历期间连接物理损坏 | 2026-12-12 |
+| internal/db/market_candidates.go:254-255 | 1 | 可证明不可达 | SQLite 与 PostgreSQL 驱动的 `Result.RowsAffected` 均不返回错误 | 2026-12-12 |
+| internal/db/market_listings.go:137-138 | 1 | 可证明不可达 | 同一 `RowsAffected` 恒返回 nil 错误的驱动前提 | 2026-12-12 |
+| internal/db/market_listings.go:163-164 | 1 | 仅外部环境 | 商品插入成功后回读主键的扫描失败分支：需中途存储故障 | 2026-12-12 |
+| internal/db/market_settings.go:151-152 | 1 | 可证明不可达 | 同一 `RowsAffected` 恒返回 nil 错误的驱动前提 | 2026-12-12 |
+| internal/db/market_settings.go:161-162 | 1 | 仅外部环境 | 条件更新成功后回读当日计数的失败分支：需中途存储故障 | 2026-12-12 |

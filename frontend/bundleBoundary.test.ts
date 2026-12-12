@@ -17,7 +17,10 @@ const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   AccountList: 76 * 1024,
   OrderList: 40 * 1024,
   CardList: 45 * 1024,
+  // ItemList 页面承载商品列表与发布/同步入口。
   ItemList: 65 * 1024,
+  // Market 页面承载选品候选表格、详情抽屉、导入弹窗与市场设置抽屉；构建实测 28616 字节，预算取下一个 4KB 边界。
+  Market: 32 * 1024,
   // Settings 页面承载基础设置、安全阀门与回归的对外 MCP 服务卡；发货 SLA 卡折叠账号覆盖后实测 35795 字节，仍在上调后的 36KiB 预算内。
   Settings: 36 * 1024,
   // CustomerAgentPanel 是聊天抽屉内的客服配置面板：AI 总闸、接管范围、出站 MCP 工具与档位；实测 24710 字节。

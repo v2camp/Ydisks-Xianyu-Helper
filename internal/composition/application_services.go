@@ -28,6 +28,7 @@ import (
 	keywordsapp "xianyu-go/internal/application/keywords"
 	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	lifecycleapp "xianyu-go/internal/application/lifecycle"
+	marketapp "xianyu-go/internal/application/market"
 	mcpadminapp "xianyu-go/internal/application/mcpadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
 	opschatapp "xianyu-go/internal/application/opschat"
@@ -60,6 +61,14 @@ type Services struct {
 	qrLogin adapter.QRLoginService
 	// platformCredentials 负责按需读取平台凭证窄视图并执行归属复核。
 	platformCredentials *accountapp.PlatformCredentialService
+	// marketImport 是市场链接导入用例；未装配市场仓储时为 nil。
+	marketImport *marketapp.ImportService
+	// marketRefresh 是市场过期商品刷新用例；未装配市场仓储时为 nil。
+	marketRefresh *marketapp.RefreshService
+	// marketCandidates 是市场候选查询用例；未装配市场仓储时为 nil。
+	marketCandidates *marketapp.CandidateService
+	// marketSettings 是市场设置用例；未装配市场仓储时为 nil。
+	marketSettings *marketapp.SettingsService
 	// orders 是订单 HTTP 适配器；业务服务集合由应用层统一构造。
 	orders *orderapp.ServiceSet
 	// orderRefreshJobs 是订单刷新任务创建、取消、恢复和 worker 生命周期应用服务。
@@ -185,6 +194,8 @@ type Dependencies struct {
 	AutomationDependencies *adapter.AutomationDependencies
 	// TransportApplications 保存已由组合根装配的其余应用服务。
 	TransportApplications *adapter.TransportApplicationServices
+	// MarketStores 提供市场情报的持久化窄仓储；HTTP 路由始终挂载，因此它是必需依赖。
+	MarketStores *adapter.MarketStores
 	// OrderReconciliationRecovery 保存订单补偿扫描生命周期服务。
 	OrderReconciliationRecovery *orderapp.ReconciliationRecoveryCoordinator
 	// Manager 提供账号运行时应用端口。
@@ -409,6 +420,14 @@ type TransportPorts struct {
 	OpsThreads *opschatapp.ThreadService
 	// OpsThreadEvents 是运营线程实时事件 Hub。
 	OpsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
+	// MarketImport 是市场链接导入与刷新用例。
+	MarketImport *marketapp.ImportService
+	// MarketRefresh 是市场过期商品刷新用例。
+	MarketRefresh *marketapp.RefreshService
+	// MarketCandidates 是市场候选查询用例。
+	MarketCandidates *marketapp.CandidateService
+	// MarketSettings 是市场设置用例。
+	MarketSettings *marketapp.SettingsService
 }
 
 // TransportPorts 返回已完成构造的只读服务引用；调用方不得在运行期替换任何字段。
@@ -431,11 +450,15 @@ func (services *Services) TransportPorts() TransportPorts {
 		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates, ProductProfiles: services.productProfiles, KnowledgeEntries: services.knowledgeEntries, QualityInsight: services.qualityInsight, Proposals: services.proposals,
 		Cards: services.cards, APICardTester: services.apiCardTester, PublishAutomationRules: services.publishAutomationRules, DefaultReplies: services.defaultReplies,
 		Keywords: services.keywords, Settings: services.settings, Admin: services.admin,
-		MCPAdmin:        services.mcpAdmin,
-		AgentSupport:    services.agentSupport,
-		OpsChat:         services.opsChat,
-		OpsThreads:      services.opsThreads,
-		OpsThreadEvents: services.opsThreadEvents,
+		MCPAdmin:         services.mcpAdmin,
+		AgentSupport:     services.agentSupport,
+		OpsChat:          services.opsChat,
+		OpsThreads:       services.opsThreads,
+		OpsThreadEvents:  services.opsThreadEvents,
+		MarketImport:     services.marketImport,
+		MarketRefresh:    services.marketRefresh,
+		MarketCandidates: services.marketCandidates,
+		MarketSettings:   services.marketSettings,
 	}
 }
 
@@ -477,6 +500,11 @@ func New(dependencies Dependencies) (*Services, error) {
 	if platformCredentialsErr != nil {
 		return nil, fmt.Errorf("构造平台凭证服务失败: %w", platformCredentialsErr)
 	}
+	// market 是市场情报用例集合；未提供市场仓储时为零值。
+	market, marketErr := newMarketServiceSet(dependencies, platformCredentials)
+	if marketErr != nil {
+		return nil, marketErr
+	}
 	// cookieWriterFactory 将明文 Cookie 封装在 adapter 的请求范围实例中，Server 不持有凭证仓储。
 	cookieWriterFactory := func(cookies string) accountapp.CookieWriter {
 		return adapter.NewAccountCookieWriter(accountRepository, platformCredentials, cookies, dependencies.Logger)
@@ -487,32 +515,10 @@ func New(dependencies Dependencies) (*Services, error) {
 	}
 	// sessionRecovery 统一适配平台 Session 失效分类、诊断日志和账号运行时恢复。
 	sessionRecovery := dependencies.SessionRecovery
-	// accountProfile 由应用层服务编排平台资料刷新与非敏感摘要持久化。
-	accountProfile, profileErr := accountapp.NewProfileService(accountRepository, adapter.NewAccountProfilePort(accountRepository, dependencies.MTopClient, dependencies.UpdateRunningCookie, sessionRecovery, dependencies.Logger))
-	if profileErr != nil {
-		return nil, fmt.Errorf("构造账号资料服务失败: %w", profileErr)
-	}
-	// accountLongLogin 由适配器承载平台调用、Cookie 快照合并和凭证写回。
-	accountLongLogin, longLoginErr := accountapp.NewLongLoginService(
-		accountRepository,
-		adapter.NewLongLoginAdapter(accountRepository, dependencies.LongLoginClient, dependencies.UpdateRunningCookie, dependencies.Logger),
-	)
-	if longLoginErr != nil {
-		return nil, fmt.Errorf("构造账号长登录服务失败: %w", longLoginErr)
-	}
-	// settingsRuntime 将运行时启停绑定到协调器 Context，避免把请求 Context 错误当成账号实例生命周期。
-	settingsRuntime := accountapp.SettingsRuntime(settingsRuntimeTransport{manager: dependencies.Manager, lifecycleContext: dependencies.LifecycleContext})
-	// accountSettings、accountSettingsErr 保存账号设置应用服务及其装配错误。
-	accountSettings, accountSettingsErr := accountapp.NewSettingsService(dependencies.AccountDependencies.NewAccountSettingsRepository(), settingsRuntime)
-	if accountSettingsErr != nil {
-		return nil, fmt.Errorf("构造账号设置服务失败: %w", accountSettingsErr)
-	}
-	// accountSummaryRepository 保存普通用户与管理员共用的摘要查询适配器。
-	accountSummaryRepository := dependencies.AccountDependencies.NewAccountSummaryRepository()
-	// accountSummaries、accountSummariesErr 保存账号摘要应用服务及其装配错误。
-	accountSummaries, accountSummariesErr := accountapp.NewSummaryService(accountSummaryRepository, accountSummaryRepository)
-	if accountSummariesErr != nil {
-		return nil, fmt.Errorf("构造账号摘要服务失败: %w", accountSummariesErr)
+	// accountServices 是账号资料、长登录、设置与摘要用例集合。
+	accountServices, accountServiceErr := newAccountProfileServices(dependencies, accountRepository, sessionRecovery)
+	if accountServiceErr != nil {
+		return nil, accountServiceErr
 	}
 	// credentialWake 负责将凭证恢复后的任务唤醒写入收口到适配器。
 	// automationDependencies 提供自动化、默认回复和关键词用例的显式适配器工厂。
@@ -528,7 +534,7 @@ func New(dependencies Dependencies) (*Services, error) {
 	// accountRuntime 将 Manager 与凭证恢复后的自动化唤醒收口到账号应用端口。
 	accountRuntime := accountapp.NewRuntimeService(adapter.NewAccountRuntimePort(dependencies.Manager), credentialWake)
 	// loginSuccess 负责登录成功后的资料刷新和启用账号运行时重启，避免 Server 持有业务编排。
-	loginSuccess := accountapp.NewLoginSuccessService(accountRepository, accountProfile, accountRepository, accountRuntime, func(message string, err error) {
+	loginSuccess := accountapp.NewLoginSuccessService(accountRepository, accountServices.profile, accountRepository, accountRuntime, func(message string, err error) {
 		if dependencies.Logger != nil {
 			dependencies.Logger.Warn(message, "err", err)
 		}
@@ -576,6 +582,10 @@ func New(dependencies Dependencies) (*Services, error) {
 		lifecycleContext:            dependencies.LifecycleContext,
 		qrLogin:                     dependencies.QRLogin,
 		platformCredentials:         platformCredentials,
+		marketImport:                market.importService,
+		marketRefresh:               market.refreshService,
+		marketCandidates:            market.candidateService,
+		marketSettings:              market.settingsService,
 		orders:                      orderServices,
 		orderRefreshJobs:            orderRefreshJobs,
 		orderReconciliationRecovery: dependencies.OrderReconciliationRecovery,
@@ -598,11 +608,11 @@ func New(dependencies Dependencies) (*Services, error) {
 		loginAudit:             loginAudit,
 		passwordLogin:          accountapp.NewPasswordLoginService(),
 		accountDelete:          accountDelete,
-		accountProfile:         accountProfile,
-		accountLongLogin:       accountLongLogin,
-		accountSettings:        accountSettings,
+		accountProfile:         accountServices.profile,
+		accountLongLogin:       accountServices.longLogin,
+		accountSettings:        accountServices.settings,
 		accountRuntime:         accountRuntime,
-		accountSummaries:       accountSummaries,
+		accountSummaries:       accountServices.summaries,
 		accountTasks:           dependencies.TransportApplications.AccountTasks,
 		credentialWake:         credentialWake,
 		chat:                   dependencies.ChatDependencies.NewChatSendingApplication(dependencies.Chat, dependencies.Manager, dependencies.MTopClient),

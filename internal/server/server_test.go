@@ -261,6 +261,8 @@ func newTestServerFromComposition(authentication *auth.Service, manager *account
 		OpsChat: store.OpsChat,
 		// OpsThreads 提供运营后台线程仓储；测试据此验证管理员线程接口。
 		OpsThreads: store.OpsThreads,
+		// MarketStores 提供市场情报仓储；测试据验证导入、候选与设置接口。
+		MarketStores: adapter.NewMarketStores(store),
 	})
 	if applicationsErr != nil {
 		return nil, applicationsErr
@@ -385,6 +387,7 @@ func testServerDependencies(authentication *auth.Service, databaseHealth Databas
 		MCPAdmin: ports.MCPAdmin, AgentSupport: testAgentSupportAdapter{service: ports.AgentSupport},
 		AgentConversation: ports.Chat, OpsAgent: ports.OpsChat,
 		OpsThreads: ports.OpsThreads, OpsThreadEvents: ports.OpsThreadEvents,
+		MarketImport: ports.MarketImport, MarketRefresh: ports.MarketRefresh, MarketCandidates: ports.MarketCandidates, MarketSettings: ports.MarketSettings,
 	})}
 }
 

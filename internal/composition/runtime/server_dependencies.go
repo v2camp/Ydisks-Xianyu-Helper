@@ -226,6 +226,7 @@ func ServerDependencies(services *composition.Services, base HTTPDependencies, s
 			AgentConversation: ports.Chat, OpsAgent: ports.OpsChat,
 			OpsThreads:      ports.OpsThreads,
 			OpsThreadEvents: ports.OpsThreadEvents,
+			MarketImport:    ports.MarketImport, MarketRefresh: ports.MarketRefresh, MarketCandidates: ports.MarketCandidates, MarketSettings: ports.MarketSettings,
 		}),
 	}, nil
 }
