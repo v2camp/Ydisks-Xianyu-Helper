@@ -88,3 +88,14 @@ func TestMarketRepositoryMapsNotFound(t *testing.T) {
 		t.Fatalf("未找到候选应返回 ErrCandidateNotFound，实际 %v", err)
 	}
 }
+
+// TestMarketRepositoryMapsUpdateNotFound 验证更新不存在的候选同样映射为具名错误。
+func TestMarketRepositoryMapsUpdateNotFound(t *testing.T) {
+	// _, repository、userID 是候选适配器与该用户主键；设置侧返回值本用例不用。
+	_, repository, userID := newMarketRepositoryFixture(t)
+	// err 是更新不存在候选的错误。
+	err := repository.UpdateStatus(context.Background(), userID, 999, "ignored", "")
+	if !errors.Is(err, marketapp.ErrCandidateNotFound) {
+		t.Fatalf("更新不存在候选应返回 ErrCandidateNotFound，实际 %v", err)
+	}
+}

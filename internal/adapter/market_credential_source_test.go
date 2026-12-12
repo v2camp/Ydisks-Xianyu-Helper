@@ -55,6 +55,17 @@ func TestMarketCredentialSourceMapsOwnershipErrors(t *testing.T) {
 	}
 }
 
+// TestMarketCredentialSourceReturnsOwnedValue 验证归属成立时返回凭证明文与 owned=true。
+func TestMarketCredentialSourceReturnsOwnedValue(t *testing.T) {
+	// ownedSource 是账号归属正确且凭证非空的场景。
+	ownedSource := newCredentialSource(t, &fakeCredentialPort{detail: &accountapp.CredentialDetail{ID: "acc-1", UserID: 7, Value: "secret-cookie"}})
+	// value、owned、err 是归属成立时的读取结果。
+	value, owned, err := ownedSource.LoadOwnedValue(context.Background(), 7, "acc-1")
+	if err != nil || !owned || value != "secret-cookie" {
+		t.Fatalf("归属成立应返回凭证: value=%q owned=%v err=%v", value, owned, err)
+	}
+}
+
 // TestMarketCredentialSourcePropagatesOtherErrors 验证未知错误原样返回。
 func TestMarketCredentialSourcePropagatesOtherErrors(t *testing.T) {
 	// broken 是底层读取失败场景。

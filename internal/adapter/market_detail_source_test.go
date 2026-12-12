@@ -62,6 +62,16 @@ func TestMarketDetailSourceRejectsInvalidPrice(t *testing.T) {
 	}
 }
 
+// TestMarketDetailSourceRejectsUnsupportedClient 验证平台客户端缺少详情能力时返回明确错误。
+func TestMarketDetailSourceRejectsUnsupportedClient(t *testing.T) {
+	// source 是被测的详情来源，其客户端不支持商品详情。
+	source := NewMarketDetailSource(func() any { return struct{}{} })
+	// _, err 是缺少详情能力的错误返回。
+	if _, err := source.FetchDetail(context.Background(), "cookie", "123456"); err == nil {
+		t.Fatal("缺少详情能力应返回错误")
+	}
+}
+
 // TestMarketDetailSourcePropagatesPlatformError 验证平台错误原样返回且不返回事实。
 func TestMarketDetailSourcePropagatesPlatformError(t *testing.T) {
 	// platformErr 是平台详情接口返回的原始错误，应被原样透传。
