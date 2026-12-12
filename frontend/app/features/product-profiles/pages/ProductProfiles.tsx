@@ -33,6 +33,8 @@ const ProductProfiles: React.FC<ProductProfilesProps> = ({ embedded = false }) =
   const [bindingItem, setBindingItem] = React.useState('');
   // bindingCookie 是绑定表单里的账号标识。
   const [bindingCookie, setBindingCookie] = React.useState('');
+  // bindingProfileID 是绑定表单选中的档案主键；与编辑目标分开，避免保存时写错记录。
+  const [bindingProfileID, setBindingProfileID] = React.useState<number>(0);
 
   // startCreate 打开新建表单。
   const startCreate = () => {
@@ -224,12 +226,12 @@ const ProductProfiles: React.FC<ProductProfilesProps> = ({ embedded = false }) =
         <div className={`grid gap-3 ${embedded ? '' : 'md:grid-cols-3'}`}>
           <input placeholder="账号标识" className="rounded-xl border border-gray-200 px-3 py-2" value={bindingCookie} onChange={/* 处理输入变更 */ e => setBindingCookie(e.target.value)} />
           <input placeholder="商品标识" className="rounded-xl border border-gray-200 px-3 py-2" value={bindingItem} onChange={/* 处理输入变更 */ e => setBindingItem(e.target.value)} />
-          <select className="rounded-xl border border-gray-200 px-3 py-2" value={editingID} onChange={/* 处理输入变更 */ e => setEditingID(Number(e.target.value))}>
+          <select aria-label="绑定档案" className="rounded-xl border border-gray-200 px-3 py-2" value={bindingProfileID} onChange={/* 处理输入变更 */ e => setBindingProfileID(Number(e.target.value))}>
             <option value={0}>选择档案</option>
             {profiles.map(/* 渲染单条档案 */ profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
           </select>
         </div>
-        <button onClick={/* 处理点击动作 */ () => editingID > 0 && bind(editingID)} disabled={editingID <= 0} className="px-4 py-2.5 bg-gray-900 hover:bg-gray-800 disabled:opacity-50 rounded-xl font-bold text-white">
+        <button onClick={/* 处理点击动作 */ () => bindingProfileID > 0 && bind(bindingProfileID)} disabled={bindingProfileID <= 0} className="px-4 py-2.5 bg-gray-900 hover:bg-gray-800 disabled:opacity-50 rounded-xl font-bold text-white">
           绑定
         </button>
       </div>
