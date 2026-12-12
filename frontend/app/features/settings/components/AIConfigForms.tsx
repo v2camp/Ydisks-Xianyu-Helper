@@ -366,7 +366,7 @@ export const KnowledgeConfigForm: React.FC<AIConfigBlockProps> = ({ settings, on
     <ConfigBlock
       icon={<Sparkles className="w-4 h-4" />}
       title="语料（FAQ 问答）"
-      hint="faq 的 match 命中后把 answer 注入给 AI 作回答依据；在售商品与库存由系统自动查询注入。"
+      hint="faq 的 match 命中后把 answer 注入给 AI 作回答依据；该键已收敛为兼容读取，命中知识条目时不再注入，新内容请到知识库维护。"
       placeholder={JSON.stringify({ faq: FAQ_RECOMMENDED }, null, 2)}
       value={raw}
       onChange={/* value 是语料配置 JSON 草稿原文，直接写回系统配置。 */ value => onChange({ ai_knowledge_config: value })}

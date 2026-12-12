@@ -67,6 +67,8 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, productProfilePanel, k
   const [agentPanelOpen, setAgentPanelOpen] = React.useState(false);
   // highlightedMessageKey 是被跳转定位后短暂高亮的消息键；空串表示无高亮。
   const [highlightedMessageKey, setHighlightedMessageKey] = React.useState('');
+  // highlightTimer 保存高亮恢复定时器；卸载时清理，避免对已卸载组件写状态。
+  const highlightTimer = React.useRef<number | null>(null);
   // agentPanelTab 是抽屉当前页签，覆盖会话级诊断与四项全局配置。
   const [agentPanelTab, setAgentPanelTab] = React.useState<AgentPanelTab>('diagnosis');
   // itemPickerOpen 控制当前会话的居中商品选择弹窗。
@@ -111,8 +113,19 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, productProfilePanel, k
     if (!target) return;
     target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     setHighlightedMessageKey(messageKey);
-    window.setTimeout(/* 短暂高亮后恢复常态，避免整页残留标记。 */ () => setHighlightedMessageKey(''), 2000);
+    // 连续跳转时先清掉上一个定时器，避免旧定时器提前取消新高亮。
+    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(/* 短暂高亮后恢复常态，避免整页残留标记。 */ () => {
+      highlightTimer.current = null;
+      setHighlightedMessageKey('');
+    }, 2000);
   }, [scrollRef]);
+
+  React.useEffect(/* 组件卸载时清理未触发的高亮定时器。 */ () => {
+    return /* cleanup 在卸载时清理定时器，避免对已卸载组件写状态。 */ () => {
+      if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current);
+    };
+  }, []);
 
   return (
     <>
