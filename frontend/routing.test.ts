@@ -148,6 +148,17 @@ describe('frontend navigation routing', () => {
     expect(routes).toContain("'/app/ops-agent': 'ops-agent'");
   } /* 测试回调断言系统设置与运营 Agent 各自拥有独立路由映射，客服 Agent 不再有独立路由。 */);
 
+  test('market intelligence page owns a lazy route and sidebar entry', () => {
+    const routes = readFrontendFile('app/router/routes.ts'); /* routes 表示路由映射源码。 */
+    const app = readFrontendFile('app/shell/AuthenticatedShell.tsx'); /* app 表示认证后页面组合器源码。 */
+    const sidebar = readFrontendFile('shared/ui/Sidebar.tsx'); /* sidebar 表示侧边栏源码。 */
+
+    expect(routes).toContain("'/app/market': 'market'");
+    expect(app).toContain("import('../features/market/pages/Market')");
+    expect(app).toContain("case 'market': return <Market />;");
+    expect(sidebar).toContain("{ id: 'market', icon: Radar, label: '选品情报' }");
+  } /* 测试回调断言选品情报页拥有独立路由、懒加载入口与侧边栏入口。 */);
+
   test('inbound MCP service card is mounted on the system settings page', () => {
     const settings = readFrontendFile('app/features/settings/pages/Settings.tsx'); /* settings 表示系统设置页源码，用于确认入站 MCP 卡片已回归。 */
     const customerAgent = readFrontendFile('app/features/settings/components/CustomerAgentPanel.tsx'); /* customerAgent 表示聊天抽屉内的客服配置面板源码，用于确认入站卡片不再挂载。 */

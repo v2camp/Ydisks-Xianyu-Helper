@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Bell, Box, ChevronLeft, ChevronRight, CreditCard, FileStack, LayoutDashboard,
-  GitCommitHorizontal, LogOut, MessageCircleMore, PlugZap, Radio, Settings, ShoppingBag, Users, Zap,
+  GitCommitHorizontal, LogOut, MessageCircleMore, PlugZap, Radar, Radio, Settings, ShoppingBag, Users, Zap,
 } from 'lucide-react';
 import { NotificationBadges } from './NotificationBadges';
 import type { NotificationBadgeCounts,NotificationBadgeLevel } from './NotificationBadges';
@@ -42,6 +42,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),
     { id: 'cards', icon: CreditCard, label: '卡密库存' },
     { id: 'items', icon: Box, label: '商品列表' },
+    { id: 'market', icon: Radar, label: '选品情报' },
     { id: 'orders', icon: ShoppingBag, label: '订单管理' },
     { id: 'delivery-templates', icon: FileStack, label: '发货模板' },
     { id: 'rules', icon: Zap, label: '自动化规则' },

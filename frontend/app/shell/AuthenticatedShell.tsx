@@ -80,6 +80,8 @@ const OrderList = lazy(/* OrderList 页面按路由激活时加载。 */ () => i
 const CardList = lazy(/* CardList 页面按路由激活时加载。 */ () => import('../features/cards/pages/CardList'));
 // ItemList 是按需加载的商品页面，避免首屏载入商品发布编辑器代码。
 const ItemList = lazy(/* ItemList 页面按路由激活时加载。 */ () => import('../features/items/pages/ItemList'));
+// Market 是按需加载的选品情报页面，避免首屏载入市场评分与导入动线代码。
+const Market = lazy(/* Market 页面按路由激活时加载。 */ () => import('../features/market/pages/Market'));
 // PublishSpecsEditor 在商品页面中按需加载，保持规格编辑器与商品主分片解耦。
 const PublishSpecsEditor = lazy(/* 规格编辑器随商品页面路由加载。 */ () => import('../features/items/components/PublishSpecsEditor').then(/* module 提供规格编辑器的具名导出。 */ module => ({ default: module.PublishSpecsEditor })));
 // PublishImagesEditor 在商品页面中按需加载，避免图片编辑交互增大商品主分片。
@@ -195,6 +197,7 @@ export const AppContent: React.FC<AppContentProps> = ({
       case 'orders': return <OrderList />;
       case 'cards': return <CardList />;
       case 'items': return <ItemList onConfigureDelivery={handleConfigureDelivery} publishSpecsEditor={PublishSpecsEditor} publishImagesEditor={PublishImagesEditor} />;
+      case 'market': return <Market />;
       case 'rules': return <Rules
         initialDeliveryTarget={deliveryRuleTarget}
         onDeliveryTargetHandled={onDeliveryTargetHandled}
