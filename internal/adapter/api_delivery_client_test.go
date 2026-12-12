@@ -236,3 +236,69 @@ func TestAPIDeliveryClientPreservesJSONNumbers(t *testing.T) {
 		t.Fatalf("JSON 大整数被错误转换 result=%+v err=%v", result, err)
 	}
 }
+
+// TestAPIDeliveryCarriesIdempotencyKeyCoversNestedTemplates 验证幂等键判定覆盖嵌套模板与各发送位置。
+func TestAPIDeliveryCarriesIdempotencyKeyCoversNestedTemplates(t *testing.T) {
+	// cases 保存按请求方法、模板嵌套和幂等键位置划分的判定预期。
+	cases := []struct {
+		// name 是当前用例的可读名称。
+		name string
+		// method 是请求方法。
+		method string
+		// headers 是已替换的请求头模板。
+		headers map[string]any
+		// params 是已替换的查询参数模板。
+		params map[string]any
+		// body 是已编码的出站正文。
+		body []byte
+		// want 表示是否应判定为携带幂等键。
+		want bool
+	}{
+		{
+			name:   "嵌套请求头对象携带幂等键",
+			method: http.MethodPost,
+			headers: map[string]any{
+				"X-Trace": map[string]any{"inner": "key-1"},
+			},
+			body: []byte(`{"order_id":"o-1"}`),
+			want: true,
+		},
+		{
+			name:   "GET 数组参数携带幂等键",
+			method: http.MethodGet,
+			params: map[string]any{"list": []any{"none", "key-1"}},
+			want:   true,
+		},
+		{
+			name:   "POST 参数不参与判定",
+			method: http.MethodPost,
+			params: map[string]any{"idempotency_key": "key-1"},
+			body:   []byte(`{"order_id":"o-1"}`),
+			want:   false,
+		},
+		{
+			name:   "POST 正文携带幂等键",
+			method: http.MethodPost,
+			body:   []byte(`{"idempotency_key":"key-1"}`),
+			want:   true,
+		},
+		{
+			name:   "数字模板值不误判",
+			method: http.MethodGet,
+			params: map[string]any{"count": float64(1)},
+			want:   false,
+		},
+	}
+	// testCase 表示当前待判定的出站载荷组合。
+	for _, testCase := range cases {
+		// delivered 保存当前载荷组合是否被判为携带幂等键。
+		delivered := apiDeliveryCarriesIdempotencyKey(testCase.method, testCase.headers, testCase.params, testCase.body, "key-1")
+		if delivered != testCase.want {
+			t.Fatalf("%s 判定错误 got=%v want=%v", testCase.name, delivered, testCase.want)
+		}
+	}
+	// emptyKey 表示缺少幂等键时必须拒绝重试。
+	if apiDeliveryCarriesIdempotencyKey(http.MethodGet, map[string]any{"x": "key-1"}, nil, nil, "") {
+		t.Fatal("空幂等键必须判定为未携带")
+	}
+}
