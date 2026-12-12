@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
+	"fmt"
 	"testing"
+	"time"
 )
 
 // fakeSettings 是设置端口的内存替身，记录预算消耗结果。
@@ -189,9 +190,12 @@ func (f *fakeCandidates) ListByCluster(_ context.Context, _ int64, clusterKey st
 
 // fakeRuns 是扫描运行端口的内存替身。
 type fakeRuns struct {
-	started  int
-	finished int
-	lastID   int64
+	started    int
+	finished   int
+	lastID     int64
+	lastStatus string
+	lastStop   string
+	lastKind   string
 }
 
 // Start 记录运行开始。
@@ -201,9 +205,10 @@ func (f *fakeRuns) Start(_ context.Context, _ ScanRun) (int64, error) {
 	return f.lastID, nil
 }
 
-// Finish 记录运行收口。
-func (f *fakeRuns) Finish(context.Context, int64, string, string, string, int, int, int) error {
+// Finish 记录运行收口状态与停止原因。
+func (f *fakeRuns) Finish(_ context.Context, _ int64, status, stopReason, errorKind string, _, _, _ int) error {
 	f.finished++
+	f.lastStatus, f.lastStop, f.lastKind = status, stopReason, errorKind
 	return nil
 }
 
@@ -212,10 +217,11 @@ func (f *fakeRuns) List(context.Context, int64, int) ([]ScanRun, error) {
 	return nil, nil
 }
 
-// fakeDetails 是详情端口的内存替身，可指定失败商品并统计调用次数。
+// fakeDetails 是详情端口的内存替身，可指定失败商品、失败原因并统计调用次数。
 type fakeDetails struct {
 	items     map[string]DetailFacts
 	failItems map[string]bool
+	failErr   error
 	calls     int
 }
 
@@ -223,6 +229,9 @@ type fakeDetails struct {
 func (f *fakeDetails) FetchDetail(_ context.Context, _, itemID string) (DetailFacts, error) {
 	f.calls++
 	if f.failItems[itemID] {
+		if f.failErr != nil {
+			return DetailFacts{}, f.failErr
+		}
 		return DetailFacts{}, errors.New("平台详情失败")
 	}
 	// facts、ok 是命中的详情事实与是否存在标志。
@@ -249,9 +258,9 @@ func (f *fakeCredentials) LoadOwnedValue(context.Context, int64, string) (string
 
 // newImportFixture 组装导入测试所需的全部替身。
 func newImportFixture() (*ImportService, *fakeSettings, *fakeListings, *fakeCandidates, *fakeRuns, *fakeDetails, *fakeCredentials) {
-	// settings 预置已绑定采集账号。
+	// settings 预置已绑定采集账号且采集开关开启。
 	settings := &fakeSettings{
-		value: Settings{SourceCookieID: "acc1", DailyRequestBudget: 200},
+		value: Settings{SourceCookieID: "acc1", Enabled: true, DailyRequestBudget: 200},
 		found: true, incOK: true,
 	}
 	// listings 是待写入商品的商品仓储替身。
@@ -421,7 +430,121 @@ func TestImportLinksRecomputesInsufficientCluster(t *testing.T) {
 	if breakdown.PriceGap != 0 {
 		t.Fatalf("单条样本的价差应为 0，实际 %d", breakdown.PriceGap)
 	}
-	if !strings.Contains(candidate.Note, "样本不足") {
-		t.Fatalf("备注应提示样本不足，实际 %q", candidate.Note)
+	if candidate.ClusterSize != 1 {
+		t.Fatalf("单条样本的簇规模应为 1，实际 %d", candidate.ClusterSize)
+	}
+	if candidate.EstRevenueCents != 0 || candidate.EstMarginCents != 0 || candidate.EstROIBP != 0 {
+		t.Fatalf("样本不足时不应输出利润测算: %+v", candidate)
+	}
+	if candidate.Note != "" {
+		t.Fatalf("系统提示不得写入人工备注: %q", candidate.Note)
+	}
+}
+
+// TestImportLinksRejectsDisabledOrBlockedSettings 验证总开关关闭与熔断冷却期均拒绝导入。
+func TestImportLinksRejectsDisabledOrBlockedSettings(t *testing.T) {
+	// disabledService、disabledSettings、disabledDetails 是关闭采集时的服务、设置与详情替身。
+	disabledService, disabledSettings, _, _, _, disabledDetails, _ := newImportFixture()
+	disabledSettings.value.Enabled = false
+	// _, disabledErr 是关闭采集时的导入错误。
+	if _, disabledErr := disabledService.ImportLinks(context.Background(), 1, []string{"123456"}); !errors.Is(disabledErr, ErrMarketDisabled) {
+		t.Fatalf("关闭采集应返回 ErrMarketDisabled，实际 %v", disabledErr)
+	}
+	if disabledDetails.calls != 0 {
+		t.Fatalf("关闭采集不应触达平台，实际 %d 次", disabledDetails.calls)
+	}
+	// blockedService、blockedSettings、blockedDetails 是熔断冷却期内的服务、设置与详情替身。
+	blockedService, blockedSettings, _, _, _, blockedDetails, _ := newImportFixture()
+	blockedSettings.value.BlockedUntil = 4102444800000
+	// _, blockedErr 是熔断冷却期内的导入错误。
+	if _, blockedErr := blockedService.ImportLinks(context.Background(), 1, []string{"123456"}); !errors.Is(blockedErr, ErrMarketBlocked) {
+		t.Fatalf("熔断冷却期应返回 ErrMarketBlocked，实际 %v", blockedErr)
+	}
+	if blockedDetails.calls != 0 {
+		t.Fatalf("熔断冷却期不应触达平台，实际 %d 次", blockedDetails.calls)
+	}
+}
+
+// TestImportLinksRejectsBudgetExceeded 验证额度不足时整批拒绝且不触达平台。
+func TestImportLinksRejectsBudgetExceeded(t *testing.T) {
+	// service、settings、details 是被测服务、额度不足的设置替身与详情替身。
+	service, settings, _, _, _, details, _ := newImportFixture()
+	settings.incOK = false
+	// _, err 是额度不足时的导入错误。
+	if _, err := service.ImportLinks(context.Background(), 1, []string{"123456"}); !errors.Is(err, ErrDailyBudgetExceeded) {
+		t.Fatalf("额度不足应返回 ErrDailyBudgetExceeded，实际 %v", err)
+	}
+	if details.calls != 0 {
+		t.Fatalf("额度不足不应触达平台，实际 %d 次", details.calls)
+	}
+}
+
+// TestImportLinksMarksRiskVerificationAsBlocked 验证风控验证会终止本轮并以 blocked 收口。
+func TestImportLinksMarksRiskVerificationAsBlocked(t *testing.T) {
+	// service、details、runs 是被测服务、注入风控错误的详情替身与运行记录替身。
+	service, _, _, _, runs, details, _ := newImportFixture()
+	details.failItems["123456"] = true
+	details.failErr = fmt.Errorf("%w: captcha", ErrRiskVerification)
+	// result、err 是导入结果与错误。
+	result, err := service.ImportLinks(context.Background(), 1, []string{"123456"})
+	if err != nil {
+		t.Fatalf("风控验证应返回逐条结果而不是整批错误: %v", err)
+	}
+	if result.Results[0].ErrorCode != "risk_verification" {
+		t.Fatalf("风控验证错误码不符: %+v", result.Results[0])
+	}
+	if runs.lastStatus != "blocked" || runs.lastKind != "risk_verification" {
+		t.Fatalf("运行记录应以 blocked 收口: status=%q kind=%q", runs.lastStatus, runs.lastKind)
+	}
+}
+
+// TestImportLinksMarksSessionExpiredAsBlocked 验证会话失效同样按 blocked 收口并给出重登提示。
+func TestImportLinksMarksSessionExpiredAsBlocked(t *testing.T) {
+	// service、details、runs 是被测服务、注入会话失效的详情替身与运行记录替身。
+	service, _, _, _, runs, details, _ := newImportFixture()
+	details.failItems["123456"] = true
+	details.failErr = fmt.Errorf("%w: 登录凭证已失效", ErrPlatformSessionExpired)
+	// result、err 是导入结果与错误。
+	result, err := service.ImportLinks(context.Background(), 1, []string{"123456"})
+	if err != nil {
+		t.Fatalf("会话失效应返回逐条结果而不是整批错误: %v", err)
+	}
+	if result.Results[0].ErrorCode != "session_expired" {
+		t.Fatalf("会话失效错误码不符: %+v", result.Results[0])
+	}
+	if runs.lastStatus != "blocked" || runs.lastKind != "session_expired" {
+		t.Fatalf("运行记录应以 blocked 收口: status=%q kind=%q", runs.lastStatus, runs.lastKind)
+	}
+}
+
+// TestRecomputeCandidatesDeduplicatesItemAcrossAccounts 验证同一平台商品换绑账号后只计一次簇样本。
+func TestRecomputeCandidatesDeduplicatesItemAcrossAccounts(t *testing.T) {
+	// ctx 只用于当前测试的重算调用。
+	ctx := context.Background()
+	// listings 是包含同 ItemID 两行不同采集账号的商品替身。
+	listings := newFakeListings()
+	listings.items["acc1|777777"] = Listing{
+		ID: 1, UserID: 1, SourceCookieID: "acc1", ItemID: "777777",
+		Title: "同一课程资料", PriceCents: 1000, CategoryID: "cat-1", Status: "active",
+	}
+	listings.items["acc2|777777"] = Listing{
+		ID: 2, UserID: 1, SourceCookieID: "acc2", ItemID: "777777",
+		Title: "同一课程资料", PriceCents: 1000, CategoryID: "cat-1", Status: "active",
+	}
+	// candidates 是承接重算结果的候选替身。
+	candidates := newFakeCandidates()
+	// count、err 是重算写入的候选数与失败原因。
+	count, err := recomputeCandidates(ctx, listings, candidates, 1, Settings{Enabled: true}, time.Now())
+	if err != nil {
+		t.Fatalf("重算候选失败: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("两个商品行都应写入候选，实际 %d", count)
+	}
+	// candidate 是当前遍历到的候选，用于校验簇规模按 ItemID 去重。
+	for _, candidate := range candidates.items {
+		if candidate.ClusterSize != 1 {
+			t.Fatalf("同 ItemID 的两行应只计一次簇样本，实际 %d", candidate.ClusterSize)
+		}
 	}
 }

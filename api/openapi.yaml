@@ -11596,7 +11596,7 @@ components:
         total: {type: integer}
     MarketCandidate:
       type: object
-      required: [id, listing_id, item_id, title, price_cents, market_median_cents, score, score_breakdown,
+      required: [id, listing_id, item_id, title, price_cents, market_median_cents, cluster_size, score, score_breakdown,
                  est_revenue_cents, est_cost_cents, est_margin_cents, est_roi_bp, risk_flags, status, note, updated_at]
       properties:
         id: {type: integer}
@@ -11605,6 +11605,7 @@ components:
         title: {type: string}
         price_cents: {type: integer}
         market_median_cents: {type: integer, description: 样本不足时为 0}
+        cluster_size: {type: integer, description: 同款簇内商品数，小于 3 表示样本不足}
         score: {type: integer}
         score_breakdown: {$ref: '#/components/schemas/MarketScoreBreakdown'}
         est_revenue_cents: {type: integer}
@@ -11637,10 +11638,10 @@ components:
           items: {$ref: '#/components/schemas/MarketCandidate'}
     MarketCandidateUpdateRequest:
       type: object
-      required: [status]
+      required: [status, note]
       properties:
         status: {type: string, enum: [new, starred, ignored, purchased]}
-        note: {type: string}
+        note: {type: string, description: 人工备注；必填以避免省略时清空历史备注}
     MarketCandidateMutationResponse:
       type: object
       required: [success]

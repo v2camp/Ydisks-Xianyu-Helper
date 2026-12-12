@@ -4399,6 +4399,8 @@ export interface components {
             price_cents: number;
             /** @description 样本不足时为 0 */
             market_median_cents: number;
+            /** @description 同款簇内商品数，小于 3 表示样本不足 */
+            cluster_size: number;
             score: number;
             score_breakdown: components["schemas"]["MarketScoreBreakdown"];
             est_revenue_cents: number;
@@ -4424,7 +4426,8 @@ export interface components {
         MarketCandidateUpdateRequest: {
             /** @enum {string} */
             status: "new" | "starred" | "ignored" | "purchased";
-            note?: string;
+            /** @description 人工备注；必填以避免省略时清空历史备注 */
+            note: string;
         };
         MarketCandidateMutationResponse: {
             success: boolean;

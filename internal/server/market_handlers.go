@@ -16,8 +16,19 @@ import (
 // marketImportLimit 是单次人工导入允许的链接条数上限。
 const marketImportLimit = 20
 
+// marketRefreshLimit 是单次过期刷新处理的商品条数上限，与导入上限语义无关。
+const marketRefreshLimit = 20
+
 // marketScanListLimit 是扫描运行记录列表返回的最大条数。
 const marketScanListLimit = 50
+
+// marketPageLimit 是候选分页允许的最大页码，避免偏移量溢出。
+const marketPageLimit = 10000
+
+// validMarketStatuses 是候选状态筛选的合法取值。
+var validMarketStatuses = map[string]struct{}{
+	"": {}, "new": {}, "starred": {}, "ignored": {}, "purchased": {},
+}
 
 // listMarketCandidates 分页查询当前用户的选品候选。
 func (s *Server) listMarketCandidates(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +116,10 @@ func (s *Server) updateMarketSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeMarketRequest(w, r, &req) {
 		return
 	}
+	if req.Enabled == nil {
+		writeErrCode(w, http.StatusBadRequest, "market_request_invalid", "请求体缺少 enabled 字段", "")
+		return
+	}
 	// settings、err 是保存后的设置与失败原因。
 	settings, err := s.marketSettingsApplication().Update(r.Context(), sess.UserID, toMarketSettingsInput(req))
 	if err != nil {
@@ -142,7 +157,7 @@ func (s *Server) scanMarket(w http.ResponseWriter, r *http.Request) {
 	// sess 是当前登录会话。
 	sess := auth.SessionFromContext(r.Context())
 	// result、err 是刷新结果与失败原因。
-	result, err := s.marketRefreshApplication().RefreshStale(r.Context(), sess.UserID, marketImportLimit)
+	result, err := s.marketRefreshApplication().RefreshStale(r.Context(), sess.UserID, marketRefreshLimit)
 	if err != nil {
 		writeMarketError(w, err, "刷新市场商品失败")
 		return
@@ -171,6 +186,11 @@ func parseMarketCandidateFilter(w http.ResponseWriter, r *http.Request) (marketa
 	query := r.URL.Query()
 	// filter 是默认分页的过滤条件。
 	filter := marketapp.CandidateFilter{Status: query.Get("status"), Page: 1, PageSize: 20}
+	// valid 表示状态筛选值是否在白名单内。
+	if _, valid := validMarketStatuses[filter.Status]; !valid {
+		writeErrCode(w, http.StatusBadRequest, "market_query_invalid", "候选状态筛选值无效", "")
+		return marketapp.CandidateFilter{}, false
+	}
 	// page、ok 是页码与解析结果。
 	page, ok := parseIntQuery(w, query, "page", filter.Page)
 	if !ok {
@@ -187,6 +207,25 @@ func parseMarketCandidateFilter(w http.ResponseWriter, r *http.Request) (marketa
 		return marketapp.CandidateFilter{}, false
 	}
 	filter.Page, filter.PageSize, filter.MinScore = page, pageSize, minScore
+	// 归一化分页与分数边界，避免超大页码造成偏移溢出或越界过滤。
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	if filter.Page > marketPageLimit {
+		filter.Page = marketPageLimit
+	}
+	if filter.PageSize < 1 {
+		filter.PageSize = 20
+	}
+	if filter.PageSize > 200 {
+		filter.PageSize = 200
+	}
+	if filter.MinScore < 0 {
+		filter.MinScore = 0
+	}
+	if filter.MinScore > 100 {
+		filter.MinScore = 100
+	}
 	return filter, true
 }
 
@@ -247,6 +286,10 @@ func writeMarketError(w http.ResponseWriter, err error, fallback string) {
 	case errors.Is(err, marketapp.ErrDailyBudgetExceeded):
 		writeErrCode(w, http.StatusTooManyRequests, "market_daily_budget_exceeded",
 			"今日采集请求预算已用尽", "")
+	case errors.Is(err, marketapp.ErrMarketDisabled):
+		writeErrCode(w, http.StatusBadRequest, "market_disabled", "市场采集总开关已关闭", "")
+	case errors.Is(err, marketapp.ErrMarketBlocked):
+		writeErrCode(w, http.StatusTooManyRequests, "market_blocked", "市场采集处于熔断冷却期", "")
 	case errors.Is(err, marketapp.ErrInvalidSettings):
 		writeErrCode(w, http.StatusBadRequest, "market_settings_invalid", "市场设置参数无效", "")
 	case errors.Is(err, marketapp.ErrCandidateNotFound):

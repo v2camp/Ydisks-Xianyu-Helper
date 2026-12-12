@@ -6,7 +6,105 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	marketapp "xianyu-go/internal/application/market"
 )
+
+// TestMarketImportRejectsOverLimit 验证超过 20 条链接在触达服务前被拒绝。
+func TestMarketImportRejectsOverLimit(t *testing.T) {
+	// srv、_、cleanup 分别是测试服务、无需读取的存储和资源释放函数。
+	srv, _, cleanup := newTestServer(t)
+	defer cleanup()
+	// handler 是承载市场路由的真实 chi Router。
+	handler := srv.Router()
+	// sessionCookie 是管理员会话 Cookie。
+	sessionCookie := loginHelper(t, handler)
+	bindMarketSourceAccount(t, handler, sessionCookie)
+	// links 是 21 条合法商品标识。
+	links := make([]string, 0, 21)
+	// index 是当前生成链接的下标。
+	for index := 0; index < 21; index++ {
+		links = append(links, "123456")
+	}
+	// body 是序列化后的导入请求体。
+	body, err := json.Marshal(MarketImportRequest{Links: links})
+	if err != nil {
+		t.Fatalf("序列化导入请求失败: %v", err)
+	}
+	// request 是超限导入请求。
+	request := newMarketJSONRequest(http.MethodPost, "/api/v1/market/import", string(body), sessionCookie)
+	// recorder 捕获拒绝响应。
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("超限导入状态错误: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	// code 是超限错误的稳定错误码。
+	if code := marketErrorCode(t, recorder); code != "market_import_limit" {
+		t.Fatalf("错误码错误: got=%q body=%s", code, recorder.Body.String())
+	}
+}
+
+// TestMarketSettingsUpdateRejectsMissingEnabled 验证缺少 enabled 时不会静默关闭采集开关。
+func TestMarketSettingsUpdateRejectsMissingEnabled(t *testing.T) {
+	// srv、_、cleanup 分别是测试服务、无需读取的存储和资源释放函数。
+	srv, _, cleanup := newTestServer(t)
+	defer cleanup()
+	// handler 是承载市场路由的真实 chi Router。
+	handler := srv.Router()
+	// sessionCookie 是管理员会话 Cookie。
+	sessionCookie := loginHelper(t, handler)
+	// request 是缺少 enabled 字段的设置保存请求。
+	request := newMarketJSONRequest(http.MethodPut, "/api/v1/market/settings", `{"daily_request_budget":200}`, sessionCookie)
+	// recorder 捕获拒绝响应。
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("缺少 enabled 状态错误: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	// code 是缺少 enabled 的稳定错误码。
+	if code := marketErrorCode(t, recorder); code != "market_request_invalid" {
+		t.Fatalf("错误码错误: got=%q body=%s", code, recorder.Body.String())
+	}
+}
+
+// TestWriteMarketErrorMapsStableCodes 验证市场应用错误到状态码与错误码的稳定映射。
+func TestWriteMarketErrorMapsStableCodes(t *testing.T) {
+	// scenarios 是应用错误与期望的 HTTP 状态码、错误码。
+	scenarios := []struct {
+		// name 是当前断言的稳定名称。
+		name string
+		// err 是应用层错误。
+		err error
+		// status 是期望的 HTTP 状态码。
+		status int
+		// code 是期望的机器可读错误码。
+		code string
+	}{
+		{name: "source-required", err: marketapp.ErrSourceAccountRequired, status: http.StatusBadRequest, code: "market_source_account_required"},
+		{name: "source-not-owned", err: marketapp.ErrSourceAccountNotOwned, status: http.StatusBadRequest, code: "market_source_account_not_owned"},
+		{name: "credential-unavailable", err: marketapp.ErrCredentialUnavailable, status: http.StatusBadRequest, code: "market_credential_unavailable"},
+		{name: "budget-exceeded", err: marketapp.ErrDailyBudgetExceeded, status: http.StatusTooManyRequests, code: "market_daily_budget_exceeded"},
+		{name: "market-disabled", err: marketapp.ErrMarketDisabled, status: http.StatusBadRequest, code: "market_disabled"},
+		{name: "market-blocked", err: marketapp.ErrMarketBlocked, status: http.StatusTooManyRequests, code: "market_blocked"},
+		{name: "settings-invalid", err: marketapp.ErrInvalidSettings, status: http.StatusBadRequest, code: "market_settings_invalid"},
+		{name: "candidate-not-found", err: marketapp.ErrCandidateNotFound, status: http.StatusNotFound, code: "market_candidate_not_found"},
+		{name: "candidate-status-invalid", err: marketapp.ErrInvalidCandidateStatus, status: http.StatusBadRequest, code: "market_candidate_status_invalid"},
+	}
+	// scenario 是当前待验证的错误映射。
+	for _, scenario := range scenarios {
+		// recorder 捕获错误响应。
+		recorder := httptest.NewRecorder()
+		writeMarketError(recorder, scenario.err, "兜底失败")
+		if recorder.Code != scenario.status {
+			t.Fatalf("%s 状态错误: got=%d want=%d body=%s", scenario.name, recorder.Code, scenario.status, recorder.Body.String())
+		}
+		// code 是当前场景的实际错误码。
+		if code := marketErrorCode(t, recorder); code != scenario.code {
+			t.Fatalf("%s 错误码错误: got=%q want=%q", scenario.name, code, scenario.code)
+		}
+	}
+}
 
 // TestMarketImportRequiresAuth 验证未登录访问市场接口返回 401。
 func TestMarketImportRequiresAuth(t *testing.T) {

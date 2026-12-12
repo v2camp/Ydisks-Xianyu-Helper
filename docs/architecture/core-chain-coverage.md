@@ -112,9 +112,9 @@ cd /tmp/cover-baseline && go test -count=1 -covermode=set -coverprofile=/tmp/cov
 > ⚠️ 2026-12-12 复核（市场情报 M1：七张 market_* 表、设置/导入/刷新/候选用例与 HTTP 契约）：
 > 基线 `main`＝`76300b97`，分支 `feat/market-intel`。执行环境：本机 macOS，口径 `-count=1 -covermode=set`，命令同上。
 >
-> 五个链路包（语句加权）：automation 90.267%→**90.267%**、engine 87.512%→**87.479%**
-> （未触及该包；单独复测为 **87.529%**，差额属运行间抖动）、adapter 83.622%→**83.909%**、
-> db 84.152%→**84.557%**、xianyu/ws 88.258%→**88.258%**；合计 85.982%→**86.155%**，未低于基线。
+> 五个链路包（语句加权）：automation 90.267%→**90.267%**、engine 87.512%→**87.463%**
+> （未触及该包；单独复测为 **87.529%**，差额属运行间抖动）、adapter 83.622%→**83.917%**、
+> db 84.152%→**84.557%**、xianyu/ws 88.258%→**88.258%**；合计 85.982%→**86.153%**，未低于基线。
 >
 > 新增 `internal/db/market_settings.go`、`market_listings.go`、`market_candidates.go`、`market_runs.go`
 > 与 `internal/adapter/market_repository.go`、`market_detail_source.go`、`market_credential_source.go`。

@@ -10,9 +10,9 @@ import (
 // newRefreshFixture 组装刷新测试所需的全部替身，并预置两条不同观测时间的商品。
 func newRefreshFixture(t *testing.T) (*RefreshService, *fakeListings, *fakeDetails, *fakeCredentials) {
 	t.Helper()
-	// settings 是已绑定采集账号且预算充足的设置替身。
+	// settings 是已绑定采集账号、采集开关开启且预算充足的设置替身。
 	settings := &fakeSettings{
-		value: Settings{SourceCookieID: "acc1", DailyRequestBudget: 200},
+		value: Settings{SourceCookieID: "acc1", Enabled: true, DailyRequestBudget: 200},
 		found: true, incOK: true,
 	}
 	// listings 是待预置商品的商品仓储替身。

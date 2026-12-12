@@ -37,7 +37,15 @@ func (s *MarketDetailSource) FetchDetail(ctx context.Context, cookieValue, itemI
 	// snapshot、err 是平台快照与请求错误。
 	snapshot, err := client.FetchItemDetailSnapshot(ctx, cookieValue, itemID)
 	if err != nil {
-		return marketapp.DetailFacts{}, err
+		// 风控与会话失效必须让应用层停止后续请求并提示重新登录，不能压成通用失败。
+		switch {
+		case mtop.IsRiskVerificationErr(err):
+			return marketapp.DetailFacts{}, fmt.Errorf("%w: %v", marketapp.ErrRiskVerification, err)
+		case mtop.IsSessionExpiredErr(err):
+			return marketapp.DetailFacts{}, fmt.Errorf("%w: %v", marketapp.ErrPlatformSessionExpired, err)
+		default:
+			return marketapp.DetailFacts{}, err
+		}
 	}
 	// priceCents 是换算后的整数分价格。
 	priceCents, err := money.ParseYuanToCents(snapshot.Price)

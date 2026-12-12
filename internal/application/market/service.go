@@ -17,6 +17,18 @@ var ErrCredentialUnavailable = errors.New("市场采集账号凭证不可用")
 // ErrDailyBudgetExceeded 表示当日采集请求预算已用尽。
 var ErrDailyBudgetExceeded = errors.New("市场采集日预算已用尽")
 
+// ErrMarketDisabled 表示用户关闭了市场采集总开关。
+var ErrMarketDisabled = errors.New("市场采集已关闭")
+
+// ErrMarketBlocked 表示市场采集仍处于熔断冷却期。
+var ErrMarketBlocked = errors.New("市场采集处于熔断冷却期")
+
+// ErrPlatformSessionExpired 表示采集账号会话已失效，必须由用户重新登录。
+var ErrPlatformSessionExpired = errors.New("采集账号会话已失效")
+
+// ErrRiskVerification 表示平台要求风控验证，继续请求会加重风险。
+var ErrRiskVerification = errors.New("平台要求风控验证")
+
 // Settings 是市场情报的用户级配置；字段语义与持久化模型一致。
 type Settings struct {
 	// UserID 是设置归属用户。

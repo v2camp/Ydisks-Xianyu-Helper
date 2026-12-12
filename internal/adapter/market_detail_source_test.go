@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	marketapp "xianyu-go/internal/application/market"
 	"xianyu-go/internal/xianyu/mtop"
 )
 
@@ -69,6 +70,34 @@ func TestMarketDetailSourceRejectsUnsupportedClient(t *testing.T) {
 	// _, err 是缺少详情能力的错误返回。
 	if _, err := source.FetchDetail(context.Background(), "cookie", "123456"); err == nil {
 		t.Fatal("缺少详情能力应返回错误")
+	}
+}
+
+// TestMarketDetailSourceClassifiesPlatformErrors 验证风控与会话失效被映射为应用层具名错误。
+func TestMarketDetailSourceClassifiesPlatformErrors(t *testing.T) {
+	// scenarios 是平台错误原文与期望的应用层错误。
+	scenarios := []struct {
+		// message 是平台错误原文。
+		message string
+		// target 是期望命中的应用层错误。
+		target error
+	}{
+		{message: "captcha required", target: marketapp.ErrRiskVerification},
+		{message: "登录凭证已失效", target: marketapp.ErrPlatformSessionExpired},
+	}
+	// scenario 是当前待验证的错误分类。
+	for _, scenario := range scenarios {
+		// source 是返回该平台错误的详情来源。
+		source := NewMarketDetailSource(func() any { return &fakeItemDetailClient{err: errors.New(scenario.message)} })
+		// err 是分类后的应用层错误。
+		err := func() error {
+			// fetchErr 是本次详情请求返回的错误。
+			_, fetchErr := source.FetchDetail(context.Background(), "cookie", "123456")
+			return fetchErr
+		}()
+		if !errors.Is(err, scenario.target) {
+			t.Fatalf("平台错误 %q 应分类为 %v，实际 %v", scenario.message, scenario.target, err)
+		}
 	}
 }
 

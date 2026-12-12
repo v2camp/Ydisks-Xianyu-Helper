@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"xianyu-go/internal/db"
@@ -90,6 +91,14 @@ func TestOpenAPIMarketResponses(t *testing.T) {
 	detailRecorder := httptest.NewRecorder()
 	handler.ServeHTTP(detailRecorder, detailRequest)
 	assertOpenAPISuccessResponse(t, detailRequest, detailRecorder)
+	// detailBody 是候选详情响应文本，用于断言业务字段没有被零值吞掉。
+	detailBody := detailRecorder.Body.String()
+	// expected 是详情响应必须包含的业务字段片段。
+	for _, expected := range []string{`"total":42`, `"cluster_size":4`, `"risk_flags":["copyright_suspected"]`} {
+		if !strings.Contains(detailBody, expected) {
+			t.Fatalf("候选详情缺少业务字段 %s: %s", expected, detailBody)
+		}
+	}
 
 	// updateCandidateRequest 是把候选标记为关注的请求。
 	updateCandidateRequest := newMarketJSONRequest(http.MethodPatch, "/api/v1/market/candidates/"+strconv.FormatInt(candidateID, 10),
@@ -124,7 +133,9 @@ VALUES (1, 'acc1', '999001', '契约测试课程资料', 9900, 'cat-1', 'seller-
 	_, candidateErr := store.DB.ExecContext(ctx, `INSERT INTO market_candidates
 (user_id, listing_id, cluster_key, cluster_median_cents, cluster_size, score, score_breakdown_json,
 est_revenue_cents, est_cost_cents, est_margin_cents, est_roi_bp, status, note, created_at, updated_at)
-VALUES (1, ?, 'cluster-1', 12000, 4, 42, '{}', 11400, 9900, 1500, 1515, 'new', '', 1, 1)`, listingID)
+VALUES (1, ?, 'cluster-1', 12000, 4, 42,
+'{"PriceGap":8,"Velocity":0,"Freshness":0,"SellerQuality":4,"ContentQuality":3,"CrowdingPenalty":1,"RiskPenalty":0,"Total":42}',
+11400, 9900, 1500, 1515, 'new', '', 1, 1)`, listingID)
 	if candidateErr != nil {
 		t.Fatalf("预置市场候选失败: %v", candidateErr)
 	}

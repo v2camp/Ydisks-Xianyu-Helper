@@ -135,13 +135,14 @@ func (s *MarketSettingsStore) IncrementDailyRequests(ctx context.Context, userID
 		delta = 0
 	}
 	// query 用单条条件更新完成跨天重置与预算校验，避免读后写竞争。
+	// 无论跨天还是同日，单次增量本身都不得超过预算，防止一次大批量导入绕过日上限。
 	query := `UPDATE market_settings
 SET daily_request_count = CASE WHEN daily_request_date = ? THEN daily_request_count + ? ELSE ? END,
     daily_request_date = ?,
     updated_at = ?
-WHERE user_id = ? AND (daily_request_date <> ? OR daily_request_count + ? <= ?)`
+WHERE user_id = ? AND (daily_request_date <> ? OR daily_request_count + ? <= ?) AND ? <= ?`
 	// res、err 是条件更新结果与执行失败原因。
-	res, err := s.DB.ExecContext(ctx, query, today, delta, delta, today, time.Now().UnixMilli(), userID, today, delta, budget)
+	res, err := s.DB.ExecContext(ctx, query, today, delta, delta, today, time.Now().UnixMilli(), userID, today, delta, budget, delta, budget)
 	if err != nil {
 		return 0, false, err
 	}

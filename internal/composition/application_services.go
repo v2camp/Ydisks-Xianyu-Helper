@@ -194,7 +194,7 @@ type Dependencies struct {
 	AutomationDependencies *adapter.AutomationDependencies
 	// TransportApplications 保存已由组合根装配的其余应用服务。
 	TransportApplications *adapter.TransportApplicationServices
-	// MarketStores 提供市场情报的持久化窄仓储；nil 表示该部署不启用市场情报。
+	// MarketStores 提供市场情报的持久化窄仓储；HTTP 路由始终挂载，因此它是必需依赖。
 	MarketStores *adapter.MarketStores
 	// OrderReconciliationRecovery 保存订单补偿扫描生命周期服务。
 	OrderReconciliationRecovery *orderapp.ReconciliationRecoveryCoordinator

@@ -20,11 +20,11 @@ type marketServiceSet struct {
 	settingsService *marketapp.SettingsService
 }
 
-// newMarketServiceSet 按需构造市场情报用例；未提供市场仓储时返回零值集合。
+// newMarketServiceSet 按需构造市场情报用例；市场仓储是必需依赖，缺失时启动期报错。
 // 四个窄适配器分别实现设置、商品、候选与运行端口，避免同名方法冲突。
 func newMarketServiceSet(dependencies Dependencies, platformCredentials *accountapp.PlatformCredentialService) (marketServiceSet, error) {
 	if dependencies.MarketStores == nil {
-		return marketServiceSet{}, nil
+		return marketServiceSet{}, fmt.Errorf("市场情报仓储未装配")
 	}
 	// marketSettingsRepo 是设置端口适配器。
 	marketSettingsRepo := adapter.NewMarketSettingsRepository(dependencies.MarketStores.Settings)

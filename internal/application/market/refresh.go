@@ -60,6 +60,12 @@ func (s *RefreshService) RefreshStale(ctx context.Context, userID int64, limit i
 	if !found || strings.TrimSpace(settings.SourceCookieID) == "" {
 		return RefreshResult{}, ErrSourceAccountRequired
 	}
+	if !settings.Enabled {
+		return RefreshResult{}, ErrMarketDisabled
+	}
+	if settings.BlockedUntil > time.Now().UnixMilli() {
+		return RefreshResult{}, ErrMarketBlocked
+	}
 	// cookieValue 是采集账号凭证；owned 表示归属是否成立。
 	cookieValue, owned, err := s.credentials.LoadOwnedValue(ctx, userID, settings.SourceCookieID)
 	if err != nil {
@@ -113,6 +119,10 @@ func (s *RefreshService) RefreshStale(ctx context.Context, userID int64, limit i
 	}
 	// row 是当前待刷新详情的商品。
 	for _, row := range stale {
+		// ctxErr 是上游取消信号；取消后不再发起新的平台请求。
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			break
+		}
 		if // refreshed 是单条刷新结果。
 		refreshed := refreshOne(ctx, s.details, s.listings, cookieValue, row, now); refreshed {
 			result.Refreshed++
@@ -120,14 +130,17 @@ func (s *RefreshService) RefreshStale(ctx context.Context, userID int64, limit i
 		}
 		result.Failed++
 	}
-	// candidateCount 是本轮重算的候选数。
-	candidateCount, err := recomputeCandidates(ctx, s.listings, s.candidates, userID, settings, now)
-	if err != nil {
-		_ = s.runs.Finish(ctx, runID, "failed", "recompute_failed", "internal", len(stale), 0, 0)
-		return result, err
+	// candidateCount 是本轮重算的候选数；全部失败时跳过重算，避免无意义写入。
+	candidateCount := 0
+	if result.Refreshed > 0 {
+		candidateCount, err = recomputeCandidates(ctx, s.listings, s.candidates, userID, settings, now)
+		if err != nil {
+			_ = s.runs.Finish(context.WithoutCancel(ctx), runID, "failed", "recompute_failed", "internal", len(stale), 0, 0)
+			return result, err
+		}
 	}
-	// err 是收口扫描运行记录失败的原因。
-	if err := s.runs.Finish(ctx, runID, "succeeded", "", "", len(stale), 0, candidateCount); err != nil {
+	// err 是收口扫描运行记录失败的原因；取消后仍写审计。
+	if err := s.runs.Finish(context.WithoutCancel(ctx), runID, "succeeded", "", "", len(stale), 0, candidateCount); err != nil {
 		return result, err
 	}
 	return result, nil

@@ -68,6 +68,12 @@ func (s *ImportService) ImportLinks(ctx context.Context, userID int64, links []s
 	if !found || strings.TrimSpace(settings.SourceCookieID) == "" {
 		return ImportResult{}, ErrSourceAccountRequired
 	}
+	if !settings.Enabled {
+		return ImportResult{}, ErrMarketDisabled
+	}
+	if settings.BlockedUntil > time.Now().UnixMilli() {
+		return ImportResult{}, ErrMarketBlocked
+	}
 	// cookieValue 是采集账号凭证；owned 表示归属是否成立。
 	cookieValue, owned, err := s.credentials.LoadOwnedValue(ctx, userID, settings.SourceCookieID)
 	if err != nil {
@@ -116,25 +122,43 @@ func (s *ImportService) ImportLinks(ctx context.Context, userID int64, links []s
 	}
 	// newCount 是新增商品数；successCount 是成功处理数。
 	newCount, successCount := 0, 0
+	// blockedKind 是触达风控或会话失效的错误分类；非空时本轮以 blocked 收口。
+	blockedKind := ""
 	// item 是当前待拉取详情并落库的链接解析结果。
 	for _, item := range parsed {
 		if !item.valid {
 			result.Results = append(result.Results, item.failureResult())
 			continue
 		}
-		result.Results = append(result.Results, s.importOne(ctx, userID, settings.SourceCookieID, cookieValue, item, now, &newCount, &successCount))
+		// ctxErr 是上游取消信号；取消后不再发起新的平台请求。
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			break
+		}
+		// itemResult、itemKind 是单条导入结果与其错误分类。
+		itemResult, itemKind := s.importOne(ctx, userID, settings.SourceCookieID, cookieValue, item, now, &newCount, &successCount)
+		result.Results = append(result.Results, itemResult)
+		if itemKind != "" && blockedKind == "" {
+			blockedKind = itemKind
+		}
 	}
 	// candidateCount 是本轮重算写入的候选数。
 	candidateCount := 0
 	if successCount > 0 {
 		candidateCount, err = recomputeCandidates(ctx, s.listings, s.candidates, userID, settings, now)
 		if err != nil {
-			_ = s.runs.Finish(ctx, runID, "failed", "recompute_failed", "internal", validCount, newCount, 0)
+			_ = s.runs.Finish(context.WithoutCancel(ctx), runID, "failed", "recompute_failed", "internal", validCount, newCount, 0)
 			return result, err
 		}
 	}
-	// err 是收口扫描运行记录失败的原因。
-	if err := s.runs.Finish(ctx, runID, "succeeded", "", "", validCount, newCount, candidateCount); err != nil {
+	// status、stopReason 是本轮运行的最终状态与停止原因。
+	status, stopReason := "succeeded", ""
+	if blockedKind != "" {
+		status, stopReason = "blocked", "risk_or_session"
+	} else if successCount == 0 {
+		status, stopReason = "failed", "detail_failed"
+	}
+	// err 是收口扫描运行记录失败的原因；取消后仍要写入审计，避免运行永久停在 running。
+	if err := s.runs.Finish(context.WithoutCancel(ctx), runID, status, stopReason, blockedKind, validCount, newCount, candidateCount); err != nil {
 		return result, err
 	}
 	return result, nil
@@ -163,16 +187,18 @@ func (p parsedLink) failureResult() ImportItemResult {
 	}
 }
 
-// importOne 拉取单条链接的详情并落库，返回逐条结果。
+// importOne 拉取单条链接的详情并落库，返回逐条结果与需熔断的错误分类。
 func (s *ImportService) importOne(ctx context.Context, userID int64, cookieID, cookieValue string,
-	item parsedLink, now time.Time, newCount, successCount *int) ImportItemResult {
+	item parsedLink, now time.Time, newCount, successCount *int) (ImportItemResult, string) {
 	// facts、err 是平台详情与失败原因。
 	facts, err := s.details.FetchDetail(ctx, cookieValue, item.itemID)
 	if err != nil {
+		// code、message、kind 是失败分类、用户文案与熔断分类。
+		code, message, kind := classifyDetailError(err)
 		return ImportItemResult{
 			Link: item.link, ItemID: item.itemID, Status: "failed",
-			ErrorCode: "detail_failed", Message: "商品详情读取失败，请稍后重试",
-		}
+			ErrorCode: code, Message: message,
+		}, kind
 	}
 	// listing 是待写入的商品事实；M1 的想要数与上架时间留 0。
 	listing := Listing{
@@ -190,14 +216,14 @@ func (s *ImportService) importOne(ctx context.Context, userID int64, cookieID, c
 		return ImportItemResult{
 			Link: item.link, ItemID: item.itemID, Status: "failed",
 			ErrorCode: "internal", Message: "商品保存失败",
-		}
+		}, ""
 	}
 	// snapshotErr 是价格快照写入失败的原因。
 	if snapshotErr := s.listings.InsertSnapshot(ctx, listingID, now.UnixMilli(), facts.PriceCents, 0, "active"); snapshotErr != nil {
 		return ImportItemResult{
 			Link: item.link, ItemID: item.itemID, Status: "failed",
 			ErrorCode: "internal", Message: "商品快照保存失败",
-		}
+		}, ""
 	}
 	*successCount = *successCount + 1
 	// status 是导入结果状态。
@@ -206,7 +232,20 @@ func (s *ImportService) importOne(ctx context.Context, userID int64, cookieID, c
 		status = "imported"
 		*newCount = *newCount + 1
 	}
-	return ImportItemResult{Link: item.link, ItemID: item.itemID, Status: status, Message: "已导入"}
+	return ImportItemResult{Link: item.link, ItemID: item.itemID, Status: status, Message: "已导入"}, ""
+}
+
+// classifyDetailError 把平台详情失败分类为稳定错误码、用户文案与熔断分类。
+// 只有风控验证与会话失效需要上层停止后续请求；普通失败允许继续处理其它链接。
+func classifyDetailError(err error) (code, message, kind string) {
+	switch {
+	case errors.Is(err, ErrRiskVerification):
+		return "risk_verification", "平台要求风控验证，请先完成验证", "risk_verification"
+	case errors.Is(err, ErrPlatformSessionExpired):
+		return "session_expired", "采集账号会话已失效，请重新登录该账号", "session_expired"
+	default:
+		return "detail_failed", "商品详情读取失败，请稍后重试", ""
+	}
 }
 
 // parseMarketLink 从原始输入解析平台商品标识，接受纯数字 ID 或带 id 查询参数的链接。
@@ -269,10 +308,17 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 	if err != nil {
 		return 0, err
 	}
-	// items 是聚类输入。
+	// items 是聚类输入；同一平台商品在换绑采集账号后可能出现多行，按 ItemID 只保留最近观测的一条。
 	items := make([]ClusterItem, 0, len(rows))
+	// seenItems 记录已纳入聚类的平台商品标识。
+	seenItems := make(map[string]struct{}, len(rows))
 	// row 是当前遍历到的在售商品行。
 	for _, row := range rows {
+		// seen 表示该平台商品是否已纳入聚类输入。
+		if _, seen := seenItems[row.ItemID]; seen {
+			continue
+		}
+		seenItems[row.ItemID] = struct{}{}
 		items = append(items, ClusterItem{
 			ItemID: row.ItemID, CategoryID: row.CategoryID, Title: row.Title, PriceCents: row.PriceCents,
 		})
@@ -309,17 +355,15 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 		breakdown := ScoreOpportunity(facts, ClusterFacts{
 			Key: cluster.Key, MedianCents: cluster.MedianCents, Size: len(cluster.ItemIDs),
 		}, now)
-		// estimate 是利润测算。
+		// estimate 是利润测算；簇规模小于 3 时中位价就是商品自身价格，不能当作市场参考。
 		estimate := EstimateProfit(row.PriceCents, cluster.MedianCents, params)
+		if len(cluster.ItemIDs) < 3 {
+			estimate = ProfitEstimate{}
+		}
 		// breakdownJSON 是拆解 JSON。
 		breakdownJSON, marshalErr := json.Marshal(breakdown)
 		if marshalErr != nil {
 			return count, marshalErr
-		}
-		// note 是候选的系统提示。
-		note := ""
-		if len(cluster.ItemIDs) < 3 {
-			note = "样本不足，市场价参考不可用"
 		}
 		if // _, upsertErr 是候选写入结果。
 		_, upsertErr := candidates.Upsert(ctx, Candidate{
@@ -328,7 +372,7 @@ func recomputeCandidates(ctx context.Context, listings ListingRepository, candid
 			Score: breakdown.Total, ScoreBreakdownJSON: string(breakdownJSON),
 			EstRevenueCents: estimate.RevenueCents, EstCostCents: estimate.CostCents,
 			EstMarginCents: estimate.MarginCents, EstROIBP: estimate.ROIBP,
-			Status: "new", Note: note,
+			Status: "new",
 		}); upsertErr != nil {
 			return count, upsertErr
 		}

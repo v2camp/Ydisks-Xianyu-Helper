@@ -64,6 +64,8 @@ type MarketCandidateDTO struct {
 	PriceCents int64 `json:"price_cents"`
 	// MarketMedianCents 是同款市场中位价，单位分；样本不足时为 0。
 	MarketMedianCents int64 `json:"market_median_cents"`
+	// ClusterSize 是同款簇内商品数，小于 3 表示样本不足。
+	ClusterSize int `json:"cluster_size"`
 	// Score 是机会分。
 	Score int `json:"score"`
 	// ScoreBreakdown 是机会分拆解。
@@ -156,12 +158,12 @@ type MarketSettingsDTO struct {
 }
 
 // MarketSettingsUpdateRequest 是市场设置保存请求体。
-// 费率为 0 表示沿用原值；daily_request_budget 必填，0 视为非法。
+// 费率为 0 表示沿用原值；enabled 与 daily_request_budget 必填，避免缺省被误判为关闭。
 type MarketSettingsUpdateRequest struct {
 	// SourceCookieID 是采集账号标识；空串表示沿用原账号。
 	SourceCookieID string `json:"source_cookie_id"`
-	// Enabled 是采集总开关。
-	Enabled bool `json:"enabled"`
+	// Enabled 是采集总开关；缺省时由处理器拒绝，避免静默关闭。
+	Enabled *bool `json:"enabled"`
 	// DailyRequestBudget 是当日请求上限，必填。
 	DailyRequestBudget int `json:"daily_request_budget"`
 	// DigestTime 是每日摘要时间；空串表示沿用原值。
@@ -245,7 +247,7 @@ func toMarketCandidateDTO(view marketapp.CandidateView) MarketCandidateDTO {
 	return MarketCandidateDTO{
 		ID: view.ID, ListingID: view.ListingID, ItemID: view.ItemID, Title: view.Title,
 		PriceCents: view.PriceCents, MarketMedianCents: view.MarketMedianCents,
-		Score: view.Score, ScoreBreakdown: toMarketScoreBreakdownDTO(view.ScoreBreakdown),
+		ClusterSize: view.ClusterSize, Score: view.Score, ScoreBreakdown: toMarketScoreBreakdownDTO(view.ScoreBreakdown),
 		EstRevenueCents: view.EstRevenueCents, EstCostCents: view.EstCostCents,
 		EstMarginCents: view.EstMarginCents, EstROIBP: view.EstROIBP,
 		RiskFlags: flags, Status: view.Status, Note: view.Note, UpdatedAt: view.UpdatedAt,
@@ -289,8 +291,10 @@ func toMarketSettingsDTO(settings marketapp.Settings) MarketSettingsDTO {
 
 // toMarketSettingsInput 把保存请求转换为应用层设置输入。
 func toMarketSettingsInput(request MarketSettingsUpdateRequest) marketapp.Settings {
+	// enabled 是已通过必填校验的采集总开关。
+	enabled := request.Enabled != nil && *request.Enabled
 	return marketapp.Settings{
-		SourceCookieID: request.SourceCookieID, Enabled: request.Enabled,
+		SourceCookieID: request.SourceCookieID, Enabled: enabled,
 		DailyRequestBudget: request.DailyRequestBudget, DigestTime: request.DigestTime,
 		FeeRateBP: request.FeeRateBP, RefundRateBP: request.RefundRateBP,
 		BargainRateBP: request.BargainRateBP, TargetDiscountBP: request.TargetDiscountBP,

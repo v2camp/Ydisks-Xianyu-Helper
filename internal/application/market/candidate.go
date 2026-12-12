@@ -35,6 +35,8 @@ type CandidateView struct {
 	PriceCents int64
 	// MarketMedianCents 是同款市场中位价，单位分。
 	MarketMedianCents int64
+	// ClusterSize 是同款簇内商品数，小于 3 表示样本不足。
+	ClusterSize int
 	// Score 是机会分。
 	Score int
 	// ScoreBreakdown 是评分拆解。
@@ -187,7 +189,7 @@ func (s *CandidateService) toView(ctx context.Context, userID int64, candidate C
 	return CandidateView{
 		ID: candidate.ID, ListingID: candidate.ListingID,
 		ItemID: listing.ItemID, Title: listing.Title, PriceCents: listing.PriceCents,
-		MarketMedianCents: candidate.ClusterMedianCents, Score: candidate.Score,
+		MarketMedianCents: candidate.ClusterMedianCents, ClusterSize: candidate.ClusterSize, Score: candidate.Score,
 		ScoreBreakdown: breakdown, EstRevenueCents: candidate.EstRevenueCents,
 		EstCostCents: candidate.EstCostCents, EstMarginCents: candidate.EstMarginCents,
 		EstROIBP: candidate.EstROIBP, RiskFlags: decodeRiskFlags(listing.RiskFlagsJSON),
