@@ -559,7 +559,8 @@ func (c *ClientImpl) publishItemOnce(ctx context.Context, cookiesStr string, req
 		"quantity":         strconv.Itoa(req.Quantity),
 		"simpleItem":       "true",
 		"imageInfoDOList":  imagePayloads,
-		"itemTextDTO":      map[string]any{"desc": req.Description, "title": req.Title, "titleDescSeparate": false},
+		// titleDescSeparate 必须为 true：否则平台丢弃 title，改用描述前若干字作为展示标题（issue #143）。
+		"itemTextDTO":      map[string]any{"desc": req.Description, "title": req.Title, "titleDescSeparate": true},
 		"itemLabelExtList": publishLabels(category),
 		"itemPriceDTO":     publishPriceDTO(req),
 		"userRightsProtocols": []any{map[string]any{
