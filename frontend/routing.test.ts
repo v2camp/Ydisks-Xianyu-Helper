@@ -53,7 +53,7 @@ describe('frontend navigation routing', () => {
     expect(app).toContain("import('../features/settings/components/CustomerAgentPanel')");
     expect(app).toContain("import('../features/ops-agent/pages/OpsAgent')");
     expect(app).toContain("import('../features/connectors/pages/NotificationCenter')");
-    expect(app).toContain("import('../features/connectors/pages/SystemAlerts')");
+    expect(app).not.toContain("import('../features/connectors/pages/SystemAlerts')");
   } /* 测试回调断言已登录应用的路由、访问控制或延迟加载契约。 */);
 
   test('authenticated shell owns sidebar and page composition', () => {
@@ -112,7 +112,7 @@ describe('frontend navigation routing', () => {
 
     expect(app).toContain('const { isLoggedIn, isAdmin, signOut } = useSession();');
     expect(sessionProvider).toContain('setIsAdmin(response.is_admin === true)');
-    expect(app).toContain("const adminOnlyRoutes: readonly AppRoute[] = ['settings', 'system-alerts', 'ops-agent'];");
+    expect(app).toContain("const adminOnlyRoutes: readonly AppRoute[] = ['settings', 'ops-agent'];");
     expect(app).toContain('adminOnlyRoutes.includes(activeRoute)');
     expect(app).toContain('adminOnlyRoutes.includes(route)');
     expect(shell).toContain('isAdmin ? <Settings /> : <Dashboard />');
@@ -121,7 +121,7 @@ describe('frontend navigation routing', () => {
     // 运营 Agent 属于管理员页面，壳层按管理员身份分流。
     expect(shell).toContain("case 'ops-agent': return isAdmin ? <OpsAgent onNavigate={onNavigate} QQInbound={QQInboundSection} /> : <Dashboard />;");
     expect(sidebar).toContain('isAdmin = false');
-    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts'");
+    expect(sidebar).not.toContain("id: 'system-alerts'");
     expect(sidebar).toContain("{ id: 'settings', icon: Settings, label: '系统设置' }");
     // 客服 Agent 入口已从侧边栏移除，配置改由聊天页抽屉承载。
     expect(sidebar).not.toContain("id: 'customer-agent'");
@@ -130,7 +130,7 @@ describe('frontend navigation routing', () => {
     // 运营 Agent 仍仅对管理员可见，但入口紧跟在在线聊天下方。
     expect(sidebar).toContain("{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }");
     expect(sidebar).toContain("{ id: 'chat', icon: MessageCircleMore, label: '在线聊天' },\n    ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),");
-    expect(sidebar).toContain("...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }] : [])");
+    expect(sidebar).toContain("...(isAdmin ? [{ id: 'settings', icon: Settings, label: '系统设置' }] : [])");
     expect(settingsHook).toContain('setLoadError');
     expect(settingsHook).toContain('buildPersistableSettings(settings, scope)');
     // 模型与密钥已迁到接入与通知页，系统设置 Hook 不再发起模型发现或连接测试。

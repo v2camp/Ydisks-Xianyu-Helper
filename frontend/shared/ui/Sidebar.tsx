@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Bell, Box, ChevronLeft, ChevronRight, CreditCard, FileStack, LayoutDashboard,
-  GitCommitHorizontal, LogOut, MessageCircleMore, PlugZap, Radio, Settings, ShieldAlert, ShoppingBag, Users, Zap,
+  GitCommitHorizontal, LogOut, MessageCircleMore, PlugZap, Radio, Settings, ShoppingBag, Users, Zap,
 } from 'lucide-react';
 import { NotificationBadges } from './NotificationBadges';
 import type { NotificationBadgeCounts,NotificationBadgeLevel } from './NotificationBadges';
@@ -47,7 +47,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'rules', icon: Zap, label: '自动化规则' },
     { id: 'connectors', icon: PlugZap, label: '接入与通知' },
     { id: 'notifications', icon: Bell, label: '通知中心' },
-    ...(isAdmin ? [{ id: 'system-alerts', icon: ShieldAlert, label: '系统告警' }, { id: 'settings', icon: Settings, label: '系统设置' }] : []),
+    ...(isAdmin ? [{ id: 'settings', icon: Settings, label: '系统设置' }] : []),
   ];
   // displayVersion 显示版本号。
   const displayVersion = /^\d+\.\d+\.\d+$/.test(buildInfo.version)

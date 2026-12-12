@@ -71,12 +71,14 @@
 
 `frontend/app/features/connectors` 扩展：
 
-- `pages/NotificationCenter.tsx`：租户事件列表、未读、单条/全部已读。
-- `pages/SystemAlerts.tsx`：系统事件列表 + 系统告警渠道 CRUD + 测试发送。
-- `useNotificationEvents.ts`：按 tenant/system 作用域加载与已读，带取消与代次保护。
+- `pages/NotificationCenter.tsx`：单页承载租户与系统两个作用域，页头下方用作用域切换器进入对应视图；租户事件列表、未读、单条/全部已读保留在页面顶层。
+- `components/SystemScopePanel.tsx`：系统作用域的系统事件列表 + 系统告警渠道 CRUD + 测试发送，仅管理员可见时挂载。
+- `components/NotificationScopeSwitch.tsx`：作用域分段切换器，铃铛/盾牌图标与品牌蓝/石板灰区分租户与系统，系统入口仅管理员可见。
+- `useNotificationEvents.ts`：按 tenant/system 作用域加载与已读，带取消与代次保护；租户 Hook 常驻页面，系统 Hook 仅在系统作用域挂载时调用。
 - 渠道 Hook 参数化为 `useChannelAdmin`，租户与系统各绑一套 API 适配器。
 - `NotificationChannelModal` 增加 `events` 可选 prop；系统渠道只展示「业务静默」。
-- 路由 `/app/notifications`（所有用户）与 `/app/system-alerts`（管理员）。
+- 路由只保留 `/app/notifications`（所有用户）；系统告警由页内作用域承载，不再有 `/app/system-alerts` 独立路由与侧边栏入口。
+- 隔离语言：作用域用图标（铃铛/盾牌）、色调（品牌蓝/石板灰）、归属徽章（当前用户/实例）、配置区块可见性四组元素区分；级别语义色（红/黄/绿）与作用域色调正交，不复用。
 
 ## 7. 验证
 

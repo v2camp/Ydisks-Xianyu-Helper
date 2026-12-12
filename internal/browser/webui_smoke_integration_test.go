@@ -526,7 +526,7 @@ func TestWebUISmokeAdminFlow(t *testing.T) {
 	assertMCPServiceCardFlow(t, page, errors)
 	// 客服 Agent 已并入聊天页输入框抽屉，独立页面不再存在；连接器页仍逐个校验渲染与关键分区。
 	assertConnectorsPage(t, page, errors)
-	// 通知中心与系统告警是本次新增的两条通知动线，必须验证页面挂载与关键分区。
+	// 通知中心单页承载租户与系统两个作用域，必须验证页面挂载、关键分区与作用域切换。
 	assertNotificationPages(t, page, errors)
 	// 管理员动线跑完后换独立上下文验证会员动线，确认权限门禁只对管理员放行配置类页面。
 	assertMemberFlow(t, chromium, errors)
@@ -557,8 +557,8 @@ func assertMemberFlow(t *testing.T, chromium playwright.Browser, errors *e2eCons
 	executeE2ELogin(t, memberPage, errors, e2eMemberUsername, e2eMemberPassword)
 	// 仪表盘是普通用户的落地页，先证明会员会话本身可用。
 	assertE2EPageRendered(t, memberPage, errors, e2eDashboardPath)
-	// 三条仅管理员可见的配置路由逐个直达，都必须被改写回仪表盘而不是渲染配置表单。
-	for _, adminOnlyPath := range []string{"/app/settings", "/app/ops-agent", "/app/system-alerts"} {
+	// 两条仅管理员可见的配置路由逐个直达，都必须被改写回仪表盘而不是渲染配置表单。
+	for _, adminOnlyPath := range []string{"/app/settings", "/app/ops-agent"} {
 		assertE2ERedirectedToDashboard(t, memberPage, errors, adminOnlyPath)
 	}
 	assertMemberConnectorsPage(t, memberPage, errors)
@@ -605,17 +605,23 @@ func assertMemberConnectorsPage(t *testing.T, page playwright.Page, errors *e2eC
 	assertNoE2EConsoleErrors(t, page, errors)
 }
 
-// assertNotificationPages 校验租户通知中心与管理员系统告警页的页面挂载与关键分区。
+// assertNotificationPages 校验通知中心单页的租户视图与管理员系统作用域切换动线。
 func assertNotificationPages(t *testing.T, page playwright.Page, errors *e2eConsoleErrors) {
 	t.Helper()
 	assertE2EPageRendered(t, page, errors, "/app/notifications")
-	// 页头与事件分区同时在场，证明租户通知视图完成挂载。
+	// 页头、作用域切换器与租户事件分区同时在场，证明租户视图完成挂载。
 	waitE2EForText(t, page, "通知中心", e2eNavigateTimeout)
+	waitE2EForText(t, page, "我的通知", e2eNavigateTimeout)
 	waitE2EForText(t, page, "最近事件", e2eNavigateTimeout)
-	assertE2EPageRendered(t, page, errors, "/app/system-alerts")
-	// 系统告警页同时承载系统事件与管理员共享渠道两个分区。
-	waitE2EForText(t, page, "系统告警", e2eNavigateTimeout)
+	// 管理员切到系统作用域后，系统事件与管理员共享渠道两个分区都应挂载。
+	systemTab := waitE2EForText(t, page, "系统告警", e2eNavigateTimeout)
+	// clickErr 保存切到系统作用域的点击结果，失败时附带截图便于定位渲染中断。
+	if clickErr := systemTab.Click(playwright.LocatorClickOptions{Timeout: playwright.Float(5000)}); clickErr != nil {
+		failE2EWithScreenshot(t, page, fmt.Sprintf("切换到系统告警作用域失败: %v", clickErr))
+	}
+	waitE2EForText(t, page, "系统事件", e2eNavigateTimeout)
 	waitE2EForText(t, page, "系统告警渠道", e2eNavigateTimeout)
+	assertNoE2EConsoleErrors(t, page, errors)
 }
 
 // assertConnectorsPage 校验连接器页的通知渠道与共享凭据分区同时可用。
