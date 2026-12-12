@@ -75,6 +75,16 @@ func (f *fakeListings) GetByItem(_ context.Context, _ int64, sourceCookieID, ite
 	return listing, ok, nil
 }
 
+// GetByID 按主键读取商品。
+func (f *fakeListings) GetByID(_ context.Context, _ int64, id int64) (Listing, bool, error) {
+	for _, listing := range f.items {
+		if listing.ID == id {
+			return listing, true, nil
+		}
+	}
+	return Listing{}, false, nil
+}
+
 // ListActive 返回全部在售商品。
 func (f *fakeListings) ListActive(context.Context, int64, int) ([]Listing, error) {
 	listings := make([]Listing, 0, len(f.items))
@@ -92,8 +102,9 @@ func (f *fakeListings) InsertSnapshot(context.Context, int64, int64, int64, int,
 
 // fakeCandidates 是候选端口的内存替身，按商品主键保存候选。
 type fakeCandidates struct {
-	items  map[int64]Candidate
-	nextID int64
+	items   map[int64]Candidate
+	nextID  int64
+	updates int
 }
 
 // newFakeCandidates 创建空候选替身。
@@ -138,13 +149,14 @@ func (f *fakeCandidates) Get(_ context.Context, _ int64, id int64) (Candidate, e
 	return Candidate{}, errors.New("候选不存在")
 }
 
-// UpdateStatus 更新候选状态。
+// UpdateStatus 更新候选状态并统计写入次数。
 func (f *fakeCandidates) UpdateStatus(_ context.Context, _ int64, id int64, status, note string) error {
 	for key, candidate := range f.items {
 		if candidate.ID == id {
 			candidate.Status = status
 			candidate.Note = note
 			f.items[key] = candidate
+			f.updates++
 			return nil
 		}
 	}

@@ -229,6 +229,8 @@ type ListingRepository interface {
 	Upsert(ctx context.Context, listing Listing) (int64, bool, error)
 	// GetByItem 按业务键读取商品。
 	GetByItem(ctx context.Context, userID int64, sourceCookieID, itemID string) (Listing, bool, error)
+	// GetByID 按主键读取商品，用于候选视图回填标题与风险标记。
+	GetByID(ctx context.Context, userID, id int64) (Listing, bool, error)
 	// ListActive 读取在售商品。
 	ListActive(ctx context.Context, userID int64, limit int) ([]Listing, error)
 	// InsertSnapshot 追加快照。
