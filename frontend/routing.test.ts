@@ -129,7 +129,7 @@ describe('frontend navigation routing', () => {
     expect(sidebar).toContain("{ id: 'notifications', icon: Bell, label: '通知中心' },");
     // 运营 Agent 仍仅对管理员可见，但入口紧跟在在线聊天下方。
     expect(sidebar).toContain("{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }");
-    expect(sidebar).toContain("{ id: 'chat', icon: MessageCircleMore, label: '在线聊天' },\n    ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),");
+    expect(sidebar).toContain("{ id: 'chat', icon: MessageCircleMore, label: '聊天·客服 Agent' },\n    ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),");
     expect(sidebar).toContain("...(isAdmin ? [{ id: 'settings', icon: Settings, label: '系统设置' }] : [])");
     expect(settingsHook).toContain('setLoadError');
     expect(settingsHook).toContain('buildPersistableSettings(settings, scope)');
