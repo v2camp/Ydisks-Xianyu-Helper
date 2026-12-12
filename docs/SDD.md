@@ -162,7 +162,7 @@
 
 | 编号 | 事项 | 状态 | 判定依据 / 还差什么 | 方案出处 |
 |---|---|---|---|---|
-| S1 | 市场情报 M1：人工导入链接、详情回补、评分聚类、候选清单与设置 | `未开始` | 工作树 `feat/market-intel` 已完成九任务实现与本机门禁（`make check`、前端全量测试与构建），**尚未合并到 main**；按四态规则合并后改 `在树`，运行镜像部署后再评估 `已发布`。M1 不含关键词自动扫描、MCP 工具与任何交易动作 | `docs/superpowers/plans/2026-12-12-market-intel-m1.md` |
+| S1 | 市场情报 M1：人工导入链接、详情回补、评分聚类、候选清单与设置 | `在树` | 合并 `2a205972`（14 个提交，`--no-ff`），源码、OpenAPI、前端产物与门禁证据均已入 main；**差**运行镜像部署与一次真实导入验证。M1 不含关键词自动扫描、MCP 工具与任何交易动作 | `docs/superpowers/plans/2026-12-12-market-intel-m1.md` |
 
 ## 2. 索引：方案与设计文档
 
@@ -196,7 +196,7 @@
 | `docs/superpowers/specs/2026-12-12-agent-skill-config-unification-design.md` | 双 Agent 统一配置与 Skill 动线层设计 | `在树`（源码与产物已提交，运行镜像未部署） |
 | `docs/superpowers/plans/2026-12-12-agent-skill-config-unification.md` | 七任务实施计划与验收口径 | `在树`（与设计同期执行） |
 | `docs/superpowers/specs/2026-12-12-market-intel-design.md` | 市场情报与虚拟资源选品设计（关键词/店铺采集、聚类去重、机会评分、利润测算、候选与通知） | 方案态（规格待需求方确认，M1 工作树实现完成） |
-| `docs/superpowers/plans/2026-12-12-market-intel-m1.md` | 市场情报 M1 九任务实施计划与验收口径 | `未开始`（工作树 `feat/market-intel` 实现与门禁完成，未合并） |
+| `docs/superpowers/plans/2026-12-12-market-intel-m1.md` | 市场情报 M1 九任务实施计划与验收口径 | `在树`（合并 `2a205972`；运行镜像未部署） |
 
 ## 3. 索引：证据与复盘（只读，不再产出同类新文档）
 
