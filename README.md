@@ -255,7 +255,7 @@ Important environment variables:
 | LOG_FORMAT | text | text or json. |
 | BROWSER_HEADLESS | Per-account; true in Docker | Force headless Chromium on or off. |
 | PLAYWRIGHT_DRIVER_PATH | Auto-discovered | Playwright driver directory. |
-| PLAYWRIGHT_BROWSERS_PATH | Auto-discovered; /ms-playwright in Docker | Chromium runtime directory. |
+| PLAYWRIGHT_BROWSERS_PATH | Auto-discovered; set by `~/.zshenv` on macOS; /ms-playwright in Docker | Chromium runtime directory. |
 | PLAYWRIGHT_NODEJS_PATH | Auto-discovered | Node.js executable used by Playwright. |
 | PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH | Auto-discovered | External Chromium executable when required. |
 | PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD | false in source; true in Docker | Skip browser download. |

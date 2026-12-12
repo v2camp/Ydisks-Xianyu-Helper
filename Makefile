@@ -2,12 +2,15 @@
 
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
-# BROWSER_CACHE 是 Playwright Chromium 与 driver 的缓存目录。
-# 固定在用户级缓存：跨 worktree 共享、不进仓库、不被 git clean 波及。
-# 可用 make ... BROWSER_CACHE=/path 覆盖；但禁止指向仓库内部，见 browser-cache 的校验。
-BROWSER_CACHE ?= $(HOME)/Library/Caches/ms-playwright
+# BROWSER_CACHE 是 Playwright 浏览器二进制目录；安装与测试都经
+# PLAYWRIGHT_BROWSERS_PATH 指向它，两端必须同值，否则装了也找不到。
+# 默认沿用 shell 里的 PLAYWRIGHT_BROWSERS_PATH（由 ~/.zshenv 机器级指定），
+# 本仓库于是与其它前端项目、其它 worktree 共用同一份缓存，不重复下载。
+# 未设置时回落到 Playwright 的 macOS 默认缓存目录。
+# 可用 make ... BROWSER_CACHE=/path 覆盖；禁止指向仓库内部，见 browser-cache 的校验。
+BROWSER_CACHE ?= $(if $(strip $(PLAYWRIGHT_BROWSERS_PATH)),$(PLAYWRIGHT_BROWSERS_PATH),$(HOME)/Library/Caches/ms-playwright)
 
-.PHONY: build build-int build-browser-install build-tray test test-server test-server-race test-multidb test-int vet lint architecture api-generate api-check cover cover-browser cover-frontend tidy frontend frontend-build fmt comments browser-cache e2e-local e2e-webui docker-gc check
+.PHONY: build build-int build-browser-install build-tray test test-server test-server-race test-multidb test-int vet lint architecture api-generate api-check cover cover-browser cover-frontend tidy frontend frontend-build fmt comments browser-cache browser-prune e2e-local e2e-webui docker-gc check
 
 ## build: 编译 server（默认，跳过 integration build tag）
 build:
@@ -114,28 +117,27 @@ e2e-webui:
 	sh scripts/compose-functional.sh run --rm webui-e2e-test
 	@echo "[提示] 本次已占用约 5.5GB 镜像与缓存；回收请执行 make docker-gc"
 
-## browser-cache: 显示 Chromium 缓存位置、体积与就绪状态；缓存缺失时提示预装
-## 缓存固定在用户级目录，跨 worktree 共享。Playwright 安装是幂等的：已就绪时约 2 秒返回。
-## 会触发重新下载的三种情况：升级 playwright-go 版本、清空该缓存目录、改 BROWSER_CACHE 指向。
+## browser-cache: 显示 Chromium 缓存位置、当前 driver 需要的构建号与就绪状态
+## 路径取自 BROWSER_CACHE，默认等于 PLAYWRIGHT_BROWSERS_PATH，跨项目与 worktree 共享。
+## 已装时安装是幂等的；会触发重新下载的只有：升级 playwright-go、删掉该目录、改指向。
 browser-cache:
-	@case "$(BROWSER_CACHE)" in "$(CURDIR)"|"$(CURDIR)"/*) echo "[FAIL] BROWSER_CACHE 指向仓库内部：会污染工作区并导致重复下载"; exit 1;; esac
-	@printf '缓存目录: %s\n' "$(BROWSER_CACHE)"
-	@if [ -d "$(BROWSER_CACHE)" ]; then \
-		printf '已用体积: %s\n' "$$(du -sh "$(BROWSER_CACHE)" 2>/dev/null | cut -f1)"; \
-		printf '已装内容: %s\n' "$$(ls "$(BROWSER_CACHE)" 2>/dev/null | tr '\n' ' ')"; \
-	else \
-		printf '状态: 未安装，首次执行 make e2e-local 会下载约 171MiB\n'; \
-	fi
+	@sh scripts/browser-cache.sh describe "$(BROWSER_CACHE)" "$(CURDIR)"
+
+## browser-prune: 列出缓存内每个构建版本与占用；DROP=<构建号,...> 时删除指定版本
+## 不带 DROP 严格只读。其它前端项目可能仍在用旧构建号，删除前先用 make browser-cache 对照。
+## 先加 DRY_RUN=1 看将删清单，例如 make browser-prune DROP=1181 DRY_RUN=1。
+browser-prune:
+	@DROP="$(DROP)" DRY_RUN="$(DRY_RUN)" sh scripts/browser-cache.sh prune "$(BROWSER_CACHE)" "$(CURDIR)"
 
 ## e2e-local: 日常开发默认用：本机 Chromium + 本地编译 server，零镜像、零残留
 ## 断言与 e2e-webui 完全相同（登录、12 个路由、抽屉流转、权限门禁、控制台错误）。
 ## 唯一不覆盖的是「镜像可构建」与「镜像内二进制」，那两项归 e2e-webui 与 CI。
 ## 默认直接用仓库内的前端产物：Vite 构建会先清空 internal/webui/static，中断即留半删目录。
 ## 改过前端源码后用 REBUILD=1 重建，重建会改动入库产物，跑完自行决定提交或还原。
-## 首次运行会下载 Playwright driver 与 Chromium（约 300MB）；已装则幂等跳过。
+## 首次运行会下载 Playwright driver（约 128MB）与浏览器（约 539MB）；已装则幂等跳过。
 ## 安装必须前置：测试内初始化预算仅 45 秒，容纳不下首次下载。
 e2e-local:
-	@case "$(BROWSER_CACHE)" in "$(CURDIR)"|"$(CURDIR)"/*) echo "[FAIL] BROWSER_CACHE 指向仓库内部：会污染工作区并导致重复下载"; exit 1;; esac
+	@sh scripts/browser-cache.sh check "$(BROWSER_CACHE)" "$(CURDIR)"
 	@if [ "$(REBUILD)" != "1" ]; then \
 		git diff --quiet -- frontend/ || { echo "[FAIL] frontend/ 有未提交改动：产物可能过期，先提交或改用 REBUILD=1"; exit 1; }; \
 	fi

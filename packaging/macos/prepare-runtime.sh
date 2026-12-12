@@ -15,7 +15,9 @@ case "$ARCH" in
 esac
 
 PLAYWRIGHT_GO_CACHE="${PLAYWRIGHT_GO_CACHE:-${HOME:?}/Library/Caches/ms-playwright-go}"
-PLAYWRIGHT_BROWSER_CACHE="${PLAYWRIGHT_BROWSER_CACHE:-${HOME:?}/Library/Caches/ms-playwright}"
+# 浏览器缓存位置跟随 PLAYWRIGHT_BROWSERS_PATH（本机由 ~/.zshenv 机器级指定），
+# 未设置时回落到 Playwright 的 macOS 默认目录，保证旧环境仍能打包。
+PLAYWRIGHT_BROWSER_CACHE="${PLAYWRIGHT_BROWSER_CACHE:-${PLAYWRIGHT_BROWSERS_PATH:-${HOME:?}/Library/Caches/ms-playwright}}"
 
 if [ ! -d "$PLAYWRIGHT_GO_CACHE" ]; then
   echo "找不到 Playwright Go 缓存：$PLAYWRIGHT_GO_CACHE" >&2
