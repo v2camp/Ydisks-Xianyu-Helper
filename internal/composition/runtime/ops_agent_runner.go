@@ -76,6 +76,21 @@ func opsSkillCatalog() *skill.Catalog {
 	return catalog
 }
 
+// turnSkills 返回运营动线注册表，构造失败时记一次错误并降级为不含动线加载。
+// 注册表只在首次回合构造，避免每回合重复投影 139 条工具声明。
+func (r *opsAgentRunner) turnSkills() *skill.Catalog {
+	if r == nil {
+		return nil
+	}
+	r.skillsOnce.Do(func() {
+		r.skills = opsSkillCatalog()
+		if r.skills == nil && r.logger != nil {
+			r.logger.Error("运营动线注册表不可用，本进程降级为不含动线加载")
+		}
+	})
+	return r.skills
+}
+
 // opsAgentRunner 是运营后台 Agent 回合实现。
 // 它只把只读白名单与 propose_ 提议工具投影给模型，真实写工具只能经管理员确认后由执行器调用。
 type opsAgentRunner struct {
@@ -89,6 +104,10 @@ type opsAgentRunner struct {
 	registryOnce sync.Once
 	// registry 是延迟构造的共享工具目录；依赖缺失时保持 nil。
 	registry *toolkit.Registry
+	// skillsOnce 保证运营动线注册表只构造一次。
+	skillsOnce sync.Once
+	// skills 是延迟构造的运营动线注册表；构造失败时保持 nil。
+	skills *skill.Catalog
 	// proposal 是写动作提议端口；nil 表示不向模型暴露提议工具。
 	proposal opschatapp.ProposalPort
 	// logger 是脱敏日志器。
@@ -163,7 +182,7 @@ func (r *opsAgentRunner) Run(ctx context.Context, input opschatapp.TurnInput) (s
 		return "", fmt.Errorf("%w: 运营 Agent 工具未装配", opschatapp.ErrTurnToolFailed)
 	}
 	// skills 是运营动线注册表；构造失败时降级为不含动线加载。
-	skills := opsSkillCatalog()
+	skills := r.turnSkills()
 	// tools 是绑定当前线程的只读 + 提议工具源，附带动线加载。
 	tools := newOpsTurnToolSource(registry, input.ThreadID, r.proposal, skills)
 	// cfg 是本次回合使用的用户 AI 配置；apiKey 只在内存中使用。
