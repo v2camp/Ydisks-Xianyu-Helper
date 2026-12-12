@@ -10,6 +10,9 @@ import (
 // ErrCandidateListingMissing 表示候选关联的商品记录不存在，属于数据不一致。
 var ErrCandidateListingMissing = errors.New("候选关联商品不存在")
 
+// ErrCandidateNotFound 表示候选不存在或不属于当前用户。
+var ErrCandidateNotFound = errors.New("候选不存在")
+
 // ErrInvalidCandidateStatus 表示人工状态不在白名单内。
 var ErrInvalidCandidateStatus = errors.New("候选状态无效")
 

@@ -434,6 +434,20 @@ func (c *Cookies) GetValue(ctx context.Context, cookieID string) (string, error)
 	return c.codec.decrypt("cookie", cookieID, v)
 }
 
+// Owns 判断账号是否属于指定用户；只查归属，不读取、不解密凭证值。
+func (c *Cookies) Owns(ctx context.Context, cookieID string, userID int64) (bool, error) {
+	// one 是命中标记；查询只返回常量 1，避免把敏感列带入内存。
+	var one int
+	err := c.DB.QueryRowContext(ctx, `SELECT 1 FROM cookies WHERE id = ? AND user_id = ? LIMIT 1`, cookieID, userID).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // GetDetails 取账号完整详情。不存在返回 ErrNotFound。
 func (c *Cookies) GetDetails(ctx context.Context, cookieID string) (*CookieDetail, error) {
 	// d 用于本次流程后续判断的d

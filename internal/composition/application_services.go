@@ -28,6 +28,7 @@ import (
 	keywordsapp "xianyu-go/internal/application/keywords"
 	knowledgeadminapp "xianyu-go/internal/application/knowledgeadmin"
 	lifecycleapp "xianyu-go/internal/application/lifecycle"
+	marketapp "xianyu-go/internal/application/market"
 	mcpadminapp "xianyu-go/internal/application/mcpadmin"
 	notificationsapp "xianyu-go/internal/application/notifications"
 	opschatapp "xianyu-go/internal/application/opschat"
@@ -60,6 +61,12 @@ type Services struct {
 	qrLogin adapter.QRLoginService
 	// platformCredentials 负责按需读取平台凭证窄视图并执行归属复核。
 	platformCredentials *accountapp.PlatformCredentialService
+	// marketImport 是市场链接导入用例；未装配市场仓储时为 nil。
+	marketImport *marketapp.ImportService
+	// marketCandidates 是市场候选查询用例；未装配市场仓储时为 nil。
+	marketCandidates *marketapp.CandidateService
+	// marketSettings 是市场设置用例；未装配市场仓储时为 nil。
+	marketSettings *marketapp.SettingsService
 	// orders 是订单 HTTP 适配器；业务服务集合由应用层统一构造。
 	orders *orderapp.ServiceSet
 	// orderRefreshJobs 是订单刷新任务创建、取消、恢复和 worker 生命周期应用服务。
@@ -185,6 +192,8 @@ type Dependencies struct {
 	AutomationDependencies *adapter.AutomationDependencies
 	// TransportApplications 保存已由组合根装配的其余应用服务。
 	TransportApplications *adapter.TransportApplicationServices
+	// MarketStores 提供市场情报的持久化窄仓储；nil 表示该部署不启用市场情报。
+	MarketStores *adapter.MarketStores
 	// OrderReconciliationRecovery 保存订单补偿扫描生命周期服务。
 	OrderReconciliationRecovery *orderapp.ReconciliationRecoveryCoordinator
 	// Manager 提供账号运行时应用端口。
@@ -409,6 +418,12 @@ type TransportPorts struct {
 	OpsThreads *opschatapp.ThreadService
 	// OpsThreadEvents 是运营线程实时事件 Hub。
 	OpsThreadEvents *realtime.Hub[opschatapp.ThreadEvent]
+	// MarketImport 是市场链接导入与刷新用例。
+	MarketImport *marketapp.ImportService
+	// MarketCandidates 是市场候选查询用例。
+	MarketCandidates *marketapp.CandidateService
+	// MarketSettings 是市场设置用例。
+	MarketSettings *marketapp.SettingsService
 }
 
 // TransportPorts 返回已完成构造的只读服务引用；调用方不得在运行期替换任何字段。
@@ -431,11 +446,14 @@ func (services *Services) TransportPorts() TransportPorts {
 		Analytics: services.analytics, AutomationIssues: services.automationIssues, AutomationRules: services.automationRules, DeliveryTemplates: services.deliveryTemplates, ProductProfiles: services.productProfiles, KnowledgeEntries: services.knowledgeEntries, QualityInsight: services.qualityInsight, Proposals: services.proposals,
 		Cards: services.cards, APICardTester: services.apiCardTester, PublishAutomationRules: services.publishAutomationRules, DefaultReplies: services.defaultReplies,
 		Keywords: services.keywords, Settings: services.settings, Admin: services.admin,
-		MCPAdmin:        services.mcpAdmin,
-		AgentSupport:    services.agentSupport,
-		OpsChat:         services.opsChat,
-		OpsThreads:      services.opsThreads,
-		OpsThreadEvents: services.opsThreadEvents,
+		MCPAdmin:         services.mcpAdmin,
+		AgentSupport:     services.agentSupport,
+		OpsChat:          services.opsChat,
+		OpsThreads:       services.opsThreads,
+		OpsThreadEvents:  services.opsThreadEvents,
+		MarketImport:     services.marketImport,
+		MarketCandidates: services.marketCandidates,
+		MarketSettings:   services.marketSettings,
 	}
 }
 
@@ -476,6 +494,33 @@ func New(dependencies Dependencies) (*Services, error) {
 	platformCredentials, platformCredentialsErr := accountapp.NewPlatformCredentialService(accountRepository)
 	if platformCredentialsErr != nil {
 		return nil, fmt.Errorf("构造平台凭证服务失败: %w", platformCredentialsErr)
+	}
+	// marketImport、marketCandidates、marketSettings 是市场情报三个用例；未提供市场仓储时保持 nil。
+	var marketImport *marketapp.ImportService
+	var marketCandidates *marketapp.CandidateService
+	var marketSettings *marketapp.SettingsService
+	if dependencies.MarketStores != nil {
+		// 四个窄适配器分别实现设置、商品、候选与运行端口，避免同名方法冲突。
+		marketSettingsRepo := adapter.NewMarketSettingsRepository(dependencies.MarketStores.Settings)
+		marketListingRepo := adapter.NewMarketListingRepository(dependencies.MarketStores.Listings)
+		marketCandidateRepo := adapter.NewMarketCandidateRepository(dependencies.MarketStores.Candidates)
+		marketRunRepo := adapter.NewMarketRunRepository(dependencies.MarketStores.Runs)
+		// marketServiceErr 保存市场用例装配失败原因。
+		var marketServiceErr error
+		marketImport, marketServiceErr = marketapp.NewImportService(marketSettingsRepo, marketListingRepo, marketCandidateRepo, marketRunRepo,
+			adapter.NewMarketDetailSource(func() any { return dependencies.MTopClient() }),
+			adapter.NewMarketCredentialSource(platformCredentials))
+		if marketServiceErr != nil {
+			return nil, fmt.Errorf("构造市场导入服务失败: %w", marketServiceErr)
+		}
+		marketCandidates, marketServiceErr = marketapp.NewCandidateService(marketCandidateRepo, marketListingRepo)
+		if marketServiceErr != nil {
+			return nil, fmt.Errorf("构造市场候选服务失败: %w", marketServiceErr)
+		}
+		marketSettings, marketServiceErr = marketapp.NewSettingsService(marketSettingsRepo, adapter.NewMarketAccountOwnership(dependencies.MarketStores.Cookies))
+		if marketServiceErr != nil {
+			return nil, fmt.Errorf("构造市场设置服务失败: %w", marketServiceErr)
+		}
 	}
 	// cookieWriterFactory 将明文 Cookie 封装在 adapter 的请求范围实例中，Server 不持有凭证仓储。
 	cookieWriterFactory := func(cookies string) accountapp.CookieWriter {
@@ -576,6 +621,9 @@ func New(dependencies Dependencies) (*Services, error) {
 		lifecycleContext:            dependencies.LifecycleContext,
 		qrLogin:                     dependencies.QRLogin,
 		platformCredentials:         platformCredentials,
+		marketImport:                marketImport,
+		marketCandidates:            marketCandidates,
+		marketSettings:              marketSettings,
 		orders:                      orderServices,
 		orderRefreshJobs:            orderRefreshJobs,
 		orderReconciliationRecovery: dependencies.OrderReconciliationRecovery,

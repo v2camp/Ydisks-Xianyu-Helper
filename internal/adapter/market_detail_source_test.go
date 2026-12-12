@@ -1,0 +1,72 @@
+package adapter
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"xianyu-go/internal/xianyu/mtop"
+)
+
+// fakeItemDetailClient 是商品详情客户端的测试替身。
+type fakeItemDetailClient struct {
+	snapshot mtop.ItemDetailSnapshot
+	err      error
+	calls    int
+}
+
+// FetchItemDetailSnapshot 返回预置快照并统计调用次数。
+func (f *fakeItemDetailClient) FetchItemDetailSnapshot(context.Context, string, string) (mtop.ItemDetailSnapshot, error) {
+	f.calls++
+	return f.snapshot, f.err
+}
+
+// TestMarketDetailSourceMapsSnapshotToFacts 验证平台快照被映射为应用层公开事实。
+func TestMarketDetailSourceMapsSnapshotToFacts(t *testing.T) {
+	client := &fakeItemDetailClient{snapshot: mtop.ItemDetailSnapshot{
+		ItemID: "snapshot-id", Title: "某课程资料", Description: "完整课程与售后说明",
+		CategoryID: "cat-1", SellerID: "seller-1", Price: "19.90",
+	}}
+	source := NewMarketDetailSource(func() any { return client })
+	// facts、err 是映射后的公开事实。
+	facts, err := source.FetchDetail(context.Background(), "cookie-value", "123456")
+	if err != nil {
+		t.Fatalf("映射失败: %v", err)
+	}
+	if facts.ItemID != "123456" {
+		t.Fatalf("商品标识应取请求入参，实际 %q", facts.ItemID)
+	}
+	if facts.Title != "某课程资料" || facts.Description != "完整课程与售后说明" ||
+		facts.CategoryID != "cat-1" || facts.SellerID != "seller-1" {
+		t.Fatalf("字段未透传: %+v", facts)
+	}
+	if facts.PriceCents != 1990 {
+		t.Fatalf("价格应换算为 1990 分，实际 %d", facts.PriceCents)
+	}
+}
+
+// TestMarketDetailSourceRejectsInvalidPrice 验证价格非法时不返回部分事实。
+func TestMarketDetailSourceRejectsInvalidPrice(t *testing.T) {
+	for _, price := range []string{"", "abc"} {
+		client := &fakeItemDetailClient{snapshot: mtop.ItemDetailSnapshot{ItemID: "1", Price: price}}
+		source := NewMarketDetailSource(func() any { return client })
+		// _, err 是非法价格的映射错误。
+		if _, err := source.FetchDetail(context.Background(), "cookie", "123456"); err == nil {
+			t.Fatalf("价格 %q 应返回错误", price)
+		}
+	}
+}
+
+// TestMarketDetailSourcePropagatesPlatformError 验证平台错误原样返回且不返回事实。
+func TestMarketDetailSourcePropagatesPlatformError(t *testing.T) {
+	platformErr := errors.New("平台详情失败")
+	source := NewMarketDetailSource(func() any { return &fakeItemDetailClient{err: platformErr} })
+	// facts、err 是失败时的返回。
+	facts, err := source.FetchDetail(context.Background(), "cookie", "123456")
+	if !errors.Is(err, platformErr) {
+		t.Fatalf("应透传平台错误，实际 %v", err)
+	}
+	if facts.ItemID != "" {
+		t.Fatalf("失败时不应返回部分事实: %+v", facts)
+	}
+}

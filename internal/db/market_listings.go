@@ -175,6 +175,20 @@ WHERE user_id = ? AND source_cookie_id = ? AND item_id = ?`
 	return listing, true, nil
 }
 
+// GetByID 按用户与主键读取商品；不存在或跨用户时 found 为 false。
+func (s *MarketListingStore) GetByID(ctx context.Context, userID, id int64) (MarketListing, bool, error) {
+	// query 是按主键读取商品的参数化语句。
+	query := `SELECT ` + marketListingColumns + ` FROM market_listings WHERE id = ? AND user_id = ?`
+	listing, err := scanMarketListing(s.DB.QueryRowContext(ctx, query, id, userID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return MarketListing{}, false, nil
+	}
+	if err != nil {
+		return MarketListing{}, false, err
+	}
+	return listing, true, nil
+}
+
 // ListActive 按用户读取最近观测的在售商品，供聚类与重算使用。
 func (s *MarketListingStore) ListActive(ctx context.Context, userID int64, limit int) ([]MarketListing, error) {
 	if limit <= 0 || limit > 500 {

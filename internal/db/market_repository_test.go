@@ -100,6 +100,42 @@ func TestMarketListingGetByItemIsUserScoped(t *testing.T) {
 	}
 }
 
+// TestMarketListingGetByIDIsUserScoped 验证按主键读取商品同样受用户隔离。
+func TestMarketListingGetByIDIsUserScoped(t *testing.T) {
+	for _, target := range allTestTargets(t) {
+		t.Run(target.name, func(t *testing.T) {
+			defer target.cleanup()
+			// ctx 只用于当前测试的仓储调用。
+			ctx := context.Background()
+			// ownerID 是商品归属用户；otherID 是另一个用户。
+			ownerID, _ := seedAccount(t, target.store)
+			otherID := seedMarketUser(t, target.store, "market-other")
+			// store 是当前方言下的商品仓储。
+			store := NewMarketListingStore(target.store.DB, target.dialect)
+			// id 是商品主键。
+			id, _, err := store.Upsert(ctx, MarketListing{
+				UserID: ownerID, SourceCookieID: "acc1", ItemID: "item-by-id", Status: "active",
+			})
+			if err != nil {
+				t.Fatalf("写入商品失败: %v", err)
+			}
+			// got、found、err 是归属用户视角的读取结果。
+			got, found, err := store.GetByID(ctx, ownerID, id)
+			if err != nil || !found || got.ItemID != "item-by-id" {
+				t.Fatalf("归属用户应读到商品: found=%v item=%q err=%v", found, got.ItemID, err)
+			}
+			// foreign、foreignFound、foreignErr 是他人视角的读取结果。
+			foreign, foreignFound, foreignErr := store.GetByID(ctx, otherID, id)
+			if foreignErr != nil {
+				t.Fatalf("跨用户查询不应报错: %v", foreignErr)
+			}
+			if foreignFound || foreign.ID != 0 {
+				t.Fatalf("跨用户不应读到商品: %+v", foreign)
+			}
+		})
+	}
+}
+
 // TestMarketListingInsertSnapshotAppendsRows 验证快照按观测追加而非覆盖。
 func TestMarketListingInsertSnapshotAppendsRows(t *testing.T) {
 	for _, target := range allTestTargets(t) {
