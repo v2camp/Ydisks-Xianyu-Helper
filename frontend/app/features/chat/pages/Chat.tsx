@@ -211,6 +211,10 @@ const Chat: React.FC<ChatProps> = ({ customerAgentConfig, productProfilePanel, k
             <MessageCircleMore className="h-12 w-12 text-slate-300" />
             <h3 className="mt-4 font-black text-slate-800">暂无启用账号</h3>
             <p className="mt-1 text-sm text-slate-500">先在账号管理中启用账号，聊天会话会自动出现。</p>
+            {/* 无账号时仍需能进入客服助手维护全局配置与事实源。 */}
+            <button type="button" onClick={/* 当前回调打开客服助手并落到全局页签。 */ () => { setAgentPanelTab('config'); setAgentPanelOpen(true); }} className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-brand-200 hover:text-brand-600">
+              <Bot className="h-4 w-4" />AI 客服助手
+            </button>
           </div>
         ) : selectedSession ? (
           <>
