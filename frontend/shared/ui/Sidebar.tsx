@@ -38,7 +38,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const menuItems = [
     { id: 'dashboard', icon: LayoutDashboard, label: '仪表盘' },
     { id: 'accounts', icon: Users, label: '账号管理' },
-    { id: 'chat', icon: MessageCircleMore, label: '在线聊天' },
+    { id: 'chat', icon: MessageCircleMore, label: '聊天·客服 Agent' },
     ...(isAdmin ? [{ id: 'ops-agent', icon: Radio, label: '运营 Agent' }] : []),
     { id: 'cards', icon: CreditCard, label: '卡密库存' },
     { id: 'items', icon: Box, label: '商品列表' },

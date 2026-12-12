@@ -88,7 +88,7 @@ describe('Sidebar', /* 当前测试组验证全局聊天新消息状态在侧边
     expect(screen.getByRole('button', { name: '运营 Agent' })).toBeTruthy();
     // adminNavigationLabels 保存管理员侧边栏按钮的可见顺序。
     const adminNavigationLabels = screen.getAllByRole('button').map(/* button 是管理员侧边栏中的可见按钮。 */ button => button.textContent?.trim() || '');
-    expect(adminNavigationLabels.indexOf('运营 Agent')).toBe(adminNavigationLabels.indexOf('在线聊天') + 1);
+    expect(adminNavigationLabels.indexOf('运营 Agent')).toBe(adminNavigationLabels.indexOf('聊天·客服 Agent') + 1);
   });
 
   test('logo 区展示三档未读徽章并回调选中级别', /* 当前回调验证红黄绿徽章点击后返回对应级别。 */ () => {
