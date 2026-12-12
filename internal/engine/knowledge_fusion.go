@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"math"
 	"sort"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"xianyu-go/internal/db"
 	"xianyu-go/internal/knowledge"
@@ -127,13 +129,40 @@ func (a *AIReplierImpl) loadKnowledgeHits(ctx context.Context, userID int64, coo
 	return hits
 }
 
+// knowledgeKeywordMinRatio 是关键词命中要求覆盖查询双字片段的最低比例。
+//
+// 双字切分下，条目只要含「发货」「商品」这类通用词就会命中一个片段；若直接视为命中，
+// 长句里的低质量命中会把旧语料 FAQ 挤出注入段（单一事实源只保留知识条目）。
+// 取 25% 用于保留「多久能发货」这类短查询（4 个片段命中 1 个即视为相关），
+// 同时拒绝「请问你们什么时候发货呢」这类只共享单个通用词的长查询（8 个片段命中 1 个）。
+const knowledgeKeywordMinRatio = 0.25
+
+// keywordHitThreshold 返回本查询要求的最低双字命中数，至少为 1。
+// trimmed 是去空白后的查询文本，口径与 matchWeight 的双字切分保持一致。
+func keywordHitThreshold(trimmed string) int {
+	// grams 是查询可切出的双字片段数。
+	grams := utf8.RuneCountInString(trimmed) - 1
+	if grams < 1 {
+		return 1
+	}
+	// threshold 按比例向上取整；不足一个片段时保底为 1，保证短查询仍可命中。
+	threshold := int(math.Ceil(float64(grams) * knowledgeKeywordMinRatio))
+	if threshold < 1 {
+		return 1
+	}
+	return threshold
+}
+
 // keywordHitIDs 按标题与正文的子串命中返回主键，命中越长排名越靠前。
+// 命中片段数低于 keywordHitThreshold 的条目不算命中，避免单个通用双字挤掉旧语料 FAQ。
 func keywordHitIDs(entries []*db.KnowledgeEntry, text string) []int64 {
 	// trimmed 是去空白的查询文本；空查询不产生关键词命中。
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil
 	}
+	// threshold 是本查询要求的最低双字命中数。
+	threshold := keywordHitThreshold(trimmed)
 	// scored 是命中条目及其命中长度。
 	scored := make([]struct {
 		id     int64
@@ -143,7 +172,7 @@ func keywordHitIDs(entries []*db.KnowledgeEntry, text string) []int64 {
 	for _, entry := range entries {
 		// weight 是标题与正文的命中长度之和。
 		weight := matchWeight(entry.Title, trimmed) + matchWeight(entry.Content, trimmed)
-		if weight == 0 {
+		if weight < threshold {
 			continue
 		}
 		scored = append(scored, struct {

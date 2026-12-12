@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createProductProfile, listProductProfiles } from '../api';
+import { createProductProfile, listProductProfiles, updateProductProfile } from '../api';
 import type { ProductProfile } from '../models';
 import ProductProfiles from './ProductProfiles';
 
@@ -18,6 +18,8 @@ vi.mock('../api', /* productProfilesApiMockFactory 提供页面列表与创建�
 const listMock = vi.mocked(listProductProfiles);
 // createMock 是创建接口的可控替身。
 const createMock = vi.mocked(createProductProfile);
+// updateMock 是更新接口的可控替身。
+const updateMock = vi.mocked(updateProductProfile);
 
 // sampleProfile 是列表渲染用的稳定档案。
 const sampleProfile: ProductProfile = {
@@ -71,5 +73,23 @@ describe('ProductProfiles 页面', /* 货品档案页面的渲染与创建行为
     await waitFor(/* 等待创建接口被调用。 */ () => expect(createMock).toHaveBeenCalledTimes(1));
     expect(createMock.mock.calls[0][0].min_price_mode).toBe('percent');
     expect(createMock.mock.calls[0][0].min_price_value).toBe(20);
+  });
+
+  test('编辑 A 后在绑定区选中 B 再保存仍写入 A', /* 断言编辑目标与绑定选择互不影响。 */ async () => {
+    // secondProfile 是列表里的第二条档案，用作绑定下拉的干扰项。
+    const secondProfile: ProductProfile = { ...sampleProfile, id: 8, code: 'sku-2', name: '第二货品' };
+    listMock.mockResolvedValue([sampleProfile, secondProfile]);
+    updateMock.mockResolvedValue(undefined);
+    render(<ProductProfiles />);
+    await screen.findAllByText('测试货品');
+    // 打开第一条档案的编辑表单。
+    fireEvent.click(screen.getAllByText('编辑')[0]);
+    fireEvent.change(screen.getByLabelText('货品名称'), { target: { value: '改名后' } });
+    // 在绑定区改选第二条档案：该操作只影响绑定目标，不得改写编辑目标。
+    fireEvent.change(screen.getByLabelText('绑定档案'), { target: { value: '8' } });
+    fireEvent.click(screen.getByText('保存'));
+    await waitFor(/* 等待更新接口被调用。 */ () => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(updateMock.mock.calls[0][0]).toBe(7);
+    expect(updateMock.mock.calls[0][1].name).toBe('改名后');
   });
 });

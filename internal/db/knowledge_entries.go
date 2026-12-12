@@ -108,9 +108,26 @@ FROM knowledge_entries WHERE user_id = ? ORDER BY id`
 
 // SearchByScope 按作用域与作用域标识查询启用条目。
 func (k *KnowledgeEntries) SearchByScope(ctx context.Context, userID int64, scope, scopeID string) ([]*KnowledgeEntry, error) {
-	// query 只取启用条目，按主键升序。
+	return k.listByScope(ctx, userID, scope, scopeID, true)
+}
+
+// ListAllByScope 按作用域查询全部条目，包含已禁用条目，按主键升序。
+//
+// 供迁移与运维按内容判重：SearchByScope 会漏掉已禁用条目，
+// 用它的结果做幂等比对会把管理员已关闭的同内容条目重新创建成启用副本。
+func (k *KnowledgeEntries) ListAllByScope(ctx context.Context, userID int64, scope, scopeID string) ([]*KnowledgeEntry, error) {
+	return k.listByScope(ctx, userID, scope, scopeID, false)
+}
+
+// listByScope 查询指定作用域的条目；onlyEnabled 为真时只返回启用条目。
+func (k *KnowledgeEntries) listByScope(ctx context.Context, userID int64, scope, scopeID string, onlyEnabled bool) ([]*KnowledgeEntry, error) {
+	// query 按作用域过滤，启用过滤与排序按调用方语义拼接。
 	query := `SELECT id, user_id, scope, scope_id, kind, title, content, enabled, source
-FROM knowledge_entries WHERE user_id = ? AND scope = ? AND scope_id = ? AND enabled = 1 ORDER BY id`
+FROM knowledge_entries WHERE user_id = ? AND scope = ? AND scope_id = ?`
+	if onlyEnabled {
+		query += ` AND enabled = 1`
+	}
+	query += ` ORDER BY id`
 	// rows、err 是结果集与失败原因。
 	rows, err := k.DB.QueryContext(ctx, query, userID, scope, scopeID)
 	if err != nil {

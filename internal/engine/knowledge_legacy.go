@@ -40,8 +40,9 @@ func MigrateLegacyFAQ(ctx context.Context, store *db.Store, userID int64) (int, 
 	if unmarshalErr := json.Unmarshal([]byte(raw), &cfg); unmarshalErr != nil {
 		return 0, fmt.Errorf("解析旧语料配置失败: %w", unmarshalErr)
 	}
-	// existing 是已有的全局条目，用于幂等比对。
-	existing, err := store.KnowledgeEntries.SearchByScope(ctx, userID, "global", "")
+	// existing 是已有的全部全局条目（含已禁用），用于幂等比对。
+	// 必须包含禁用条目：管理员关闭某条迁移结果后再执行迁移，不得重建启用副本。
+	existing, err := store.KnowledgeEntries.ListAllByScope(ctx, userID, "global", "")
 	if err != nil {
 		return 0, fmt.Errorf("读取既有知识条目失败: %w", err)
 	}
