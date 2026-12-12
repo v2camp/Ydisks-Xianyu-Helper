@@ -60,23 +60,22 @@ type apiConfigDocument struct {
 // APIConfig 是自动发货适配器读取的规范化 API 请求配置；Headers 与 Params 只在服务端内部流转。
 type APIConfig = apiConfigDocument
 
-// ParseAPIConfig 解析执行所需的完整 API 卡券配置，供自动化适配器读取已解密的专用配置。
-// 执行路径只强制结构与兼容约束：历史配置即使不满足最新幂等键前置条件也必须可发卡，
-// 是否重试由发送层按本次出站请求是否携带幂等键兜底判定；保存路径继续严格校验。
+// ParseAPIConfig 解析并校验完整 API 卡券配置，供自动化适配器读取已解密的专用配置。
 func ParseAPIConfig(raw string) (APIConfig, error) {
 	// normalized 保存兼容旧字段、补齐默认值后的规范化 JSON。
-	normalized, err := normalizeAPIConfigDocument(raw, "")
+	normalized, err := normalizeAPIConfig(raw, "")
 	if err != nil {
 		return APIConfig{}, err
 	}
 	// fields 保存规范化 API 配置的 JSON 字段。
 	var fields map[string]json.RawMessage
-	// normalized 已由结构归一通过 json.Marshal 生成，解析失败不可能发生。
+	// normalized 已由 normalizeAPIConfig 通过 json.Marshal 生成，解析失败不可能发生。
 	_ = json.Unmarshal([]byte(normalized), &fields)
 	// document 保存解码后的 API 执行配置。
 	var document APIConfig
-	// fields 来自规范化文档，兼容字段解码已在结构归一中完成。
+	// fields 来自规范化文档，兼容字段解码和最终校验已在 normalizeAPIConfig 中完成。
 	_ = decodeAPIConfig(fields, &document)
+	_ = validateAPIConfig(document)
 	return document, nil
 }
 
@@ -131,28 +130,8 @@ func decodeAPIConfigForSummary(fields map[string]json.RawMessage) (apiConfigDocu
 	return document, nil
 }
 
-// normalizeAPIConfig 将新旧 API 配置归一化，校验幂等重试前置条件，并在更新时保留未提交的敏感模板。
+// normalizeAPIConfig 将新旧 API 配置归一化，并在更新时保留未提交的敏感模板。
 func normalizeAPIConfig(raw, existing string) (string, error) {
-	// normalized 保存仅完成结构与兼容归一的配置文本。
-	normalized, err := normalizeAPIConfigDocument(raw, existing)
-	if err != nil {
-		return "", err
-	}
-	// fields 保存归一配置的 JSON 字段。
-	var fields map[string]json.RawMessage
-	_ = json.Unmarshal([]byte(normalized), &fields)
-	// document 保存解码后的执行配置。
-	var document apiConfigDocument
-	_ = decodeAPIConfig(fields, &document)
-	// err 表示幂等重试前置条件错误；保存路径必须拒绝不会真正携带幂等键的重试配置。
-	if err := validateAPIConfig(document); err != nil {
-		return "", err
-	}
-	return normalized, nil
-}
-
-// normalizeAPIConfigDocument 只做新旧字段结构归一与敏感模板保留，不施加保存期的幂等键前置条件。
-func normalizeAPIConfigDocument(raw, existing string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
 		raw = existing
 	}
@@ -213,6 +192,10 @@ func normalizeAPIConfigDocument(raw, existing string) (string, error) {
 	var document apiConfigDocument
 	// err 表示兼容字段解码错误。
 	if err := decodeAPIConfig(fields, &document); err != nil {
+		return "", err
+	}
+	// err 表示规范化配置校验错误。
+	if err := validateAPIConfig(document); err != nil {
 		return "", err
 	}
 	// document 由 JSON 字段解码而来，只包含可编码的基础值，重新编码不会失败。

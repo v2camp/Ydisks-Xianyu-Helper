@@ -40,10 +40,10 @@ func (h *retryNotificationHandler) OnAccountEvent(_ context.Context, _, kind, _,
 func TestTokenNetworkFailureNotifiesRetryAndRecovery(t *testing.T) {
 	// cases 覆盖标准超时、具备 net.Error 语义的连接超时及生产日志中的常见文本包装。
 	cases := map[string]error{
-		"deadline":        context.DeadlineExceeded,
-		"net-timeout":     &net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded},
-		"tls-timeout":     errors.New("net/http: TLS handshake timeout"),
-		"waiting-headers": errors.New("token API 请求失败: net/http: request canceled while waiting for connection (Client.Timeout exceeded while awaiting headers)"),
+		"deadline":         context.DeadlineExceeded,
+		"net-timeout":      &net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded},
+		"tls-timeout":      errors.New("net/http: TLS handshake timeout"),
+		"waiting-headers":  errors.New("token API 请求失败: net/http: request canceled while waiting for connection (Client.Timeout exceeded while awaiting headers)"),
 		"connection-reset": errors.New("connection reset by peer"),
 	}
 	// name 标识当前网络故障；tokenErr 是消息凭证请求返回的错误，不代表账号 Session 已过期。

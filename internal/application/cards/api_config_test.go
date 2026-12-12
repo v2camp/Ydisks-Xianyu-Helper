@@ -30,18 +30,6 @@ func TestParseAPIConfigCompatibilityAndRetryGuard(t *testing.T) {
 	}
 }
 
-// TestParseAPIConfigAllowsBodyIdempotencyKey 验证执行路径放行幂等键写在 POST 正文的历史配置，
-// 是否重试由发送层按真实出站载荷判定，避免因保存口径升级而拒绝发卡。
-func TestParseAPIConfigAllowsBodyIdempotencyKey(t *testing.T) {
-	// raw 是幂等键只写在 POST 正文的历史配置。
-	raw := `{"url":"https://example.test","method":"POST","retry_enabled":true,"body":{"idempotency_key":"{idempotency_key}"}}`
-	// document、err 保存执行配置解析结果。
-	document, err := ParseAPIConfig(raw)
-	if err != nil || !document.RetryEnabled || document.Body["idempotency_key"] != "{idempotency_key}" {
-		t.Fatalf("执行路径应放行正文幂等键配置 document=%+v err=%v", document, err)
-	}
-}
-
 // TestNormalizeAPIConfigThreeStateAndNullGuard 验证敏感模板三态更新及 null 配置不会触发 panic。
 func TestNormalizeAPIConfigThreeStateAndNullGuard(t *testing.T) {
 	// existing 是包含秘密模板的旧配置，仅用于验证保留和清除语义。
