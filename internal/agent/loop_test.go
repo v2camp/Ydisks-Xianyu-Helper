@@ -94,8 +94,9 @@ func TestLoopAnswersDirectlyWhenModelRequestsNoTools(t *testing.T) {
 	if err != nil || got != "你好，在的" {
 		t.Fatalf("循环应返回去空白后的正文: got=%q err=%v", got, err)
 	}
-	if len(model.requests) != 1 || len(model.requests[0].Tools) != 4 {
-		t.Fatalf("应只调用一次模型且下发四个只读工具: %+v", model.requests)
+	// 只读档下发四个只读能力加一个动线加载工具。
+	if len(model.requests) != 1 || len(model.requests[0].Tools) != 5 {
+		t.Fatalf("应只调用一次模型且下发五个只读工具: %+v", model.requests)
 	}
 }
 

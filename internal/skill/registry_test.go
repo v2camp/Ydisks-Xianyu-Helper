@@ -152,6 +152,32 @@ func TestCatalogNilReceiver(t *testing.T) {
 	}
 }
 
+// TestSupportSkillsReferenceRegisteredCapabilities 客服内置动线必须能注册成功，
+// 且 L1 摘要不含流程步骤。
+func TestSupportSkillsReferenceRegisteredCapabilities(t *testing.T) {
+	// capabilities 是平台真实能力目录，用于校验动线引用。
+	capabilities, err := capability.PlatformCatalog()
+	if err != nil {
+		t.Fatalf("构造平台目录失败: %v", err)
+	}
+	// catalog、err 是注册结果与失败原因。
+	catalog, err := NewCatalog(capabilities, SupportSkills()...)
+	if err != nil {
+		t.Fatalf("客服动线注册失败: %v", err)
+	}
+	// summaries 是 L1 摘要。
+	summaries := catalog.Summaries()
+	if len(summaries) < 2 {
+		t.Fatalf("客服动线数量不足: %d", len(summaries))
+	}
+	// summary 是当前摘要。
+	for _, summary := range summaries {
+		if strings.Contains(summary.Description, "调用") || strings.Contains(summary.Description, "1.") {
+			t.Fatalf("L1 摘要不应含流程步骤: %+v", summary)
+		}
+	}
+}
+
 // TestCatalogWithoutCapabilityIndex 传 nil 能力目录时跳过能力校验，仅做声明自洽校验。
 func TestCatalogWithoutCapabilityIndex(t *testing.T) {
 	// skill 是引用任意能力的动线。

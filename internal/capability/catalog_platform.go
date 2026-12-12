@@ -34,6 +34,11 @@ const (
 	// CapSkillLoad 是加载动线 L2 流程正文的只读能力，供内部 Agent 渐进式披露使用。
 	// 它只返回流程文本，不授予任何能力；正文提到的能力调用时仍受档位约束。
 	CapSkillLoad = "skill_load"
+	// CapQuote 是查询商品可报价区间的只读能力，标准档及以上可用。
+	CapQuote = "quote_price"
+	// CapAdjustPrice 是提交报价的能力，高级档可用；它只产出可执行报价，
+	// 最终是否应用到订单仍由 AutoAdjustPriceEnabled 与生成后价格守卫共同决定。
+	CapAdjustPrice = "adjust_price"
 )
 
 // PlatformCatalog 返回平台内置能力目录。
@@ -77,6 +82,9 @@ func PlatformCatalog() (*Catalog, error) {
 		Spec{Name: CapRuleUpdate, Risk: RiskWrite, Scope: ScopeGlobal},
 		// 动线加载对所有档位开放：它只提供流程知识，不构成任何越权。
 		Spec{Name: CapSkillLoad, Risk: RiskRead, Scope: ScopeGlobal, MinPreset: PresetReadonly},
+		// 报价只生成承诺、不改数据，标准档即可；改价会引发订单金额变化，仅高级档可用。
+		Spec{Name: CapQuote, Risk: RiskQuote, Scope: ScopeAccount, MinPreset: PresetStandard},
+		Spec{Name: CapAdjustPrice, Risk: RiskWrite, Scope: ScopeAccount, MinPreset: PresetAdvanced},
 		Spec{Name: "account_set_status", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_set_pause", Risk: RiskWrite, Scope: ScopeGlobal},
 		Spec{Name: "account_restart", Risk: RiskAccount, Scope: ScopeGlobal},

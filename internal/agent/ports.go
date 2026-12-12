@@ -88,6 +88,16 @@ type SessionResolver interface {
 	ResolveSession(ctx context.Context, cookieID string) (session Session, enabled bool, err error)
 }
 
+// PriceGuard 提供商品维度的最低成交价，供报价与改价工具使用。
+//
+// 它是只读查询：不执行改价、不改变任何状态。下限口径与生成后价格守卫完全同源，
+// 避免工具与守卫各算一套。返回 0 表示该商品不可报价（无本地商品、无标价或配置不可读）。
+type PriceGuard interface {
+	// FloorCents 返回指定账号下某商品允许的最低成交价（分）；0 表示不可报价。
+	// cookieID 来自经过作用域断言的会话账号，不接受模型入参。
+	FloorCents(ctx context.Context, cookieID, itemID string) (int64, error)
+}
+
 // ToolSource 是客服 Agent 可调用的能力工具集合。
 type ToolSource interface {
 	// Schemas 返回当前会话档位下被放行（Decision 为 allow）的工具声明；
