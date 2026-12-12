@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -297,6 +298,7 @@ func writeMarketError(w http.ResponseWriter, err error, fallback string) {
 	case errors.Is(err, marketapp.ErrInvalidCandidateStatus):
 		writeErrCode(w, http.StatusBadRequest, "market_candidate_status_invalid", "候选状态无效", "")
 	default:
+		slog.Error("市场接口内部失败", "message", fallback, "err", err)
 		writeErr(w, http.StatusInternalServerError, fallback)
 	}
 }
