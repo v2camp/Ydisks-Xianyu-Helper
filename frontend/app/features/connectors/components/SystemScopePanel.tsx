@@ -1,20 +1,18 @@
 import { Bell,Check,CheckCheck,Loader2,Plus,RefreshCw,ShieldAlert,X } from 'lucide-react';
 import React,{ useMemo,useState } from 'react';
-import { PageHeader } from '../../../../shared/ui/PageHeader';
-import { PageShell } from '../../../../shared/ui/PageShell';
 import { SectionHeader } from '../../../../shared/ui/SectionHeader';
-import { NotificationChannelList } from '../components/NotificationChannelList';
-import { NotificationChannelModal } from '../components/NotificationChannelModal';
-import { NotificationEventList } from '../components/NotificationEventList';
-import { NotificationLevelTabs } from '../components/NotificationLevelTabs';
+import { NotificationChannelList } from './NotificationChannelList';
+import { NotificationChannelModal } from './NotificationChannelModal';
+import { NotificationEventList } from './NotificationEventList';
+import { NotificationLevelTabs } from './NotificationLevelTabs';
 import { useSystemAlertChannels } from '../hooks';
 import { countUnreadByLevel,filterEventsByLevel } from '../notificationLevels';
 import type { NotificationLevelFilter } from '../notificationLevels';
 import { systemAlertEvents } from '../state';
 import { useNotificationEvents } from '../useNotificationEvents';
 
-// SystemAlerts 展示实例级系统告警事件与管理员共享的系统告警渠道。
-const SystemAlerts: React.FC = () => {
+// SystemScopePanel 承载系统作用域的系统事件列表与管理员共享的系统告警渠道配置。
+export const SystemScopePanel: React.FC = () => {
   // events 提供系统级事件列表与已读动作。
   const events = useNotificationEvents('system');
   // channels 提供系统告警渠道的列表、编辑弹窗与渠道动作。
@@ -33,30 +31,28 @@ const SystemAlerts: React.FC = () => {
   const refreshing = events.loading || channels.loading;
 
   return (
-    <PageShell>
-      <PageHeader
-        icon={ShieldAlert}
-        title="系统告警"
-        subtitle="实例级告警与管理员接收渠道；与租户通知渠道隔离"
-        actions={(
-          <button
-            type="button"
-            onClick={/* 点击后并行重载系统事件与渠道。 */ () => void refreshAll()}
-            disabled={refreshing}
-            className="flex items-center gap-2 rounded-xl bg-gray-100 px-4 py-2 font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4${refreshing ? ' animate-spin' : ''}`} />
-            刷新
-          </button>
-        )}
-      />
-
+    <div className="space-y-10">
       <section className="space-y-4">
+        <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+          <ShieldAlert className="h-3.5 w-3.5" />
+          归属 · 实例
+        </div>
         <SectionHeader
           icon={ShieldAlert}
           tone="slate"
           title="系统事件"
           description="进程与实例级告警；不归属任何租户账号。"
+          actions={(
+            <button
+              type="button"
+              onClick={/* 点击后并行重载系统事件与渠道。 */ () => void refreshAll()}
+              disabled={refreshing}
+              className="flex items-center gap-2 rounded-xl bg-gray-100 px-4 py-2 font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4${refreshing ? ' animate-spin' : ''}`} />
+              刷新
+            </button>
+          )}
         />
         <NotificationLevelTabs value={filter} counts={counts} onChange={setFilter} />
 
@@ -85,7 +81,7 @@ const SystemAlerts: React.FC = () => {
         )}
       </section>
 
-      <section className="mt-10 space-y-4">
+      <section className="space-y-4">
         <SectionHeader
           icon={Bell}
           tone="slate"
@@ -131,8 +127,8 @@ const SystemAlerts: React.FC = () => {
           {channels.toast.text}
         </div>
       )}
-    </PageShell>
+    </div>
   );
 };
 
-export default SystemAlerts;
+export default SystemScopePanel;

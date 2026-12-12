@@ -35,10 +35,9 @@ const PAGE_CHUNK_BUDGETS: Record<string, number> = {
   Knowledge: 30 * 1024,
   // Connectors 页面承载连接器卡、渠道编辑器、SMTP、页面分区与按类型的凭据继承提示，实测 52683 字节。
   Connectors: 54 * 1024,
-  // NotificationCenter 页面承载租户站内事件列表、未读筛选与已读动作。
-  NotificationCenter: 24 * 1024,
-  // SystemAlerts 页面承载系统事件列表、管理员共享告警渠道与渠道编辑器。
-  SystemAlerts: 36 * 1024,
+  // NotificationCenter 页面承载租户与系统两个作用域的事件列表、未读筛选、已读动作，以及管理员共享告警渠道与渠道编辑器。
+  // 渠道编辑器被拆到共享 hooks 分片，本页实测 11274 字节，预算留约一倍余量。
+  NotificationCenter: 20 * 1024,
   Chat: 50 * 1024,
 };
 
