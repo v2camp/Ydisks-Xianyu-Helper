@@ -65,3 +65,24 @@ func TestPriorityOfUnlistedIntent(t *testing.T) {
 		t.Fatalf("内置意图优先级=%d，应小于未登记值 %d", listed, intentPriorityUnlisted)
 	}
 }
+
+// TestDecideSamePriorityPrefersConservative 同优先级意图的结论必须取更保守的一方。
+// spec 与 usage 同为优先级 10，若结论随配置顺序变化，同一句话会因配置重排而改变接管行为。
+func TestDecideSamePriorityPrefersConservative(t *testing.T) {
+	// matchAll 是恒命中的判定函数，用于让两个意图同时命中。
+	matchAll := func(string) bool { return true }
+	// orders 是同一组意图的三种排列，覆盖「先命中禁答」与「先命中放行」两种顺序。
+	orders := [][]aiCompiledIntent{
+		{{id: IntentSpec, allowAI: true, match: matchAll}, {id: IntentUsage, allowAI: false, match: matchAll}},
+		{{id: IntentUsage, allowAI: false, match: matchAll}, {id: IntentSpec, allowAI: true, match: matchAll}},
+		{{id: IntentSpec, allowAI: false, match: matchAll}, {id: IntentUsage, allowAI: true, match: matchAll}},
+	}
+	for index, intents := range orders { // index、intents 是排列序号与当前意图列表。
+		// scope 是本轮构造的边界视图，负向判定恒不命中。
+		scope := &aiScope{negative: func(string) bool { return false }, intents: intents}
+		// takeover、hits 是判定结论与完整命中集合。
+		if takeover, hits := scope.decide("同时命中两个同级意图"); takeover || len(hits) != 2 {
+			t.Fatalf("排列 %d: 同优先级应取禁答，takeover=%v hits=%v", index, takeover, hits)
+		}
+	}
+}
